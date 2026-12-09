@@ -1,0 +1,155 @@
+.home { padding-top: 16rpx; }
+
+.search {
+  margin: 0 24rpx;
+  background: #fff;
+  border-radius: 999rpx;
+  height: 76rpx;
+  display: flex;
+  align-items: center;
+  padding: 0 12rpx 0 16rpx;
+  gap: 12rpx;
+}
+
+.search input { flex: 1; font-size: 28rpx; }
+.ph { color: #b0b4bb; }
+.mark {
+  width: 48rpx; height: 48rpx; border-radius: 50%;
+  background: #e23b32; color: #fff; font-size: 26rpx; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.bean { color: #c9862a; font-size: 24rpx; font-weight: 650; padding-right: 12rpx; }
+
+.banner { height: 280rpx; margin: 20rpx 24rpx 0; }
+.slide {
+  height: 100%;
+  border-radius: 24rpx;
+  padding: 36rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  color: #fff;
+}
+.theme-gold { background: linear-gradient(135deg, #f0b35a, #e07a32); }
+.theme-red { background: linear-gradient(135deg, #f07a72, #d4332a); }
+.theme-ink { background: linear-gradient(135deg, #3d4a5c, #1d2430); }
+.kicker { font-size: 24rpx; opacity: 0.9; }
+.slide-title { font-size: 42rpx; font-weight: 700; margin-top: 8rpx; }
+.slide-sub { font-size: 26rpx; opacity: 0.92; margin-top: 6rpx; }
+
+.today {
+  margin: 16rpx 24rpx 0;
+  background: #fff7f2;
+  color: #9a3412;
+  border-radius: 16rpx;
+  padding: 16rpx 20rpx;
+  display: flex;
+  justify-content: space-between;
+  font-size: 26rpx;
+}
+.today-next { color: #c2410c; }
+
+.entries {
+  display: flex;
+  gap: 16rpx;
+  margin: 20rpx 24rpx 0;
+}
+.entry {
+  flex: 1;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 20rpx 12rpx 22rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.entry-icon {
+  width: 76rpx; height: 76rpx; border-radius: 24rpx;
+  color: #fff; font-size: 32rpx; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.coupon { background: #e23b32; }
+.check { background: #d97706; }
+.flash { background: #be123c; }
+.entry-name { margin-top: 12rpx; font-weight: 650; font-size: 28rpx; }
+.entry-desc { color: #8a8f99; font-size: 22rpx; margin-top: 4rpx; }
+
+.more { color: #e23b32; font-size: 26rpx; }
+.ticket-row { white-space: nowrap; margin-top: 16rpx; }
+.ticket {
+  display: inline-flex;
+  width: 520rpx;
+  background: #fff6f5;
+  border-radius: 16rpx;
+  overflow: hidden;
+  margin-right: 16rpx;
+  vertical-align: top;
+}
+.ticket-val {
+  width: 150rpx;
+  background: #e23b32;
+  color: #fff;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  padding: 20rpx 0;
+  font-size: 22rpx;
+}
+.ticket-val text { font-size: 44rpx; font-weight: 700; margin-right: 4rpx; }
+.ticket-body { flex: 1; padding: 16rpx; white-space: normal; }
+.ticket-name { display: block; font-weight: 650; }
+.ticket-btn {
+  align-self: center;
+  margin-right: 16rpx;
+  background: #e23b32;
+  color: #fff;
+  border-radius: 999rpx;
+  padding: 10rpx 20rpx;
+  font-size: 24rpx;
+}
+.ticket-btn.off { background: #f0d2cf; }
+
+.checkin { display: flex; align-items: center; justify-content: space-between; }
+.check-pill {
+  background: #e23b32; color: #fff; border-radius: 999rpx;
+  padding: 14rpx 24rpx; font-size: 26rpx;
+}
+
+.sale-head {
+  margin: 28rpx 24rpx 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.sale-clock {
+  margin-left: 12rpx;
+  color: #e23b32;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 8rpx 16rpx 0;
+}
+.product {
+  width: calc(50% - 16rpx);
+  margin: 16rpx 8rpx 0;
+  background: #fff;
+  border-radius: 20rpx;
+  overflow: hidden;
+  padding-bottom: 16rpx;
+}
+.cover { height: 280rpx; position: relative; }
+.left-tag {
+  position: absolute; left: 12rpx; top: 12rpx;
+  background: rgba(0,0,0,.55); color: #fff;
+  font-size: 22rpx; border-radius: 999rpx; padding: 4rpx 12rpx;
+}
+.pname, .pspec, .price-line { padding: 0 16rpx; }
+.pname { display: block; margin-top: 12rpx; font-weight: 650; }
+.pspec { display: block; color: #8a8f99; font-size: 22rpx; margin-top: 4rpx; }
+.price-line { margin-top: 8rpx; display: flex; align-items: baseline; gap: 8rpx; }
+.price { color: #e23b32; font-weight: 750; }
+.origin { color: #b0b4bb; font-size: 22rpx; text-decoration: line-through; }

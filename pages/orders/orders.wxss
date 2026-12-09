@@ -1,0 +1,6 @@
+.order { display: flex; gap: 16rpx; }
+.cover { width: 140rpx; height: 140rpx; border-radius: 16rpx; overflow: hidden; flex-shrink: 0; }
+.info { flex: 1; }
+.name { font-weight: 700; }
+.status { color: #e23b32; font-size: 24rpx; }
+.price { display: block; margin-top: 6rpx; color: #e23b32; }

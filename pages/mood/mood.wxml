@@ -1,0 +1,30 @@
+<view class="page">
+  <scroll-view scroll-x class="filters" enhanced show-scrollbar="{{false}}">
+    <text class="{{mood === item.id ? 'on' : ''}}" wx:for="{{moods}}" wx:key="id" data-id="{{item.id}}" bindtap="filter">{{item.name}}</text>
+  </scroll-view>
+  <view
+    class="post"
+    wx:for="{{posts}}"
+    wx:key="id"
+    style="background: {{item.color}}"
+    data-id="{{item.id}}"
+    bindlongpress="remove"
+  >
+    <view class="body">
+      <text class="mood-name">{{item.moodName}}</text>
+      <text class="text">{{item.text}}</text>
+      <image wx:if="{{item.image}}" src="{{item.image}}" mode="widthFix" />
+      <text class="time">{{item.timeText}}</text>
+    </view>
+    <view class="side">
+      <view class="avatar">
+        <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="aspectFill" />
+        <text wx:else>{{item.nickName[0]}}</text>
+      </view>
+      <text class="nick">{{item.nickName}}</text>
+      <view class="like {{item.liked ? 'on' : ''}}" data-id="{{item.id}}" catchtap="like">{{item.likes}}</view>
+    </view>
+  </view>
+  <view class="empty" wx:if="{{!posts.length}}">还没有心情。写一句今天的事，只存在这台手机上。</view>
+  <view class="fab" bindtap="publish">写一条</view>
+</view>

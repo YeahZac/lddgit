@@ -1,0 +1,42 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/memo/memo",
+    "pages/memo-edit/memo-edit",
+    "pages/bless/bless",
+    "pages/bless-detail/bless-detail",
+    "pages/mood/mood",
+    "pages/mood-edit/mood-edit",
+    "pages/mine/mine",
+    "pages/profile/profile",
+    "pages/coupon/coupon",
+    "pages/checkin/checkin",
+    "pages/exchange/exchange",
+    "pages/goods/goods",
+    "pages/orders/orders",
+    "pages/address/address",
+    "pages/ledger/ledger"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#E23B32",
+    "navigationBarTitleText": "乐多多",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#F5F6F8",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#8A8F99",
+    "selectedColor": "#E23B32",
+    "backgroundColor": "#ffffff",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "首页" },
+      { "pagePath": "pages/memo/memo", "text": "备忘" },
+      { "pagePath": "pages/bless/bless", "text": "祝福" },
+      { "pagePath": "pages/mood/mood", "text": "心情" },
+      { "pagePath": "pages/mine/mine", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

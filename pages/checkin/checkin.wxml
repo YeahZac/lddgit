@@ -1,0 +1,18 @@
+<view class="page">
+  <view class="hero">
+    <text class="points">{{points}}</text>
+    <text>当前乐豆</text>
+    <text class="streak">已连续 {{streak}} 天</text>
+  </view>
+  <view class="card">
+    <text class="h1">七天奖励</text>
+    <view class="week">
+      <view class="day {{item.done ? 'done' : ''}} {{item.current ? 'current' : ''}}" wx:for="{{week}}" wx:key="dayNo">
+        <text>+{{item.gain}}</text>
+        <text>第{{item.dayNo}}天</text>
+      </view>
+    </view>
+    <view class="btn btn-red {{checked ? 'disabled' : ''}}" bindtap="sign">{{checked ? '今日已签到' : '签到 +' + gain + ' 乐豆'}}</view>
+    <text class="muted rule">断签后从第 1 天重新计算。乐豆只用于本机兑换，不能提现。</text>
+  </view>
+</view>

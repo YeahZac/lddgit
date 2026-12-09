@@ -1,0 +1,29 @@
+.intro { margin: 20rpx 24rpx 0; color: #666; font-size: 26rpx; }
+.ticket {
+  margin: 16rpx 24rpx 0;
+  background: #fff;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.val {
+  width: 180rpx;
+  background: #e23b32;
+  color: #fff;
+  text-align: center;
+  padding: 28rpx 0;
+  font-size: 22rpx;
+}
+.val text { display: block; font-size: 48rpx; font-weight: 750; }
+.info { flex: 1; padding: 0 16rpx; }
+.name { display: block; font-weight: 650; }
+.btn {
+  margin-right: 16rpx;
+  background: #e23b32;
+  color: #fff;
+  border-radius: 999rpx;
+  padding: 12rpx 20rpx;
+  font-size: 24rpx;
+}
+.btn.off { background: #f0d2cf; }

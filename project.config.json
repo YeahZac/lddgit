@@ -1,0 +1,39 @@
+{
+  "appid": "wx06a34299f6fe01e3",
+  "projectname": "leduo",
+  "description": "乐多多",
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "package" },
+      { "type": "suffix", "value": ".md" },
+      { "type": "suffix", "value": ".LICENSE" }
+    ],
+    "include": []
+  },
+  "setting": {
+    "bundle": false,
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "enhance": true,
+    "showShadowRootInWxmlPanel": true,
+    "packNpmRelationList": [],
+    "babelSetting": { "ignore": [], "disablePlugins": [], "outputPath": "" },
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false,
+    "swc": false,
+    "disableSWC": true
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.7.1",
+  "condition": {},
+  "editorSetting": { "tabIndent": "insertSpaces", "tabSize": 2 },
+  "simulatorPluginLibVersion": {}
+}

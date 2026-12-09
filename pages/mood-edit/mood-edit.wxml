@@ -1,0 +1,13 @@
+<view class="page">
+  <view class="card">
+    <view class="moods">
+      <text class="{{mood === item.id ? 'on' : ''}}" wx:for="{{moods}}" wx:key="id" data-id="{{item.id}}" bindtap="pick" style="background: {{item.color}}">{{item.name}}</text>
+    </view>
+    <textarea class="text" value="{{text}}" placeholder="今天发生了什么" maxlength="300" bindinput="onText" />
+    <view class="photo" bindtap="addImage">
+      <image wx:if="{{image}}" src="{{image}}" mode="aspectFill" />
+      <text wx:else>加一张图片</text>
+    </view>
+  </view>
+  <view class="pad"><view class="btn btn-red" bindtap="save">发布到本机</view></view>
+</view>

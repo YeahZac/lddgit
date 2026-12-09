@@ -1,0 +1,101 @@
+.seg {
+  margin: 20rpx 24rpx 0;
+  background: #fff;
+  border-radius: 999rpx;
+  display: flex;
+  padding: 6rpx;
+}
+.seg view {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  border-radius: 999rpx;
+  color: #666;
+}
+.seg .on { background: #e23b32; color: #fff; font-weight: 650; }
+
+.month { margin-bottom: 12rpx; }
+.arrow { color: #e23b32; font-size: 26rpx; }
+.week, .grid { display: flex; flex-wrap: wrap; }
+.week text, .cell { width: 14.28%; text-align: center; }
+.week text { color: #8a8f99; font-size: 24rpx; padding: 8rpx 0; }
+.cell {
+  height: 108rpx;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.cell .num { font-size: 32rpx; font-weight: 650; }
+.cell .sub { font-size: 18rpx; color: #8a8f99; }
+.sub-term, .sub-festival { color: #15803d; }
+.weekend { color: #e23b32; }
+.cell.out { opacity: 0.35; }
+.cell.today .num { color: #e23b32; }
+.cell.picked {
+  background: #e23b32;
+  border-radius: 16rpx;
+  color: #fff;
+}
+.cell.picked .num, .cell.picked .sub, .cell.picked .weekend { color: #fff; }
+.mark {
+  position: absolute; top: 4rpx; right: 8rpx;
+  font-size: 16rpx; color: #16a34a;
+}
+.cell.picked .mark { color: #fff; }
+.day-item {
+  margin-top: 16rpx;
+  background: #f6f7f9;
+  border-radius: 12rpx;
+  padding: 16rpx;
+  display: flex;
+  gap: 12rpx;
+}
+.kind { color: #e23b32; font-size: 24rpx; }
+
+.count { display: flex; justify-content: space-between; align-items: center; }
+.days { display: flex; align-items: baseline; gap: 6rpx; color: #3b5bdb; }
+.days.past { color: #c2410c; }
+.days .num { font-size: 52rpx; font-weight: 750; }
+.days .label { font-size: 24rpx; }
+
+.notes { display: flex; flex-wrap: wrap; padding: 8rpx 16rpx; }
+.note {
+  width: calc(50% - 16rpx);
+  margin: 16rpx 8rpx 0;
+  background: #fff8d8;
+  border-radius: 20rpx;
+  padding: 20rpx;
+  min-height: 220rpx;
+}
+.note-title { display: block; font-weight: 700; font-size: 32rpx; }
+.note-body {
+  display: block;
+  margin-top: 8rpx;
+  color: #5c5340;
+  font-size: 26rpx;
+}
+.note image { width: 100%; height: 140rpx; margin-top: 12rpx; border-radius: 12rpx; }
+
+.actions {
+  position: fixed;
+  left: 24rpx;
+  right: 24rpx;
+  bottom: calc(128rpx + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 16rpx;
+}
+.act {
+  flex: 1;
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  color: #e23b32;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 650;
+  box-shadow: 0 8rpx 24rpx rgba(0,0,0,.06);
+}
+.act.solid { background: #e23b32; color: #fff; }

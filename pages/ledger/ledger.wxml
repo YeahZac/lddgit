@@ -1,0 +1,10 @@
+<view class="page">
+  <view class="hero">当前 {{points}} 乐豆</view>
+  <view class="card row" wx:for="{{list}}" wx:key="id">
+    <view>
+      <text>{{item.title}}</text>
+      <text class="muted">{{item.timeText}}</text>
+    </view>
+    <text class="{{item.delta > 0 ? 'plus' : 'minus'}}">{{item.delta > 0 ? '+' : ''}}{{item.delta}}</text>
+  </view>
+</view>

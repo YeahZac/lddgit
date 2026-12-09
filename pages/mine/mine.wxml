@@ -1,0 +1,29 @@
+<view class="page">
+  <view class="head" data-url="/pages/profile/profile" bindtap="open">
+    <view class="avatar">
+      <image wx:if="{{profile.avatar}}" src="{{profile.avatar}}" mode="aspectFill" />
+      <text wx:else>{{profile.nickName[0]}}</text>
+    </view>
+    <view class="who">
+      <text class="name">{{profile.nickName}}</text>
+      <text class="sign">{{profile.signature}}</text>
+    </view>
+    <text class="edit">编辑</text>
+  </view>
+  <view class="stats">
+    <view data-url="/pages/ledger/ledger" bindtap="open"><text>{{points}}</text><text>乐豆</text></view>
+    <view data-url="/pages/coupon/coupon" bindtap="open"><text>{{couponCount}}</text><text>优惠券</text></view>
+    <view data-url="/pages/orders/orders" bindtap="open"><text>{{orderCount}}</text><text>兑换单</text></view>
+  </view>
+  <view class="card menu">
+    <view data-url="/pages/checkin/checkin" bindtap="open">每日签到<text>去领乐豆</text></view>
+    <view data-url="/pages/exchange/exchange" bindtap="open">限时兑换<text>纸巾湿巾毛巾</text></view>
+    <view data-url="/pages/orders/orders" bindtap="open">兑换订单<text>{{orderCount}} 笔</text></view>
+    <view data-url="/pages/address/address" bindtap="open">收货地址<text>兑换时使用</text></view>
+    <view data-url="/pages/ledger/ledger" bindtap="open">乐豆明细<text>收入和支出</text></view>
+  </view>
+  <view class="card hint">
+    <text>备忘 {{noteCount}} 条 · 心情 {{postCount}} 条</text>
+    <text class="muted">照片、便签和心情都保存在这台手机。换手机或清缓存会丢失。这里还没有接入真实发货，兑换单会停在「待发货」。</text>
+  </view>
+</view>

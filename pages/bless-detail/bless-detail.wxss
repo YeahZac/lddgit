@@ -1,0 +1,48 @@
+.detail { padding-bottom: 200rpx; }
+.preview {
+  margin: 20rpx 24rpx 0;
+  height: 720rpx;
+  border-radius: 28rpx;
+  position: relative;
+  overflow: hidden;
+  color: #fff;
+}
+.photo, .shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.shade { background: rgba(0,0,0,.35); }
+.copy { position: absolute; left: 32rpx; right: 32rpx; bottom: 36rpx; }
+.kicker { display: block; font-size: 26rpx; }
+.title { display: block; font-size: 56rpx; font-weight: 750; margin: 8rpx 0 16rpx; }
+.line { display: block; font-size: 30rpx; line-height: 1.5; }
+.meta { display: block; margin-top: 8rpx; font-size: 24rpx; opacity: .9; }
+.theme-dawn { background: linear-gradient(160deg, #f6c98a, #e07a4c); }
+.theme-sun { background: linear-gradient(160deg, #ffe08a, #f0a202); }
+.theme-night { background: linear-gradient(160deg, #314e89, #17233f); }
+.theme-rose { background: linear-gradient(160deg, #e7a0b4, #9d3d5d); }
+.theme-term { background: linear-gradient(160deg, #8fbf8a, #2f6b4f); }
+.theme-fest { background: linear-gradient(160deg, #f08a7a, #b42318); }
+.theme-birth { background: linear-gradient(160deg, #f3c6d6, #c2416b); }
+.theme-gift { background: linear-gradient(160deg, #d9c4f0, #6d4aa8); }
+.text-card { display: flex; gap: 16rpx; align-items: flex-start; }
+.text-card text:first-child { flex: 1; }
+.copy-btn {
+  color: #e23b32;
+  border: 2rpx solid #f0c2be;
+  border-radius: 999rpx;
+  padding: 6rpx 16rpx;
+  font-size: 24rpx;
+}
+.tools {
+  margin: 20rpx 24rpx 0;
+  background: #fff;
+  border-radius: 24rpx;
+  display: flex;
+}
+.tools view { flex: 1; text-align: center; padding: 24rpx 0; font-size: 26rpx; }
+.canvas { position: fixed; left: -9999px; width: 320px; height: 460px; }
+.share {
+  position: fixed;
+  left: 24rpx; right: 24rpx;
+  bottom: calc(24rpx + env(safe-area-inset-bottom));
+  display: flex; gap: 16rpx;
+}
+.share .btn { flex: 1; }

@@ -1,0 +1,166 @@
+page {
+  background: #f5f6f8;
+  color: #1c1d1f;
+  font-size: 30rpx;
+  line-height: 1.45;
+}
+
+view, text, button, input, textarea {
+  box-sizing: border-box;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  line-height: 1.4;
+  font-size: inherit;
+}
+
+button::after {
+  border: 0;
+}
+
+.page {
+  min-height: 100vh;
+  padding-bottom: calc(140rpx + env(safe-area-inset-bottom));
+}
+
+.card {
+  background: #fff;
+  border-radius: 24rpx;
+  margin: 20rpx 24rpx 0;
+  padding: 24rpx;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.muted {
+  color: #8a8f99;
+  font-size: 24rpx;
+}
+
+.h1 {
+  font-size: 36rpx;
+  font-weight: 650;
+}
+
+.btn {
+  height: 88rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  font-weight: 650;
+}
+
+.btn-red {
+  background: #e23b32;
+  color: #fff;
+}
+
+.btn-green {
+  background: #16a34a;
+  color: #fff;
+}
+
+.btn-line {
+  background: #fff;
+  color: #e23b32;
+  border: 2rpx solid #f0c2be;
+}
+
+.btn[disabled] {
+  background: #e6e7eb;
+  color: #9aa0a8;
+}
+
+.sku {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.sku-paper {
+  background: linear-gradient(160deg, #f7e7d4, #e7c4a4);
+}
+
+.sku-wipe {
+  background: linear-gradient(160deg, #d9f3ea, #8fd0c6);
+}
+
+.sku-towel {
+  background: linear-gradient(160deg, #f8e4ea, #e7b7c4);
+}
+
+.sku-kitchen {
+  background: linear-gradient(160deg, #f8efd2, #e2c56a);
+}
+
+.sku-sheet {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 22%;
+  height: 56%;
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 12rpx;
+  box-shadow: 0 8rpx 0 rgba(120, 72, 40, 0.08);
+}
+
+.sku-wipe .sku-sheet {
+  border-radius: 28rpx 28rpx 16rpx 16rpx;
+  top: 28%;
+}
+
+.sku-towel .sku-sheet {
+  border-radius: 40rpx;
+  left: 22%;
+  right: 22%;
+}
+
+.sku-kitchen .sku-sheet {
+  width: 46%;
+  left: 16%;
+  right: auto;
+  border-radius: 40rpx;
+}
+
+.sku-kitchen .sku-sheet.s2 {
+  left: auto;
+  right: 16%;
+}
+
+.empty {
+  padding: 80rpx 40rpx;
+  text-align: center;
+  color: #8a8f99;
+}
+
+.field {
+  background: #f6f7f9;
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx;
+  margin-top: 16rpx;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  font-size: 30rpx;
+}
+
+.safe-gap {
+  height: 24rpx;
+}

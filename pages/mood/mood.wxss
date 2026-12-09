@@ -1,0 +1,48 @@
+.filters { white-space: nowrap; margin: 20rpx 0 0 24rpx; }
+.filters text {
+  display: inline-block;
+  margin-right: 12rpx;
+  background: #fff;
+  border-radius: 999rpx;
+  padding: 10rpx 22rpx;
+}
+.filters .on { background: #e23b32; color: #fff; }
+.post {
+  margin: 16rpx 24rpx 0;
+  border-radius: 24rpx;
+  padding: 24rpx;
+  display: flex;
+  gap: 16rpx;
+}
+.body { flex: 1; }
+.mood-name { color: #9a3412; font-size: 22rpx; }
+.text { display: block; margin-top: 8rpx; font-size: 32rpx; }
+.body image { width: 100%; border-radius: 16rpx; margin-top: 12rpx; }
+.time { display: block; margin-top: 12rpx; color: #8a8f99; font-size: 22rpx; }
+.side { width: 96rpx; display: flex; flex-direction: column; align-items: center; }
+.avatar {
+  width: 72rpx; height: 72rpx; border-radius: 50%; overflow: hidden;
+  background: #fff; display: flex; align-items: center; justify-content: center;
+}
+.avatar image { width: 100%; height: 100%; }
+.nick { font-size: 20rpx; margin-top: 6rpx; text-align: center; }
+.like {
+  margin-top: 12rpx;
+  min-width: 64rpx;
+  text-align: center;
+  background: rgba(255,255,255,.7);
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  padding: 4rpx 0;
+}
+.like.on { color: #e23b32; }
+.fab {
+  position: fixed;
+  right: 32rpx;
+  bottom: calc(150rpx + env(safe-area-inset-bottom));
+  background: #e23b32;
+  color: #fff;
+  border-radius: 999rpx;
+  padding: 18rpx 28rpx;
+  font-weight: 650;
+}

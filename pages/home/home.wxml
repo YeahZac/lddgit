@@ -1,0 +1,87 @@
+<view class="page home">
+  <view class="search">
+    <text class="mark">乐</text>
+    <input placeholder="搜索纸巾、湿巾、毛巾" placeholder-class="ph" value="{{keyword}}" bindinput="onSearch" />
+    <text class="bean">{{points}} 乐豆</text>
+  </view>
+
+  <swiper class="banner" indicator-dots circular autoplay interval="4000">
+    <swiper-item wx:for="{{banners}}" wx:key="id">
+      <view class="slide theme-{{item.theme}}" data-url="{{item.url}}" bindtap="open">
+        <text class="kicker">{{item.kicker}}</text>
+        <text class="slide-title">{{item.title}}</text>
+        <text class="slide-sub">{{item.sub}}</text>
+      </view>
+    </swiper-item>
+  </swiper>
+
+  <view class="today" bindtap="goMemo">
+    <text>{{todayText}}</text>
+    <text class="today-next">{{nextText}}</text>
+  </view>
+
+  <view class="entries">
+    <view class="entry" data-url="/pages/coupon/coupon" bindtap="open">
+      <view class="entry-icon coupon">券</view>
+      <text class="entry-name">消费领券</text>
+      <text class="entry-desc">兑换可减乐豆</text>
+    </view>
+    <view class="entry" data-url="/pages/checkin/checkin" bindtap="open">
+      <view class="entry-icon check">签</view>
+      <text class="entry-name">签到领豆</text>
+      <text class="entry-desc">{{checked ? '今日已领' : '今日 +' + gain}}</text>
+    </view>
+    <view class="entry" data-url="/pages/exchange/exchange" bindtap="open">
+      <view class="entry-icon flash">换</view>
+      <text class="entry-name">限时兑换</text>
+      <text class="entry-desc">{{clock}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="between">
+      <text class="h1">可领的券</text>
+      <text class="more" data-url="/pages/coupon/coupon" bindtap="open">全部</text>
+    </view>
+    <scroll-view scroll-x class="ticket-row" enhanced show-scrollbar="{{false}}">
+      <view class="ticket" wx:for="{{coupons}}" wx:key="id">
+        <view class="ticket-val"><text>{{item.off}}</text>乐豆</view>
+        <view class="ticket-body">
+          <text class="ticket-name">{{item.name}}</text>
+          <text class="muted">满 {{item.min}} · {{item.scopeText}}</text>
+        </view>
+        <view class="ticket-btn {{item.owned ? 'off' : ''}}" data-id="{{item.id}}" bindtap="claim">{{item.owned ? '已领' : '领取'}}</view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <view class="card checkin" data-url="/pages/checkin/checkin" bindtap="open">
+    <view>
+      <text class="h1">签到领乐豆</text>
+      <view class="muted">连续签到奖励会变多，断了就从 5 乐豆重新算</view>
+    </view>
+    <view class="check-pill">{{checked ? '已签到' : '去签到'}}</view>
+  </view>
+
+  <view class="sale-head">
+    <view>
+      <text class="h1">限时兑换</text>
+      <text class="sale-clock">{{clock}}</text>
+    </view>
+    <text class="more" data-url="/pages/exchange/exchange" bindtap="open">更多</text>
+  </view>
+  <view class="grid">
+    <view class="product" wx:for="{{goods}}" wx:key="id" data-url="/pages/goods/goods?id={{item.id}}" bindtap="open">
+      <view class="cover">
+        <view class="sku sku-{{item.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view>
+        <text class="left-tag">剩 {{item.left}}</text>
+      </view>
+      <text class="pname">{{item.name}}</text>
+      <text class="pspec">{{item.spec}}</text>
+      <view class="price-line">
+        <text class="price">{{item.points}} 乐豆</text>
+        <text class="origin">{{item.listPoints}}</text>
+      </view>
+    </view>
+  </view>
+</view>

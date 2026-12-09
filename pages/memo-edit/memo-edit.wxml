@@ -1,0 +1,36 @@
+<view class="page edit">
+  <view class="card">
+    <text class="label">{{type === 'count' ? '事情' : '标题'}}</text>
+    <view class="field"><input data-key="title" value="{{title}}" placeholder="{{type === 'count' ? '例如妈妈生日' : '例如今日待办'}}" bindinput="onInput" /></view>
+    <block wx:if="{{type === 'count'}}">
+      <text class="label">日期</text>
+      <picker mode="date" value="{{date}}" bindchange="onDate">
+        <view class="field">{{date}}</view>
+      </picker>
+      <view class="between repeat">
+        <text>每年重复</text>
+        <switch checked="{{repeat}}" color="#E23B32" bindchange="onRepeat" />
+      </view>
+      <text class="label">补充</text>
+      <view class="field"><input data-key="note" value="{{note}}" placeholder="可选，例如农历生日" bindinput="onInput" /></view>
+    </block>
+    <block wx:else>
+      <text class="label">内容</text>
+      <view class="field"><textarea data-key="content" value="{{content}}" placeholder="写下来就不会忘" auto-height bindinput="onInput" /></view>
+      <text class="label">提醒日</text>
+      <picker mode="date" value="{{remind}}" bindchange="onRemind">
+        <view class="field">{{remind || '不提醒，点这里选择'}}</view>
+      </picker>
+      <text class="label">图片</text>
+      <view class="photo" bindtap="addImage">
+        <image wx:if="{{image}}" src="{{image}}" mode="aspectFill" />
+        <text wx:else>添加一张图片</text>
+      </view>
+      <text class="muted link" wx:if="{{image}}" bindtap="clearImage">去掉图片</text>
+    </block>
+  </view>
+  <view class="bar">
+    <view class="btn btn-line" bindtap="remove">{{id ? '删除' : '取消'}}</view>
+    <view class="btn btn-red" bindtap="save">保存</view>
+  </view>
+</view>

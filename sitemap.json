@@ -1,0 +1,4 @@
+{
+  "desc": "乐多多页面均可被索引",
+  "rules": [{ "action": "allow", "page": "*" }]
+}

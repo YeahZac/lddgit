@@ -1,0 +1,30 @@
+<view class="page" wx:if="{{goods}}">
+  <view class="hero"><view class="sku sku-{{goods.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view></view>
+  <view class="card">
+    <text class="h1">{{goods.name}}</text>
+    <text class="muted">{{goods.spec}}</text>
+    <view class="price-line">
+      <text class="price">{{pay}} 乐豆</text>
+      <text class="origin">{{goods.listPoints}}</text>
+      <text class="off" wx:if="{{off}}">券减 {{off}}</text>
+    </view>
+    <text class="muted">库存 {{goods.left}} · 距本场结束 {{goods.remain}}</text>
+  </view>
+  <view class="card" wx:if="{{coupons.length}}">
+    <text class="h1">可用的券</text>
+    <view class="coupon {{item.checked ? 'on' : ''}}" wx:for="{{coupons}}" wx:key="id" data-id="{{item.id}}" bindtap="pickCoupon">
+      <text>减 {{item.off}} 乐豆</text>
+      <text class="muted">{{item.name}} · 满 {{item.min}}</text>
+    </view>
+  </view>
+  <view class="card">
+    <text class="h1">收货地址</text>
+    <view class="field"><input data-key="name" value="{{address.name}}" placeholder="收货人" bindinput="onInput" /></view>
+    <view class="field"><input data-key="phone" type="number" maxlength="11" value="{{address.phone}}" placeholder="手机号" bindinput="onInput" /></view>
+    <view class="field"><input data-key="detail" value="{{address.detail}}" placeholder="省市区和详细地址" bindinput="onInput" /></view>
+  </view>
+  <view class="pad">
+    <view class="btn btn-red" bindtap="submit">{{points >= pay ? '确认兑换' : '乐豆不足，先去签到'}}</view>
+    <text class="muted foot">当前 {{points}} 乐豆。提交后只生成本机订单，状态为待发货。</text>
+  </view>
+</view>

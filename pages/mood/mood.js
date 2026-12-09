@@ -1,0 +1,55 @@
+const store = require('../../utils/store')
+const catalog = require('../../utils/catalog')
+
+function formatTime(time) {
+  const date = new Date(time)
+  const diff = Date.now() - time
+  if (diff < 3600000) return '刚刚'
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`
+  return `${date.getMonth() + 1}月${date.getDate()}日`
+}
+
+Page({
+  data: { moods: [{ id: 'all', name: '全部' }].concat(catalog.MOODS), mood: 'all', posts: [] },
+
+  onShow() {
+    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
+      this.getTabBar().setData({ selected: 3 })
+    }
+    this.load()
+  },
+
+  load() {
+    const mood = this.data.mood
+    const posts = store.read().posts
+      .filter((item) => mood === 'all' || item.mood === mood)
+      .map((item) => Object.assign({}, item, { timeText: formatTime(item.time) }))
+    this.setData({ posts })
+  },
+
+  filter(event) {
+    this.setData({ mood: event.currentTarget.dataset.id })
+    this.load()
+  },
+
+  like(event) {
+    store.toggleLike(event.currentTarget.dataset.id)
+    this.load()
+  },
+
+  remove(event) {
+    const id = event.currentTarget.dataset.id
+    wx.showModal({
+      title: '删除这条心情？',
+      success: (res) => {
+        if (!res.confirm) return
+        store.removePost(id)
+        this.load()
+      }
+    })
+  },
+
+  publish() {
+    wx.navigateTo({ url: '/pages/mood-edit/mood-edit' })
+  }
+})

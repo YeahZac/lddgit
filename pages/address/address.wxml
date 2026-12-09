@@ -1,0 +1,8 @@
+<view class="page">
+  <view class="card">
+    <view class="field"><input data-key="name" value="{{name}}" placeholder="收货人" bindinput="onInput" /></view>
+    <view class="field"><input data-key="phone" type="number" maxlength="11" value="{{phone}}" placeholder="手机号" bindinput="onInput" /></view>
+    <view class="field"><textarea data-key="detail" value="{{detail}}" placeholder="省市区和门牌号" auto-height bindinput="onInput" /></view>
+  </view>
+  <view class="pad"><view class="btn btn-red" bindtap="save">保存地址</view></view>
+</view>

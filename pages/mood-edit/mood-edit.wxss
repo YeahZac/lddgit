@@ -1,0 +1,10 @@
+.moods { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.moods text { padding: 10rpx 20rpx; border-radius: 999rpx; }
+.moods .on { outline: 3rpx solid #e23b32; }
+.text { width: 100%; min-height: 220rpx; margin-top: 20rpx; font-size: 32rpx; }
+.photo {
+  margin-top: 16rpx; height: 240rpx; background: #f6f7f9; border-radius: 16rpx;
+  display: flex; align-items: center; justify-content: center; color: #8a8f99; overflow: hidden;
+}
+.photo image { width: 100%; height: 100%; }
+.pad { margin: 24rpx; }

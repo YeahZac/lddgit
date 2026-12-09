@@ -1,0 +1,28 @@
+<view class="page detail">
+  <view class="preview theme-{{tpl.theme}}">
+    <image wx:if="{{photo}}" src="{{photo}}" mode="aspectFill" class="photo" />
+    <view class="shade" wx:if="{{photo}}"></view>
+    <view class="copy">
+      <text class="kicker">{{tpl.kicker}}</text>
+      <text class="title">{{tpl.title}}</text>
+      <text class="line">{{line}}</text>
+      <text class="meta">{{dateText}}</text>
+      <text class="meta">{{lunarText}}</text>
+    </view>
+  </view>
+  <view class="card text-card">
+    <text>{{line}}</text>
+    <text class="copy-btn" bindtap="copyLine">复制</text>
+  </view>
+  <view class="tools">
+    <view bindtap="cycleLine"><text>换文字</text></view>
+    <view bindtap="saveImage"><text>保存图片</text></view>
+    <view bindtap="addPhoto"><text>{{photo ? '换照片' : '加照片'}}</text></view>
+    <view bindtap="nextTpl"><text>下一个</text></view>
+  </view>
+  <canvas type="2d" id="card" class="canvas"></canvas>
+  <view class="share">
+    <button class="btn btn-green" open-type="share">发送给好友</button>
+    <button class="btn btn-red" open-type="share">转发到群里</button>
+  </view>
+</view>

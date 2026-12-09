@@ -1,0 +1,39 @@
+.head {
+  margin: 20rpx 24rpx 0;
+  background: linear-gradient(160deg, #f07a72, #d4332a);
+  border-radius: 28rpx;
+  padding: 32rpx;
+  display: flex;
+  align-items: center;
+  color: #fff;
+  gap: 20rpx;
+}
+.avatar {
+  width: 108rpx; height: 108rpx; border-radius: 50%; background: rgba(255,255,255,.2);
+  overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 40rpx;
+}
+.avatar image { width: 100%; height: 100%; }
+.who { flex: 1; }
+.name { display: block; font-size: 38rpx; font-weight: 700; }
+.sign { display: block; opacity: .9; font-size: 24rpx; margin-top: 6rpx; }
+.edit { font-size: 26rpx; }
+.stats {
+  margin: 16rpx 24rpx 0;
+  background: #fff;
+  border-radius: 24rpx;
+  display: flex;
+}
+.stats view { flex: 1; text-align: center; padding: 24rpx 0; }
+.stats text { display: block; }
+.stats text:first-child { font-size: 40rpx; font-weight: 750; color: #e23b32; }
+.stats text:last-child { color: #8a8f99; font-size: 24rpx; }
+.menu view {
+  display: flex;
+  justify-content: space-between;
+  padding: 26rpx 0;
+  border-bottom: 1rpx solid #f2f3f5;
+}
+.menu view:last-child { border-bottom: 0; }
+.menu text { color: #8a8f99; font-size: 26rpx; }
+.hint text { display: block; }
+.hint .muted { margin-top: 8rpx; }
