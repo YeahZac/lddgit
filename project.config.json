@@ -4,9 +4,30 @@
   "description": "乐多多",
   "packOptions": {
     "ignore": [
-      { "type": "folder", "value": "package" },
-      { "type": "suffix", "value": ".md" },
-      { "type": "suffix", "value": ".LICENSE" }
+      {
+        "value": "package",
+        "type": "folder"
+      },
+      {
+        "value": ".md",
+        "type": "suffix"
+      },
+      {
+        "value": ".LICENSE",
+        "type": "suffix"
+      },
+      {
+        "value": "server",
+        "type": "folder"
+      },
+      {
+        "value": "Dockerfile",
+        "type": "file"
+      },
+      {
+        "value": ".dockerignore",
+        "type": "file"
+      }
     ],
     "include": []
   },
@@ -18,7 +39,11 @@
     "enhance": true,
     "showShadowRootInWxmlPanel": true,
     "packNpmRelationList": [],
-    "babelSetting": { "ignore": [], "disablePlugins": [], "outputPath": "" },
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    },
     "compileWorklet": false,
     "uglifyFileName": false,
     "uploadWithSourceMap": true,
@@ -29,11 +54,15 @@
     "useCompilerPlugins": false,
     "condition": false,
     "swc": false,
-    "disableSWC": true
+    "disableSWC": true,
+    "packNpmManually": false
   },
   "compileType": "miniprogram",
   "libVersion": "3.7.1",
   "condition": {},
-  "editorSetting": { "tabIndent": "insertSpaces", "tabSize": 2 },
+  "editorSetting": {
+    "tabIndent": "insertSpaces",
+    "tabSize": 2
+  },
   "simulatorPluginLibVersion": {}
 }
