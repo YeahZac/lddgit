@@ -1,6 +1,9 @@
+const fs = require('fs')
+const path = require('path')
 const http = require('http')
 const db = require('./db')
 const logic = require('./logic')
+const content = require('./content')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -50,10 +53,79 @@ function readBody(req) {
   })
 }
 
+function bearer(req) {
+  const header = req.headers.authorization || ''
+  return String(header).startsWith('Bearer ') ? String(header).slice(7).trim() : ''
+}
+
+function sendFile(res, filePath, type) {
+  res.writeHead(200, { 'Content-Type': type })
+  fs.createReadStream(filePath).pipe(res)
+}
+
+async function handleConsole(req, res, url) {
+  if (req.method === 'GET' && (url === '/admin' || url === '/admin/')) {
+    sendFile(res, path.join(__dirname, 'public/admin/index.html'), 'text/html; charset=utf-8')
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/catalog') {
+    send(res, 200, { code: 0, data: content.publicDoc(await content.readDoc()) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/lottery/draw') {
+    const result = await content.draw(await readBody(req))
+    if (!result.ok) send(res, 400, { code: 400, msg: result.msg || '抽奖失败' })
+    else send(res, 200, { code: 0, data: result })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/login') {
+    const body = await readBody(req)
+    const result = await content.login(body.username, body.password)
+    if (!result.ok) send(res, 401, { code: 401, msg: result.msg })
+    else send(res, 200, { code: 0, data: { token: result.token, admin: result.admin } })
+    return true
+  }
+  if (!url.startsWith('/api/admin/')) return false
+  if (req.method === 'POST' && url === '/api/admin/logout') {
+    await content.logout(bearer(req))
+    send(res, 200, { code: 0, data: { ok: true } })
+    return true
+  }
+  const admin = await content.requireAdmin(bearer(req))
+  if (!admin) {
+    send(res, 401, { code: 401, msg: '未登录或登录已过期' })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/catalog') {
+    send(res, 200, { code: 0, data: { doc: await content.readDoc() } })
+    return true
+  }
+  if (req.method === 'PUT' && url === '/api/admin/catalog') {
+    const result = await content.saveDoc(await readBody(req))
+    if (!result.ok) send(res, 400, { code: 400, msg: result.msg || '保存失败' })
+    else send(res, 200, { code: 0, data: { doc: result.doc } })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/draws') {
+    const limit = new URL(req.url, 'http://local').searchParams.get('limit')
+    send(res, 200, { code: 0, data: { list: await content.listDraws(limit) } })
+    return true
+  }
+  return false
+}
+
 const server = http.createServer(async (req, res) => {
   const url = (req.url || '/').split('?')[0]
   if (req.method === 'GET' && (url === '/' || url === '/health')) {
     send(res, 200, { ok: true, service: 'leduo', database: db.isReady() })
+    return
+  }
+  try {
+    if (await handleConsole(req, res, url)) return
+  } catch (err) {
+    const status = err.status || 500
+    send(res, status, { code: status, msg: status === 503 ? '数据库还没连上' : '服务暂时不可用' })
+    console.error(err)
     return
   }
   const handler = routes[`${req.method} ${url}`]

@@ -97,3 +97,28 @@ CREATE TABLE IF NOT EXISTS post_likes (
   openid VARCHAR(64) NOT NULL,
   PRIMARY KEY (post_id, openid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ldd_doc (
+  doc_key VARCHAR(64) NOT NULL PRIMARY KEY,
+  body_json MEDIUMTEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ldd_lottery_draw (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  client_id VARCHAR(64) NOT NULL,
+  action_id VARCHAR(64) NOT NULL,
+  prize_id VARCHAR(64) NOT NULL,
+  prize_name VARCHAR(128) NOT NULL,
+  prize_type VARCHAR(32) NOT NULL,
+  prize_value INT NOT NULL DEFAULT 0,
+  goods_id VARCHAR(64) NOT NULL DEFAULT '',
+  created_at VARCHAR(40) NOT NULL,
+  UNIQUE KEY uk_ldd_action (client_id, action_id),
+  KEY idx_ldd_client (client_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS admin_session (
+  token VARCHAR(64) NOT NULL PRIMARY KEY,
+  created_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
