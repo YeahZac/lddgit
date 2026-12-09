@@ -115,7 +115,9 @@ async function handleConsole(req, res, url) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = (req.url || '/').split('?')[0]
+  let url = (req.url || '/').split('?')[0]
+  if (url === '/ldd' || url === '/ldd/') url = '/admin/'
+  else if (url.startsWith('/ldd/')) url = url.slice(4)
   if (req.method === 'GET' && (url === '/' || url === '/health')) {
     send(res, 200, { ok: true, service: 'leduo', database: db.isReady() })
     return

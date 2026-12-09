@@ -117,6 +117,7 @@
   </div>
   <script>
     const TOKEN_KEY = 'ldd_admin_token'
+    const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
     const titles = {
       home: '首页文案', banners: '轮播', steps: '步数兑换', blessings: '祝福模板', moods: '心情标签',
       goods: '限时兑换', coupons: '优惠券', checkin: '签到乐豆', lottery: '抽奖', draws: '中奖记录'
@@ -150,7 +151,7 @@
 
     function token() { return localStorage.getItem(TOKEN_KEY) || '' }
     async function api(path, method, body) {
-      const res = await fetch(path, {
+      const res = await fetch(BASE + path, {
         method: method || 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -429,7 +430,7 @@
       event.preventDefault()
       document.getElementById('loginErr').textContent = ''
       try {
-        const res = await fetch('/api/admin/login', {
+        const res = await fetch(BASE + '/api/admin/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
