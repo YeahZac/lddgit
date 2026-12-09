@@ -3,10 +3,11 @@ const store = require('../../utils/store')
 Page({
   data: { profile: {}, points: 0, couponCount: 0, orderCount: 0, postCount: 0, noteCount: 0 },
 
-  onShow() {
+  async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 4 })
     }
+    await store.ready()
     const data = store.read()
     this.setData({
       profile: data.profile,

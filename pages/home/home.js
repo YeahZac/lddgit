@@ -19,10 +19,11 @@ Page({
     clock: ''
   },
 
-  onShow() {
+  async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 0 })
     }
+    await store.ready()
     this.refresh()
     this.tick()
     this.timer = setInterval(() => this.tick(), 1000)
@@ -72,8 +73,8 @@ Page({
     wx.switchTab({ url: '/pages/memo/memo' })
   },
 
-  claim(event) {
-    const result = store.claimCoupon(event.currentTarget.dataset.id)
+  async claim(event) {
+    const result = await store.claimCoupon(event.currentTarget.dataset.id)
     wx.showToast({ title: result.message, icon: 'none' })
     this.refresh()
   },

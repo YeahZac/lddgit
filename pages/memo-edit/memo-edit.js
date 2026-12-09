@@ -14,7 +14,8 @@ Page({
     image: ''
   },
 
-  onLoad(query) {
+  async onLoad(query) {
+    await store.ready()
     const type = query.type === 'count' ? 'count' : 'note'
     const data = store.read()
     let found = null
@@ -65,10 +66,10 @@ Page({
     this.setData({ image: '' })
   },
 
-  save() {
+  async save() {
     const result = this.data.type === 'count'
-      ? store.saveCountdown(this.data)
-      : store.saveNote(this.data)
+      ? await store.saveCountdown(this.data)
+      : await store.saveNote(this.data)
     if (!result.ok) {
       wx.showToast({ title: result.message, icon: 'none' })
       return
@@ -83,10 +84,10 @@ Page({
     }
     wx.showModal({
       title: '删除这条记录？',
-      success: (res) => {
+      success: async (res) => {
         if (!res.confirm) return
-        if (this.data.type === 'count') store.removeCountdown(this.data.id)
-        else store.removeNote(this.data.id)
+        if (this.data.type === 'count') await store.removeCountdown(this.data.id)
+        else await store.removeNote(this.data.id)
         wx.navigateBack()
       }
     })

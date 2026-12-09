@@ -22,8 +22,8 @@ Page({
     }
   },
 
-  save() {
-    const result = store.savePost(this.data)
+  async save() {
+    const result = await store.savePost(this.data)
     if (!result.ok) {
       wx.showToast({ title: result.message, icon: 'none' })
       return

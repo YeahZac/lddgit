@@ -1,7 +1,11 @@
+const config = require('./utils/config')
 const store = require('./utils/store')
 
 App({
   onLaunch() {
-    store.ensure()
+    if (config.env && wx.cloud) {
+      wx.cloud.init({ env: config.env, traceUser: true })
+    }
+    store.ready()
   }
 })

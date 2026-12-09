@@ -1,4 +1,5 @@
 const catalog = require('./catalog.js')
+const remote = require('./remote')
 
 const KEY = 'ldd_v1'
 const GAINS = catalog.CHECKIN_GAINS
@@ -48,7 +49,9 @@ function blank() {
   }
 }
 
-function read() {
+let cache = null
+
+function readStored() {
   let data = null
   try {
     data = wx.getStorageSync(KEY)
@@ -64,7 +67,42 @@ function read() {
 
 function write(data) {
   wx.setStorageSync(KEY, data)
+  cache = data
   return data
+}
+
+function read() {
+  if (remote.enabled()) {
+    if (!cache) cache = blank()
+    return cache
+  }
+  if (!cache) cache = readStored()
+  return cache
+}
+
+async function commit(path, body) {
+  try {
+    const res = await remote.request(path, 'POST', body || {})
+    if (res.data) cache = res.data
+    return res
+  } catch (err) {
+    return { ok: false, message: '网络不好，请稍后再试' }
+  }
+}
+
+async function ready() {
+  if (!remote.enabled()) {
+    cache = null
+    return ensure()
+  }
+  try {
+    const res = await remote.request('/api/state', 'GET')
+    cache = res.data
+    return cache
+  } catch (err) {
+    cache = null
+    return ensure()
+  }
 }
 
 function ensure() {
@@ -92,7 +130,8 @@ function checkinView(data) {
   return { checked, streak: checked || continued ? streak : 0, gain: GAINS[slot], week }
 }
 
-function doCheckin() {
+async function doCheckin() {
+  if (remote.enabled()) return commit('/api/checkin', {})
   const data = read()
   const view = checkinView(data)
   if (view.checked) return { ok: false, message: '今天已经签过了', data }
@@ -115,7 +154,8 @@ function couponCards(data) {
   })
 }
 
-function claimCoupon(id) {
+async function claimCoupon(id) {
+  if (remote.enabled()) return commit('/api/coupons/claim', { id })
   const data = read()
   const coupon = catalog.findCoupon(id)
   if (!coupon) return { ok: false, message: '券不存在' }
@@ -148,7 +188,8 @@ function quote(goodsId, couponId) {
   }
 }
 
-function exchange(payload) {
+async function exchange(payload) {
+  if (remote.enabled()) return commit('/api/exchange', payload)
   const data = read()
   const priced = quote(payload.goodsId, payload.couponId)
   if (!priced) return { ok: false, message: '商品不存在' }
@@ -213,7 +254,8 @@ function listCountdowns() {
   })
 }
 
-function saveCountdown(input) {
+async function saveCountdown(input) {
+  if (remote.enabled()) return commit('/api/countdowns/save', input)
   const data = read()
   const item = {
     id: input.id || uid('cd'),
@@ -230,13 +272,15 @@ function saveCountdown(input) {
   return { ok: true, item }
 }
 
-function removeCountdown(id) {
+async function removeCountdown(id) {
+  if (remote.enabled()) return commit('/api/countdowns/remove', { id })
   const data = read()
   data.countdowns = data.countdowns.filter((item) => item.id !== id)
   write(data)
 }
 
-function saveNote(input) {
+async function saveNote(input) {
+  if (remote.enabled()) return commit('/api/notes/save', input)
   const data = read()
   const item = {
     id: input.id || uid('nt'),
@@ -253,13 +297,15 @@ function saveNote(input) {
   return { ok: true, item }
 }
 
-function removeNote(id) {
+async function removeNote(id) {
+  if (remote.enabled()) return commit('/api/notes/remove', { id })
   const data = read()
   data.notes = data.notes.filter((item) => item.id !== id)
   write(data)
 }
 
-function savePost(input) {
+async function savePost(input) {
+  if (remote.enabled()) return commit('/api/posts/save', input)
   const data = read()
   const mood = catalog.MOODS.find((item) => item.id === input.mood) || catalog.MOODS[0]
   if (!(input.text || '').trim() && !input.image) return { ok: false, message: '写一句，或放一张图' }
@@ -281,7 +327,8 @@ function savePost(input) {
   return { ok: true, item }
 }
 
-function toggleLike(id) {
+async function toggleLike(id) {
+  if (remote.enabled()) return commit('/api/posts/like', { id })
   const data = read()
   const post = data.posts.find((item) => item.id === id)
   if (!post) return
@@ -291,20 +338,23 @@ function toggleLike(id) {
   write(data)
 }
 
-function removePost(id) {
+async function removePost(id) {
+  if (remote.enabled()) return commit('/api/posts/remove', { id })
   const data = read()
   data.posts = data.posts.filter((item) => item.id !== id)
   write(data)
 }
 
-function updateProfile(partial) {
+async function updateProfile(partial) {
+  if (remote.enabled()) return commit('/api/profile', partial)
   const data = read()
   data.profile = Object.assign({}, data.profile, partial)
   write(data)
   return data.profile
 }
 
-function saveAddress(address) {
+async function saveAddress(address) {
+  if (remote.enabled()) return commit('/api/address', address)
   const data = read()
   data.address = address
   write(data)
@@ -330,6 +380,7 @@ function goodsView(keyword) {
 
 module.exports = {
   ensure,
+  ready,
   read,
   checkinView,
   doCheckin,

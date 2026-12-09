@@ -12,10 +12,11 @@ function formatTime(time) {
 Page({
   data: { moods: [{ id: 'all', name: '全部' }].concat(catalog.MOODS), mood: 'all', posts: [] },
 
-  onShow() {
+  async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 3 })
     }
+    await store.ready()
     this.load()
   },
 
@@ -32,8 +33,8 @@ Page({
     this.load()
   },
 
-  like(event) {
-    store.toggleLike(event.currentTarget.dataset.id)
+  async like(event) {
+    await store.toggleLike(event.currentTarget.dataset.id)
     this.load()
   },
 
@@ -41,9 +42,9 @@ Page({
     const id = event.currentTarget.dataset.id
     wx.showModal({
       title: '删除这条心情？',
-      success: (res) => {
+      success: async (res) => {
         if (!res.confirm) return
-        store.removePost(id)
+        await store.removePost(id)
         this.load()
       }
     })

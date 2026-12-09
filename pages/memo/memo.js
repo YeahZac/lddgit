@@ -15,10 +15,11 @@ Page({
     weekNames: ['日', '一', '二', '三', '四', '五', '六']
   },
 
-  onShow() {
+  async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 })
     }
+    await store.ready()
     const now = new Date()
     const selected = this.data.selected || calendar.ymd(now)
     this.setData({

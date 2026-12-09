@@ -15,7 +15,8 @@ Page({
     this.id = query.id
   },
 
-  onShow() {
+  async onShow() {
+    await store.ready()
     const data = store.read()
     const goods = store.goodsView('').find((item) => item.id === this.id)
     if (!goods) return
@@ -37,8 +38,8 @@ Page({
     this.setData({ address })
   },
 
-  submit() {
-    const result = store.exchange({
+  async submit() {
+    const result = await store.exchange({
       goodsId: this.id,
       couponId: this.data.couponId,
       address: this.data.address

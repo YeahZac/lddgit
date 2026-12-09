@@ -4,7 +4,8 @@ const media = require('../../utils/media')
 Page({
   data: { nickName: '', signature: '', phone: '', avatar: '' },
 
-  onLoad() {
+  async onLoad() {
+    await store.ready()
     this.setData(store.read().profile)
   },
 
@@ -21,7 +22,7 @@ Page({
     }
   },
 
-  save() {
+  async save() {
     const nickName = (this.data.nickName || '').trim()
     if (!nickName) {
       wx.showToast({ title: '请填写名字', icon: 'none' })
@@ -31,12 +32,16 @@ Page({
       wx.showToast({ title: '手机号是 11 位', icon: 'none' })
       return
     }
-    store.updateProfile({
+    const result = await store.updateProfile({
       nickName,
       signature: (this.data.signature || '').trim(),
       phone: this.data.phone,
       avatar: this.data.avatar
     })
+    if (result && result.ok === false) {
+      wx.showToast({ title: result.message, icon: 'none' })
+      return
+    }
     wx.navigateBack()
   }
 })

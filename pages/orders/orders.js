@@ -8,7 +8,8 @@ function timeText(time) {
 
 Page({
   data: { orders: [] },
-  onShow() {
+  async onShow() {
+    await store.ready()
     const orders = store.read().orders.map((item) => Object.assign({}, item, { timeText: timeText(item.time) }))
     this.setData({ orders })
   }

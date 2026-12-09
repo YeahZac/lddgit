@@ -8,7 +8,8 @@ function timeText(time) {
 
 Page({
   data: { points: 0, list: [] },
-  onShow() {
+  async onShow() {
+    await store.ready()
     const data = store.read()
     this.setData({
       points: data.points,

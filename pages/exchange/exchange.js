@@ -5,7 +5,8 @@ Page({
   onShow() { this.load() },
   onHide() { clearInterval(this.timer) },
   onUnload() { clearInterval(this.timer) },
-  load() {
+  async load() {
+    await store.ready()
     const goods = store.goodsView('')
     this.setData({ goods, points: store.read().points, clock: goods[0] ? goods[0].remain : '' })
     clearInterval(this.timer)

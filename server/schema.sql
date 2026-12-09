@@ -1,0 +1,99 @@
+CREATE TABLE IF NOT EXISTS users (
+  openid VARCHAR(64) PRIMARY KEY,
+  nick_name VARCHAR(64) NOT NULL DEFAULT '乐多多用户',
+  signature VARCHAR(120) NOT NULL DEFAULT '把今天过清楚',
+  avatar VARCHAR(512) NOT NULL DEFAULT '',
+  phone VARCHAR(20) NOT NULL DEFAULT '',
+  points INT NOT NULL DEFAULT 100,
+  checkin_last CHAR(10) NOT NULL DEFAULT '',
+  checkin_streak INT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS addresses (
+  openid VARCHAR(64) PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  phone VARCHAR(20) NOT NULL,
+  detail VARCHAR(255) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ledger (
+  id VARCHAR(40) PRIMARY KEY,
+  openid VARCHAR(64) NOT NULL,
+  title VARCHAR(64) NOT NULL,
+  delta INT NOT NULL,
+  created_at BIGINT NOT NULL,
+  KEY idx_ledger_user (openid, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS user_coupons (
+  id VARCHAR(40) PRIMARY KEY,
+  openid VARCHAR(64) NOT NULL,
+  coupon_id VARCHAR(16) NOT NULL,
+  claimed_at BIGINT NOT NULL,
+  used TINYINT NOT NULL DEFAULT 0,
+  order_id VARCHAR(40) NOT NULL DEFAULT '',
+  KEY idx_coupon_user (openid, coupon_id, used)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS orders (
+  id VARCHAR(40) PRIMARY KEY,
+  openid VARCHAR(64) NOT NULL,
+  goods_id VARCHAR(16) NOT NULL,
+  name VARCHAR(64) NOT NULL,
+  spec VARCHAR(80) NOT NULL,
+  cover VARCHAR(16) NOT NULL,
+  pay INT NOT NULL,
+  off_points INT NOT NULL,
+  address_json TEXT NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT '待发货',
+  created_at BIGINT NOT NULL,
+  KEY idx_order_user (openid, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS stock (
+  goods_id VARCHAR(16) PRIMARY KEY,
+  left_count INT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS notes (
+  id VARCHAR(40) PRIMARY KEY,
+  openid VARCHAR(64) NOT NULL,
+  title VARCHAR(80) NOT NULL,
+  content TEXT NOT NULL,
+  image VARCHAR(512) NOT NULL DEFAULT '',
+  remind CHAR(10) NOT NULL DEFAULT '',
+  updated_at BIGINT NOT NULL,
+  KEY idx_note_user (openid, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS countdowns (
+  id VARCHAR(40) PRIMARY KEY,
+  openid VARCHAR(64) NOT NULL,
+  title VARCHAR(80) NOT NULL,
+  event_date CHAR(10) NOT NULL,
+  repeat_yearly TINYINT NOT NULL DEFAULT 0,
+  note VARCHAR(255) NOT NULL DEFAULT '',
+  KEY idx_cd_user (openid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS posts (
+  id VARCHAR(40) PRIMARY KEY,
+  openid VARCHAR(64) NOT NULL,
+  mood VARCHAR(16) NOT NULL,
+  mood_name VARCHAR(16) NOT NULL,
+  color VARCHAR(16) NOT NULL,
+  body TEXT NOT NULL,
+  image VARCHAR(512) NOT NULL DEFAULT '',
+  likes INT NOT NULL DEFAULT 0,
+  nick_name VARCHAR(64) NOT NULL,
+  avatar VARCHAR(512) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  KEY idx_post_user (openid, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS post_likes (
+  post_id VARCHAR(40) NOT NULL,
+  openid VARCHAR(64) NOT NULL,
+  PRIMARY KEY (post_id, openid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

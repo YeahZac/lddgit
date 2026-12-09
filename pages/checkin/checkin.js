@@ -3,7 +3,8 @@ const store = require('../../utils/store')
 Page({
   data: { points: 0, checked: false, streak: 0, gain: 5, week: [] },
 
-  onShow() {
+  async onShow() {
+    await store.ready()
     const data = store.read()
     const view = store.checkinView(data)
     this.setData({
@@ -15,8 +16,8 @@ Page({
     })
   },
 
-  sign() {
-    const result = store.doCheckin()
+  async sign() {
+    const result = await store.doCheckin()
     wx.showToast({ title: result.message, icon: 'none' })
     this.onShow()
   }
