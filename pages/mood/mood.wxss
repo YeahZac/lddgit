@@ -39,7 +39,7 @@
 .fab {
   position: fixed;
   right: 32rpx;
-  bottom: calc(150rpx + env(safe-area-inset-bottom));
+  bottom: calc(32rpx + env(safe-area-inset-bottom));
   background: #e23b32;
   color: #fff;
   border-radius: 999rpx;

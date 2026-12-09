@@ -1,3 +1,5 @@
+.page { padding-bottom: 140rpx; }
+
 .seg {
   margin: 20rpx 24rpx 0;
   background: #fff;
@@ -82,7 +84,7 @@
   position: fixed;
   left: 24rpx;
   right: 24rpx;
-  bottom: calc(128rpx + env(safe-area-inset-bottom));
+  bottom: calc(24rpx + env(safe-area-inset-bottom));
   display: flex;
   gap: 16rpx;
 }

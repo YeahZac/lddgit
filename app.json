@@ -25,16 +25,41 @@
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
-    "custom": true,
     "color": "#8A8F99",
     "selectedColor": "#E23B32",
     "backgroundColor": "#ffffff",
+    "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/home/home", "text": "首页" },
-      { "pagePath": "pages/memo/memo", "text": "备忘" },
-      { "pagePath": "pages/bless/bless", "text": "祝福" },
-      { "pagePath": "pages/mood/mood", "text": "心情" },
-      { "pagePath": "pages/mine/mine", "text": "我的" }
+      {
+        "pagePath": "pages/home/home",
+        "text": "首页",
+        "iconPath": "assets/tab/home.png",
+        "selectedIconPath": "assets/tab/home-on.png"
+      },
+      {
+        "pagePath": "pages/memo/memo",
+        "text": "备忘",
+        "iconPath": "assets/tab/memo.png",
+        "selectedIconPath": "assets/tab/memo-on.png"
+      },
+      {
+        "pagePath": "pages/bless/bless",
+        "text": "祝福",
+        "iconPath": "assets/tab/bless.png",
+        "selectedIconPath": "assets/tab/bless-on.png"
+      },
+      {
+        "pagePath": "pages/mood/mood",
+        "text": "心情",
+        "iconPath": "assets/tab/mood.png",
+        "selectedIconPath": "assets/tab/mood-on.png"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "text": "我的",
+        "iconPath": "assets/tab/mine.png",
+        "selectedIconPath": "assets/tab/mine-on.png"
+      }
     ]
   },
   "style": "v2",
