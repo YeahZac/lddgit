@@ -38,6 +38,7 @@
     .ghost { background: #fff; border: 1px solid var(--line); }
     .danger { background: #fff; color: var(--red); border: 1px solid #f3c7c4; }
     .err { color: var(--red); min-height: 20px; font-size: 13px; margin: 8px 0; }
+    .qmyx-link { display: block; margin-top: 14px; color: var(--muted); font-size: 13px; text-align: center; }
     .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
     aside { background: #fff; border-right: 1px solid var(--line); padding: 20px 14px; }
     .brand { font-weight: 700; font-size: 18px; }
@@ -47,6 +48,10 @@
       text-align: left; border: 0; background: transparent; border-radius: 10px; padding: 10px 12px; cursor: pointer;
     }
     nav button.on { background: #fff1f0; color: var(--red); font-weight: 650; }
+    .qmyx-nav {
+      display: block; margin-top: 16px; padding: 10px 12px; border-radius: 10px;
+      color: var(--ink); text-decoration: none; background: #f7f8fa;
+    }
     main { padding: 22px 24px 48px; }
     .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
     table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; }
@@ -70,6 +75,7 @@
       <input id="password" type="password" autocomplete="current-password" />
       <div class="err" id="loginErr"></div>
       <button class="primary" type="submit" style="width:100%">登录</button>
+      <a class="qmyx-link" href="/qmyx/">全民优享运营台</a>
     </form>
   </div>
 
@@ -87,6 +93,7 @@
         <button type="button" data-view="checkin">签到乐豆</button>
         <button type="button" data-view="lottery">抽奖</button>
         <button type="button" data-view="draws">中奖记录</button>
+        <a class="qmyx-nav" href="/qmyx/">全民优享运营台</a>
       </nav>
     </aside>
     <main>

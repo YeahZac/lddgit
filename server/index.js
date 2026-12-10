@@ -4,6 +4,7 @@ const http = require('http')
 const db = require('./db')
 const logic = require('./logic')
 const content = require('./content')
+const qmyxProxy = require('./qmyxProxy')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -116,6 +117,10 @@ async function handleConsole(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   let url = (req.url || '/').split('?')[0]
+  if (qmyxProxy.shouldProxy(url)) {
+    qmyxProxy.proxy(req, res)
+    return
+  }
   if (url === '/ldd' || url === '/ldd/') url = '/admin/'
   else if (url.startsWith('/ldd/')) url = url.slice(4)
   if (req.method === 'GET' && (url === '/' || url === '/health')) {
