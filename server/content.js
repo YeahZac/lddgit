@@ -358,30 +358,45 @@ async function listDraws(limit) {
   return rows || []
 }
 
-function adminAccount() {
-  const username = String(process.env.LDD_ADMIN_USER || '').trim()
-  const password = String(process.env.LDD_ADMIN_PASSWORD || '')
-  if (!username || !password) return null
-  return { username, password }
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex')
+  const hash = crypto.scryptSync(String(password), salt, 32).toString('hex')
+  return `${salt}:${hash}`
 }
 
-function sameSecret(left, right) {
-  const a = Buffer.from(String(left))
-  const b = Buffer.from(String(right))
-  if (a.length !== b.length) return false
-  return crypto.timingSafeEqual(a, b)
+function verifyPassword(password, stored) {
+  const [salt, hash] = String(stored || '').split(':')
+  if (!salt || !hash) return false
+  const next = crypto.scryptSync(String(password), salt, 32)
+  const prev = Buffer.from(hash, 'hex')
+  if (next.length !== prev.length) return false
+  return crypto.timingSafeEqual(next, prev)
+}
+
+async function ensureAdmin() {
+  const [rows] = await query(`SELECT id FROM admin_user WHERE username=? LIMIT 1`, ['admin'])
+  if (rows && rows.length) return
+  await query(
+    `INSERT INTO admin_user (username, password_hash, created_at) VALUES (?,?,?)`,
+    ['admin', hashPassword('123456'), Date.now()]
+  )
 }
 
 async function login(username, password) {
-  const account = adminAccount()
-  if (!account) return { ok: false, msg: '请先在 ldd 服务的环境变量里设置 LDD_ADMIN_USER 和 LDD_ADMIN_PASSWORD' }
-  if (!sameSecret(username, account.username) || !sameSecret(password, account.password)) {
+  await ensureAdmin()
+  const name = String(username || '').trim()
+  const [rows] = await query(
+    `SELECT username, password_hash FROM admin_user WHERE username=? LIMIT 1`,
+    [name]
+  )
+  const account = rows && rows[0]
+  if (!account || !verifyPassword(password, account.password_hash)) {
     return { ok: false, msg: '账号或密码错误' }
   }
   const token = crypto.randomBytes(24).toString('hex')
   await query(
-    `INSERT INTO admin_session (token, created_at) VALUES (?, ?)`,
-    [token, Date.now()]
+    `INSERT INTO admin_session (token, username, created_at) VALUES (?,?,?)`,
+    [token, account.username, Date.now()]
   )
   return { ok: true, token, admin: { username: account.username } }
 }
@@ -393,14 +408,14 @@ async function logout(token) {
 
 async function requireAdmin(token) {
   if (!token) return null
-  const [rows] = await query(`SELECT token, created_at FROM admin_session WHERE token=? LIMIT 1`, [token])
+  const [rows] = await query(`SELECT username, created_at FROM admin_session WHERE token=? LIMIT 1`, [token])
   const row = rows && rows[0]
   if (!row) return null
   if (Date.now() - Number(row.created_at) > 7 * 86400000) {
     await query(`DELETE FROM admin_session WHERE token=?`, [token])
     return null
   }
-  return { username: (adminAccount() || {}).username || 'admin' }
+  return { username: row.username || 'admin' }
 }
 
 module.exports = {

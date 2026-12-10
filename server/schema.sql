@@ -118,7 +118,16 @@ CREATE TABLE IF NOT EXISTS ldd_lottery_draw (
   KEY idx_ldd_client (client_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS admin_user (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(64) NOT NULL,
+  password_hash VARCHAR(160) NOT NULL,
+  created_at BIGINT NOT NULL,
+  UNIQUE KEY uk_admin_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS admin_session (
   token VARCHAR(64) NOT NULL PRIMARY KEY,
+  username VARCHAR(64) NOT NULL DEFAULT '',
   created_at BIGINT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
