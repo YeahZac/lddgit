@@ -119,14 +119,15 @@ const server = http.createServer(async (req, res) => {
   if (url === '/ldd' || url === '/ldd/') url = '/admin/'
   else if (url.startsWith('/ldd/')) url = url.slice(4)
   if (req.method === 'GET' && (url === '/' || url === '/health')) {
-    send(res, 200, { ok: true, service: 'leduo', database: db.isReady() })
+    const dbStatus = db.status()
+    send(res, 200, { ok: true, service: 'leduo', database: dbStatus.ready, db: dbStatus })
     return
   }
   try {
     if (await handleConsole(req, res, url)) return
   } catch (err) {
     const status = err.status || 500
-    send(res, status, { code: status, msg: status === 503 ? '数据库还没连上' : '服务暂时不可用' })
+    send(res, status, { code: status, msg: status === 503 ? (err.message || '数据库还没连上') : '服务暂时不可用' })
     console.error(err)
     return
   }
@@ -146,7 +147,7 @@ const server = http.createServer(async (req, res) => {
     send(res, 200, result)
   } catch (err) {
     const status = err.status || 500
-    send(res, status, { ok: false, message: status === 503 ? '数据库还没连上' : '服务暂时不可用' })
+    send(res, status, { ok: false, message: status === 503 ? (err.message || '数据库还没连上') : '服务暂时不可用' })
     console.error(err)
   }
 })

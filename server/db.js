@@ -4,17 +4,53 @@ const mysql = require('mysql2/promise')
 
 let pool = null
 let ready = false
+let lastError = '服务设置里还没有数据库地址。请在云托管服务 ldd 添加 MYSQL_ADDRESS、MYSQL_USERNAME、MYSQL_PASSWORD、MYSQL_DATABASE=leduo，然后重新发布。'
+
+function envValue(names) {
+  for (const name of names) {
+    const value = String(process.env[name] || '').trim()
+    if (value) return value
+  }
+  return ''
+}
 
 function mysqlConfig() {
-  const address = process.env.MYSQL_ADDRESS || ''
-  if (!address) return null
-  const [host, port] = address.split(':')
+  let host = ''
+  let port = 3306
+  const address = envValue(['MYSQL_ADDRESS'])
+  if (address) {
+    const splitAt = address.lastIndexOf(':')
+    const maybePort = address.slice(splitAt + 1)
+    if (splitAt > 0 && /^\d+$/.test(maybePort)) {
+      host = address.slice(0, splitAt)
+      port = Number(maybePort)
+    } else {
+      host = address
+    }
+  } else {
+    host = envValue(['DB_HOST', 'MYSQL_HOST'])
+    port = Number(envValue(['DB_PORT', 'MYSQL_PORT'])) || 3306
+  }
+  if (!host) {
+    lastError = '服务设置里还没有数据库地址。请在云托管服务 ldd 添加 MYSQL_ADDRESS、MYSQL_USERNAME、MYSQL_PASSWORD、MYSQL_DATABASE=leduo，然后重新发布。'
+    return null
+  }
+  const database = envValue(['MYSQL_DATABASE', 'DB_NAME']) || 'leduo'
+  if (database === 'travel_clothes') {
+    lastError = '不能连接全民优享的数据库 travel_clothes。请新建数据库 leduo，并把 MYSQL_DATABASE 设为 leduo。'
+    return null
+  }
+  const user = envValue(['MYSQL_USERNAME', 'MYSQL_USER', 'DB_USER'])
+  if (!user) {
+    lastError = '服务设置里还没有 MYSQL_USERNAME。'
+    return null
+  }
   return {
     host,
-    port: Number(port) || 3306,
-    user: process.env.MYSQL_USERNAME,
-    password: process.env.MYSQL_PASSWORD,
-    database: process.env.MYSQL_DATABASE || 'leduo',
+    port,
+    user,
+    password: envValue(['MYSQL_PASSWORD', 'DB_PASSWORD']),
+    database,
     charset: 'utf8mb4',
     connectTimeout: 8000,
     waitForConnections: true,
@@ -24,6 +60,15 @@ function mysqlConfig() {
 
 function isReady() {
   return ready && !!pool
+}
+
+function status() {
+  return {
+    ready: isReady(),
+    configured: !!(envValue(['MYSQL_ADDRESS', 'DB_HOST', 'MYSQL_HOST'])),
+    database: envValue(['MYSQL_DATABASE', 'DB_NAME']) || 'leduo',
+    error: isReady() ? '' : lastError
+  }
 }
 
 async function ensureDatabase(cfg) {
@@ -88,6 +133,7 @@ async function init() {
       await pool.end().catch(() => {})
       pool = null
     }
+    lastError = `数据库连不上：${String(err.message || err).slice(0, 180)}`
     console.error('database init failed: ' + err.message)
     setTimeout(init, 15000)
   }
@@ -95,7 +141,7 @@ async function init() {
 
 async function withConnection(fn) {
   if (!isReady()) {
-    const error = new Error('数据库还没连上')
+    const error = new Error(lastError || '数据库还没连上')
     error.status = 503
     throw error
   }
@@ -107,4 +153,4 @@ async function withConnection(fn) {
   }
 }
 
-module.exports = { init, isReady, withConnection }
+module.exports = { init, isReady, status, withConnection }
