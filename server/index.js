@@ -362,13 +362,29 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: { merchant: await wxCoupons.saveMerchant(await readBody(req)) } })
     return true
   }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/merchants/bulk') {
+    send(res, 200, { code: 0, data: await wxCoupons.saveMerchantsBulk(await readBody(req)) })
+    return true
+  }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/merchants/remove') {
     const body = await readBody(req)
-    send(res, 200, { code: 0, data: await wxCoupons.removeMerchant(body.subMchid || body.sub_mchid) })
+    send(res, 200, { code: 0, data: await wxCoupons.removeMerchant(body.mchid || body.subMchid || body.sub_mchid) })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/reconcile') {
     send(res, 200, { code: 0, data: await wxCoupons.reconcile(await readBody(req, 4 * 1024 * 1024)) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/wx-coupons/wx-status') {
+    send(res, 200, { code: 0, data: await wxCoupons.marketingRemoteStatus() })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/callback') {
+    send(res, 200, { code: 0, data: await wxCoupons.setMarketingCallback() })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/create-today') {
+    send(res, 200, { code: 0, data: await wxCoupons.createTodayStocks(await readBody(req)) })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/refresh-stat') {

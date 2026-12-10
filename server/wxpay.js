@@ -1,32 +1,65 @@
 /**
- * 微信支付营销辅助：发券插件 V2 签名、环境探测、支付通知字段抽取。
- * 规则真值在微信侧；本模块只签名与解析，不做额度判定。
+ * 直连普通商户制券：发券插件 V2 签名、环境探测、营销核销通知解析。
+ * 制券方 1118007658。摊位只是「可用商户」，不是子商户。资金由微信运营账户结算，本模块不碰资金。
  */
 const crypto = require('crypto')
+const fs = require('fs')
+const https = require('https')
+
+/** 已坐实的制券方：登录账号即商户号。环境变量可覆盖，不要再配另一个 mchid。 */
+const MAKER_MCH_ID = '1118007658'
 
 function env(name, fallback = '') {
   const v = String(process.env[name] || '').trim()
   return v || fallback
 }
 
+function makerMchId() {
+  return env('WX_PAY_MCH_ID') || env('WX_MCH_ID') || MAKER_MCH_ID
+}
+
+function privateKeyPem() {
+  const inline = env('WX_PAY_PRIVATE_KEY')
+  if (inline) return inline.replace(/\\n/g, '\n')
+  const file = env('WX_PAY_PRIVATE_KEY_PATH')
+  if (!file) return ''
+  try {
+    return fs.readFileSync(file, 'utf8')
+  } catch (_) {
+    return ''
+  }
+}
+
+function certSerial() {
+  return env('WX_PAY_CERT_SERIAL')
+}
+
 function status() {
-  const mchId = env('WX_PAY_MCH_ID') || env('WX_MCH_ID')
+  const mchId = makerMchId()
   const apiV2Key = env('WX_PAY_APIV2_KEY') || env('WX_APIV2_KEY')
   const apiV3Key = env('WX_PAY_APIV3_KEY') || env('WX_APIV3_KEY')
-  const notifyToken = env('WX_PAY_NOTIFY_TOKEN') || ''
+  const appId = env('WX_APPID') || env('WECHAT_APPID') || 'wx06a34299f6fe01e3'
+  const hasCert = !!(certSerial() && privateKeyPem())
   return {
     mchId,
+    makerMchId: MAKER_MCH_ID,
+    appId,
+    direct: true,
     hasApiV2Key: !!apiV2Key,
     hasApiV3Key: !!apiV3Key,
+    hasCert,
+    apiReady: !!(mchId && hasCert),
     createCouponMerchant: env('WX_PAY_CREATE_MCH_ID') || mchId,
     sendCouponMerchant: env('WX_PAY_SEND_MCH_ID') || mchId,
     pluginReady: !!(mchId && apiV2Key),
-    notifyConfigured: !!notifyToken || !!apiV3Key,
-    hint: !mchId
-      ? '缺少 WX_PAY_MCH_ID（发券商户号）'
+    notifyConfigured: !!apiV3Key,
+    hint: !hasCert
+      ? '代调微信还缺商户 API 证书：WX_PAY_CERT_SERIAL、WX_PAY_PRIVATE_KEY'
       : !apiV2Key
-        ? '缺少 WX_PAY_APIV2_KEY（发券插件 HMAC-SHA256 用）'
-        : '发券插件签名可用'
+        ? '缺少 WX_PAY_APIV2_KEY（发券插件签名）'
+        : !apiV3Key
+          ? '可建批次；核销回调解密还缺 WX_PAY_APIV3_KEY'
+          : '可在后台建批次、激活并设置核销回调'
   }
 }
 
@@ -35,7 +68,7 @@ function apiV2Key() {
 }
 
 function sendCouponMerchant() {
-  return env('WX_PAY_SEND_MCH_ID') || env('WX_PAY_MCH_ID') || env('WX_MCH_ID')
+  return env('WX_PAY_SEND_MCH_ID') || makerMchId()
 }
 
 function createCouponMerchant() {
@@ -79,13 +112,83 @@ function fenToYuan(n) {
   return (Number(n) || 0) / 100
 }
 
+/** 营销事件 resource.ciphertext（AEAD_AES_256_GCM，APIv3 密钥） */
+function decryptNotifyResource(body) {
+  const resource = body && body.resource
+  if (!resource || !resource.ciphertext) return null
+  const key = env('WX_PAY_APIV3_KEY') || env('WX_APIV3_KEY')
+  if (!key) {
+    const err = new Error('核销回调已加密，请配置 WX_PAY_APIV3_KEY')
+    err.status = 503
+    throw err
+  }
+  const buf = Buffer.from(String(resource.ciphertext), 'base64')
+  const authTag = buf.subarray(buf.length - 16)
+  const data = buf.subarray(0, buf.length - 16)
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, String(resource.nonce || ''))
+  const aad = resource.associated_data
+  if (aad) decipher.setAAD(Buffer.from(String(aad)))
+  decipher.setAuthTag(authTag)
+  const plain = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
+  return JSON.parse(plain)
+}
+
 /**
- * 从支付成功通知里抽 promotion_detail（代金券核销）。
- * 服务商场景注意 sub_mchid；补贴口径用 other_contribute。
+ * 营销事件 COUPON.USE。出资方为制券方时，面额记入 other_contribute。
+ * consume_mchid 是扫码核销的摊位商户号，不是子商户。
+ */
+function fromMarketingUse(resource) {
+  const consume = resource.consume_information || {}
+  const normal = resource.normal_coupon_information || {}
+  const amount = Number(normal.coupon_amount || resource.coupon_amount || consume.consume_amount || 0)
+  const consumeMchid = String(consume.consume_mchid || resource.consume_mchid || '')
+  const maker = String(resource.stock_creator_mchid || makerMchId())
+  const fundedByMaker = !consumeMchid || consumeMchid !== maker
+  const when = Date.parse(consume.consume_time || resource.create_time || '')
+  return {
+    couponId: String(resource.coupon_id || ''),
+    transactionId: String(consume.transaction_id || resource.transaction_id || ''),
+    openid: String(
+      resource.openid ||
+        consume.openid ||
+        (resource.payer && resource.payer.openid) ||
+        ''
+    ),
+    subMchid: consumeMchid,
+    stockId: String(resource.stock_id || ''),
+    orderAmount: Number(consume.consume_amount || 0),
+    discountAmount: amount,
+    otherContribute: fundedByMaker ? amount : 0,
+    wxpayContribute: 0,
+    merchantContribute: fundedByMaker ? 0 : amount,
+    payerTotal: 0,
+    redeemTime: Number.isFinite(when) ? when : Date.now(),
+    raw: resource
+  }
+}
+
+/**
+ * 核销明细。优先解析营销事件推送（COUPON.USE），其次兼容支付通知里的 promotion_detail。
+ * 补贴口径用 other_contribute（出资方 = 其他商户 / 制券方）。
  */
 function extractCouponRedeems(notifyBody) {
   const body = notifyBody && typeof notifyBody === 'object' ? notifyBody : {}
-  const resource = body.resource || body
+  let resource = body
+  if (body.resource && body.resource.ciphertext) {
+    resource = decryptNotifyResource(body) || {}
+  } else if (body.resource && typeof body.resource === 'object') {
+    resource = body.resource
+  }
+  const eventType = String(body.event_type || resource.event_type || '').toUpperCase()
+  const isMarketingUse =
+    eventType === 'COUPON.USE' ||
+    !!resource.consume_information ||
+    (resource.status === 'USED' && resource.coupon_id && resource.stock_id)
+  if (isMarketingUse) {
+    const row = fromMarketingUse(resource)
+    return row.couponId ? [row] : []
+  }
+
   const transactionId = String(resource.transaction_id || body.transaction_id || '')
   const openid = String(
     (resource.payer && resource.payer.openid) ||
@@ -93,7 +196,13 @@ function extractCouponRedeems(notifyBody) {
       body.openid ||
       ''
   )
-  const subMchid = String(resource.sub_mchid || body.sub_mchid || '')
+  const consumeMchid = String(
+    resource.mchid ||
+      body.mchid ||
+      resource.sub_mchid ||
+      body.sub_mchid ||
+      ''
+  )
   const total = Number(
     (resource.amount && resource.amount.total) || resource.total_fee || body.total_fee || 0
   )
@@ -112,30 +221,92 @@ function extractCouponRedeems(notifyBody) {
     const couponId = String(item.coupon_id || item.promotion_id || item.stock_id || '')
     if (!couponId) continue
     const stockId = String(item.activity_id || item.stock_id || item.wxpay_activity_id || '')
+    const discount = Number(item.amount || 0)
+    const other = item.other_contribute != null ? Number(item.other_contribute) : discount
     out.push({
       couponId,
       transactionId,
       openid,
-      subMchid,
+      subMchid: consumeMchid,
       stockId,
       orderAmount: total,
-      discountAmount: Number(item.amount || 0),
-      otherContribute: Number(item.other_contribute != null ? item.other_contribute : item.amount || 0),
+      discountAmount: discount,
+      otherContribute: other,
       wxpayContribute: Number(item.wxpay_contribute || 0),
       merchantContribute: Number(item.merchant_contribute || 0),
-      payerTotal: payerTotal || Math.max(0, total - Number(item.amount || 0)),
+      payerTotal: payerTotal || Math.max(0, total - discount),
       raw: item
     })
   }
   return out
 }
 
+/** APIv3 商户证书签名。urlPath 含 query，不含域名。 */
+function apiV3(method, urlPath, body) {
+  const mchid = makerMchId()
+  const serial = certSerial()
+  const pem = privateKeyPem()
+  if (!mchid || !serial || !pem) {
+    const err = new Error('缺少商户 API 证书：WX_PAY_CERT_SERIAL 与 WX_PAY_PRIVATE_KEY')
+    err.status = 503
+    throw err
+  }
+  const timestamp = Math.floor(Date.now() / 1000).toString()
+  const nonce = crypto.randomBytes(16).toString('hex')
+  const payload = body == null ? '' : typeof body === 'string' ? body : JSON.stringify(body)
+  const message = `${method}\n${urlPath}\n${timestamp}\n${nonce}\n${payload}\n`
+  const signature = crypto.createSign('RSA-SHA256').update(message).sign(pem, 'base64')
+  const authorization =
+    `WECHATPAY2-SHA256-RSA2048 mchid="${mchid}",nonce_str="${nonce}",timestamp="${timestamp}",serial_no="${serial}",signature="${signature}"`
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: 'api.mch.weixin.qq.com',
+        path: urlPath,
+        method,
+        headers: {
+          Authorization: authorization,
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'User-Agent': 'leduo-wxpay'
+        }
+      },
+      (res) => {
+        const chunks = []
+        res.on('data', (chunk) => chunks.push(chunk))
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8')
+          let json = {}
+          try {
+            json = text ? JSON.parse(text) : {}
+          } catch (_) {
+            json = { message: text.slice(0, 180) }
+          }
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve(json)
+            return
+          }
+          const err = new Error(json.message || json.code || `微信接口失败 ${res.statusCode}`)
+          err.status = 400
+          err.detail = json
+          reject(err)
+        })
+      }
+    )
+    req.on('error', reject)
+    if (payload) req.write(payload)
+    req.end()
+  })
+}
+
 module.exports = {
+  MAKER_MCH_ID,
   status,
   signSendCouponParams,
   sendCouponMerchant,
   createCouponMerchant,
   extractCouponRedeems,
+  apiV3,
   yuanToFen,
   fenToYuan,
   env

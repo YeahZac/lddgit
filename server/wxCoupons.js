@@ -1,8 +1,8 @@
 /**
- * 微信支付代金券双链路：
- * - 发券：概率抽档 → 插件签名参数 → 官方弹窗 → 记领取流水
- * - 核销：支付回调 promotion_detail → 幂等落库（补贴用 other_contribute）
- * 微信批次是真值源；本模块不做过期/额度裁决，只做配置映射 + 看板 + 熔断展示。
+ * 直连普通商户代金券（制券方 1118007658）：
+ * - 发券：概率抽档 → 插件签名 → 官方弹窗 → 记领取
+ * - 核销：营销事件 COUPON.USE → 幂等落库。补贴记 other_contribute，微信直接结算给核销商户
+ * 摊位商户号只填「可用商户」，不进件、不建父子关系。本模块不碰资金。
  */
 const crypto = require('crypto')
 const db = require('./db')
@@ -214,8 +214,8 @@ async function listMerchants() {
 }
 
 async function saveMerchant(body = {}) {
-  const subMchid = String(body.subMchid || body.sub_mchid || '').trim()
-  if (!subMchid) throw fail('请填写特约商户号 sub_mchid')
+  const subMchid = String(body.mchid || body.subMchid || body.sub_mchid || '').trim()
+  if (!subMchid) throw fail('请填写可用商户号')
   const now = Date.now()
   await q(
     `INSERT INTO wx_coupon_merchant (sub_mchid, name, stall_name, status, note, updated_at)
@@ -239,6 +239,35 @@ async function removeMerchant(subMchid) {
   if (!id) throw fail('缺少商户号')
   await q('DELETE FROM wx_coupon_merchant WHERE sub_mchid=?', [id])
   return { ok: true }
+}
+
+/** 一行一个：商户号,摊位名。商户号必填，摊位名可空。 */
+async function saveMerchantsBulk(body = {}) {
+  const text = String(body.text || body.raw || '')
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  if (!lines.length) throw fail('请粘贴商户号，一行一个')
+  let saved = 0
+  let skipped = 0
+  for (const line of lines) {
+    if (/^商户号/.test(line) || /^mchid/i.test(line)) {
+      skipped += 1
+      continue
+    }
+    const parts = line.split(/[,，\t]/).map((part) => part.trim())
+    const mchid = parts[0]
+    if (!/^\d{6,20}$/.test(mchid)) {
+      skipped += 1
+      continue
+    }
+    await saveMerchant({
+      mchid,
+      stallName: parts[1] || '',
+      note: parts[2] || ''
+    })
+    saved += 1
+  }
+  if (!saved) throw fail('没有读到有效商户号。每行格式：商户号,摊位名')
+  return { ok: true, saved, skipped }
 }
 
 function pickByWeight(list) {
@@ -553,13 +582,20 @@ async function ingestRedeems(items, source = 'notify') {
   return { ok: true, inserted, skipped }
 }
 
-/** 支付成功回调入口（服务商需确保能收到子商户支付通知） */
+/** 营销事件核销回调。openid 缺失时用领券流水回填，保证能统计实际使用人数。 */
 async function handlePayNotify(body) {
   const redeems = wxpay.extractCouponRedeems(body)
   if (!redeems.length) return { ok: true, inserted: 0, skipped: 0, message: '无代金券核销明细' }
-  // 只统计我们活动里的 stock_id，避免商户自发券污染
   const stocks = new Set((await listActivities()).list.map((a) => a.stockId).filter(Boolean))
   const filtered = redeems.filter((item) => !item.stockId || stocks.has(item.stockId) || stocks.size === 0)
+  for (const item of filtered) {
+    if (item.openid || !item.couponId) continue
+    const rows = await q(
+      'SELECT openid FROM wx_coupon_receive WHERE coupon_id=? AND send_result=? LIMIT 1',
+      [item.couponId, 'SUCCESS']
+    )
+    if (rows[0]) item.openid = rows[0].openid
+  }
   return ingestRedeems(filtered, 'notify')
 }
 
@@ -707,38 +743,44 @@ function setupChecklist() {
   const pay = wxpay.status()
   return [
     {
-      key: 'sp_onboard',
-      label: '服务商进件特约商户（可核销代金券，非小微）',
+      key: 'maker',
+      label: `制券方 ${wxpay.MAKER_MCH_ID}（普通商户直连，登录号即商户号）`,
+      done: pay.mchId === wxpay.MAKER_MCH_ID,
+      owner: '商户平台账户中心已坐实'
+    },
+    {
+      key: 'ops_account',
+      label: '产品中心开通运营账户和预充值代金券，交易中心充值到运营账户',
       done: false,
-      owner: '你（微信服务商后台）'
+      owner: '你（pay.weixin.qq.com，户名须为公司名）'
     },
     {
       key: 'stocks',
-      label: '商户平台建 3 档批次（当天有效 + 四道额度 + 绑可用商户）并激活',
+      label: '营销中心建 3 个全场券：归属 1118007658，可用商户填 50 家，当天有效，出资方选其他商户，然后激活',
       done: false,
-      owner: '你（微信支付商户平台网页）'
+      owner: '你（营销中心）'
     },
     {
       key: 'plugin',
-      label: '公众平台添加「微信支付券」插件并审核通过',
+      label: '小程序已添加「微信支付券」插件（AppID 已关联则不用重做）',
       done: false,
-      owner: '你（微信公众平台 → 设置 → 第三方服务 → 添加插件）'
+      owner: 'mp.weixin.qq.com → 设置 → 第三方设置 → 插件管理'
     },
     {
       key: 'mch_env',
-      label: '云托管配置 WX_PAY_MCH_ID + WX_PAY_APIV2_KEY',
-      done: pay.pluginReady,
-      owner: '你（ldd 服务环境变量）'
+      label: '云托管 WX_PAY_MCH_ID=1118007658，并配置 WX_PAY_APIV2_KEY、WX_PAY_APIV3_KEY',
+      done: pay.pluginReady && pay.hasApiV3Key,
+      owner: '云托管服务 ldd'
     },
     {
       key: 'notify',
-      label: '配置子商户支付结果通知到本服务 /api/wxpay/notify',
+      label: '营销中心打开营销事件推送，核销回调填本服务 /api/wxpay/notify，appid 必填',
       done: pay.notifyConfigured,
-      owner: '你（服务商支付回调 / APIv3）'
+      owner: '你（营销中心，不是服务商支付通知）'
     },
     {
       key: 'map_stocks',
-      label: '后台「营销代金券」回填 stock_id 与三档概率',
+      label: '后台回填 3 个 stock_id，并登记 50 家可用商户号（不必进件）',
       done: false,
       owner: '运营（本后台）'
     }
@@ -764,7 +806,7 @@ async function reconcile(body = {}) {
         'transaction_id',
         'openid',
         'stock_id',
-        'sub_mchid',
+        'consume_mchid',
         'order_amount',
         'other_contribute',
         'redeem_time'
@@ -776,7 +818,7 @@ async function reconcile(body = {}) {
     transactionId: row.transaction_id || row.transactionId,
     openid: row.openid || '',
     stockId: row.stock_id || row.stockId || '',
-    subMchid: row.sub_mchid || row.subMchid || '',
+    subMchid: row.consume_mchid || row.sub_mchid || row.mchid || row.subMchid || '',
     orderAmount: Number(row.order_amount || row.orderAmount) || 0,
     discountAmount: Number(row.discount_amount || row.discountAmount || row.amount) || 0,
     otherContribute: Number(row.other_contribute != null ? row.other_contribute : row.otherContribute) || 0,
@@ -789,12 +831,179 @@ async function reconcile(body = {}) {
   return Object.assign({ date, mode: 'import' }, result)
 }
 
+const CONSUME_NOTIFY_URL = 'https://ldd.linyio.com/api/wxpay/notify'
+
+function shanghaiStamp(date) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  })
+  const parts = Object.fromEntries(fmt.formatToParts(date).map((part) => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}+08:00`
+}
+
+function todayWindow() {
+  const begin = new Date(Date.now() + 2 * 60 * 1000)
+  const beginStamp = shanghaiStamp(begin)
+  const day = beginStamp.slice(0, 10)
+  let endStamp = `${day}T23:59:59+08:00`
+  if (endStamp <= beginStamp) {
+    const next = new Date(begin.getTime() + 24 * 60 * 60 * 1000)
+    endStamp = `${shanghaiStamp(next).slice(0, 10)}T23:59:59+08:00`
+  }
+  return { beginStamp, endStamp }
+}
+
+async function activeMerchantIds() {
+  const list = (await listMerchants()).list.filter((item) => item.status !== 'off')
+  return [...new Set(list.map((item) => item.subMchid).filter(Boolean))]
+}
+
+/** 查看核销回调和已映射批次在微信侧的状态。 */
+async function marketingRemoteStatus() {
+  const pay = wxpay.status()
+  if (!pay.apiReady) {
+    return { apiReady: false, hint: pay.hint, callback: null, stocks: [] }
+  }
+  const callback = await wxpay.apiV3('GET', `/v3/marketing/favor/callbacks?mchid=${pay.mchId}`)
+  const acts = (await listActivities()).list.filter((item) => item.stockId)
+  const stocks = []
+  for (const act of acts) {
+    try {
+      const detail = await wxpay.apiV3(
+        'GET',
+        `/v3/marketing/favor/stocks/${encodeURIComponent(act.stockId)}?stock_creator_mchid=${pay.mchId}`
+      )
+      const wxStatus = String(detail.status || '').slice(0, 24)
+      if (wxStatus) await q('UPDATE wx_coupon_activity SET wx_status=? WHERE id=?', [wxStatus, act.id])
+      stocks.push({
+        stockId: act.stockId,
+        name: act.name,
+        faceYuan: act.faceYuan,
+        status: wxStatus,
+        begin: detail.available_begin_time || '',
+        end: detail.available_end_time || ''
+      })
+    } catch (err) {
+      stocks.push({ stockId: act.stockId, name: act.name, error: err.message })
+    }
+  }
+  return {
+    apiReady: true,
+    callback: {
+      notifyUrl: callback.notify_url || '',
+      appid: callback.appid || '',
+      updateTime: callback.update_time || '',
+      matched: callback.notify_url === CONSUME_NOTIFY_URL && callback.appid === pay.appId
+    },
+    stocks
+  }
+}
+
+/** 写入核销回调。appid 必填，否则微信不回传 openid。 */
+async function setMarketingCallback() {
+  const pay = wxpay.status()
+  if (!pay.apiReady) throw fail(pay.hint, 503)
+  const result = await wxpay.apiV3('POST', '/v3/marketing/favor/callbacks', {
+    mchid: pay.mchId,
+    notify_url: CONSUME_NOTIFY_URL,
+    switch: true,
+    appid: pay.appId
+  })
+  return {
+    ok: true,
+    notifyUrl: result.notify_url || CONSUME_NOTIFY_URL,
+    appid: result.appid || pay.appId,
+    updateTime: result.update_time || ''
+  }
+}
+
+/**
+ * 创建当天 3/5/8 元预充值全场券并激活，写回档位表。
+ * 可用商户取后台已登记的号，创建接口一次最多 50 个。
+ * 预充值即制券方出资；微信创建接口没有单独的「出资方」展示字段。
+ */
+async function createTodayStocks(body = {}) {
+  const pay = wxpay.status()
+  if (!pay.apiReady) throw fail(pay.hint, 503)
+  const merchants = await activeMerchantIds()
+  if (!merchants.length) throw fail('请先在「可用摊位」登记商户号')
+  if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户，请先停用多余的')
+  const existing = (await listActivities({ status: 'on' })).list
+  if (existing.length && !body.force) throw fail('已有上架档位。确认要再新建今日三档时请带 force')
+  const maxCoupons = Math.max(5, Math.round(Number(body.maxCoupons) || 100))
+  const { beginStamp, endStamp } = todayWindow()
+  const faces = [
+    { yuan: 3, weight: 70 },
+    { yuan: 5, weight: 25 },
+    { yuan: 8, weight: 5 }
+  ]
+  const created = []
+  for (const face of faces) {
+    const fen = face.yuan * 100
+    const outRequestNo = `${pay.mchId}${beginStamp.slice(0, 10).replace(/-/g, '')}${face.yuan}${crypto.randomBytes(3).toString('hex')}`
+    const result = await wxpay.apiV3('POST', '/v3/marketing/favor/coupon-stocks', {
+      stock_name: `乐多多${face.yuan}元`,
+      comment: '乐多多直连预充值全场券',
+      belong_merchant: pay.mchId,
+      available_begin_time: beginStamp,
+      available_end_time: endStamp,
+      stock_use_rule: {
+        max_coupons: maxCoupons,
+        max_amount: fen * maxCoupons,
+        max_amount_by_day: fen * maxCoupons,
+        max_coupons_per_user: 1,
+        natural_person_limit: false,
+        prevent_api_abuse: true
+      },
+      coupon_use_rule: {
+        fixed_normal_coupon: {
+          coupon_amount: fen,
+          transaction_minimum: fen + 1
+        },
+        available_merchants: merchants,
+        combine_use: false
+      },
+      no_cash: false,
+      stock_type: 'NORMAL',
+      out_request_no: outRequestNo
+    })
+    const stockId = String(result.stock_id || '')
+    if (!stockId) throw fail('微信未返回 stock_id')
+    await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
+      stock_creator_mchid: pay.mchId
+    })
+    const activity = await saveActivity({
+      name: `今日${face.yuan}元券`,
+      stockId,
+      faceYuan: face.yuan,
+      thresholdYuan: (fen + 1) / 100,
+      probabilityWeight: face.weight,
+      perUserLimit: 1,
+      displayTitle: `${face.yuan}元优惠`,
+      displayHint: '扫摊位收款码自动抵扣',
+      stallMchids: merchants,
+      wxStatus: 'running',
+      status: 'on'
+    })
+    created.push({ stockId, faceYuan: face.yuan, activityId: activity.id })
+  }
+  return { ok: true, created, merchantCount: merchants.length, begin: beginStamp, end: endStamp }
+}
+
 module.exports = {
   listActivities,
   saveActivity,
   removeActivity,
   listMerchants,
   saveMerchant,
+  saveMerchantsBulk,
   removeMerchant,
   todayOffer,
   prepareClaim,
@@ -805,5 +1014,8 @@ module.exports = {
   refreshDailyStat,
   dashboard,
   reconcile,
-  setupChecklist
+  setupChecklist,
+  marketingRemoteStatus,
+  setMarketingCallback,
+  createTodayStocks
 }

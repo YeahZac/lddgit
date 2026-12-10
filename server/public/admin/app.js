@@ -16,9 +16,8 @@
         'home', 'banners', 'articles', 'materials', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'mine'
       ]
     },
-    { key: 'market', label: '支付营销', children: ['wxCoupons'] },
     { key: 'usersGroup', label: '用户运营', children: ['users', 'blessings', 'moods', 'memo'] },
-    { key: 'bend', label: 'B端业务', children: ['bendCoupons', 'bendUsers'] },
+    { key: 'bend', label: 'B端管理', children: ['wxCoupons', 'bendCoupons', 'bendUsers'] },
     { key: 'account', label: '账号权限', children: ['bendStaff', 'staff'] }
   ]
 
@@ -26,7 +25,7 @@
   let moduleCatalog = []
   let doc = null
   let view = 'overview'
-  let openGroups = { content: true, market: true, usersGroup: true, bend: true, account: true }
+  let openGroups = { content: true, usersGroup: true, bend: true, account: true }
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
   let articleQuery = { q: '', status: '' }
@@ -467,7 +466,7 @@
         <td><input data-c="${index}" data-k="goods" value="${field((item.goods||[]).join(','))}" /></td>
         <td><button class="danger" type="button" data-del-c="${index}">删除</button></td>
       </tr>`).join('')
-    host().innerHTML = `<p class="hint">这是首页「消费领券」平台券。门店/渠道券请到 B端业务 · 领券管理。</p>
+    host().innerHTML = `<p class="hint">这是首页「消费领券」平台券。门店券、摊位商户和微信支付营销券在 B端管理。</p>
       <table><thead><tr><th>名称</th><th>减免</th><th>门槛</th><th>范围文案</th><th>商品编号</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addCoupon">加一张券</button></div>`
   }
@@ -624,10 +623,13 @@
         <button class="ghost ${wxCouponTab==='acts'?'primary':''}" type="button" data-wx-tab="acts">档位/批次</button>
         <button class="ghost ${wxCouponTab==='mch'?'primary':''}" type="button" data-wx-tab="mch">可用摊位</button>
         <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
+        <button class="ghost" type="button" id="wxRemoteStatus">查看微信状态</button>
+        <button class="ghost" type="button" id="wxSetCallback">写入核销回调</button>
+        <button class="primary" type="button" id="wxCreateToday">创建并激活今日三档</button>
       </div>
       <div class="panel" style="margin-bottom:12px">
-        <div class="hint">微信支付是真值源：过期与额度在批次里判定。本后台只做「映射 stock_id + 概率 + 看板」。补贴结算用 <code>other_contribute</code>，实时回调仅展示，对账以 T+1 明细为准。</div>
-        <div class="hint" style="margin-top:6px">发券签名：${pay.pluginReady ? '已就绪' : '未就绪'}（${field(pay.hint || '')}）· 商户号 ${field(pay.mchId || '未配')}</div>
+        <div class="hint">制券方 1118007658（普通商户直连）。过期与额度在微信批次里判定，本后台只映射 stock_id、概率和看板。补贴由微信运营账户直接结算给核销商户，这里只记 <code>other_contribute</code>。</div>
+        <div class="hint" style="margin-top:6px">发券签名：${pay.pluginReady ? '已就绪' : '未就绪'}（${field(pay.hint || '')}）· 制券商户号 ${field(pay.mchId || '1118007658')}</div>
       </div>
       ${wxCouponTab === 'board' ? `
         <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px">
@@ -669,11 +671,11 @@
         <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
       ` : ''}
       ${wxCouponTab === 'mch' ? `
-        <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openWxMch">登记摊位商户号</button></div>
+        <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openWxMch">登记摊位商户号</button><button class="ghost" type="button" id="openWxMchBulk">批量粘贴 50 家</button></div>
         <div class="panel" style="padding:0;overflow:auto">
           <table>
-            <thead><tr><th>sub_mchid</th><th>摊位</th><th>状态</th><th>备注</th><th></th></tr></thead>
-            <tbody>${mchRows || '<tr><td colspan="5">进件后把特约商户号登记在此，便于看板过滤</td></tr>'}</tbody>
+            <thead><tr><th>商户号</th><th>摊位</th><th>状态</th><th>备注</th><th></th></tr></thead>
+            <tbody>${mchRows || '<tr><td colspan="5">把 50 家摊位自己的商户号登记在此，与批次「可用商户」一致。不用进件。</td></tr>'}</tbody>
           </table>
         </div>
       ` : ''}`
@@ -1202,6 +1204,40 @@
       renderWxCoupons().catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
+    if (t.id === 'wxRemoteStatus') {
+      api('/api/admin/wx-coupons/wx-status')
+        .then((data) => {
+          if (!data.apiReady) throw new Error(data.hint || '证书未配置')
+          const cb = data.callback || {}
+          const lines = (data.stocks || []).map((item) => `${item.name || item.stockId}：${item.status || item.error || ''}`)
+          document.getElementById('appErr').textContent =
+            `回调 ${cb.notifyUrl || '未设置'} · AppID ${cb.appid || '未填'} · ${cb.matched ? '已对齐' : '未对齐'}。` +
+            (lines.length ? ' 批次 ' + lines.join('；') : ' 还没有批次')
+        })
+        .catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'wxSetCallback') {
+      api('/api/admin/wx-coupons/callback', 'POST', {})
+        .then((data) => {
+          document.getElementById('appErr').textContent = `已写入回调 ${data.notifyUrl}，AppID ${data.appid}`
+        })
+        .catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'wxCreateToday') {
+      if (!confirm('用已登记的可用商户，向微信创建 3/5/8 元当天预充值全场券并激活。会从运营账户锁定预算。')) return
+      const maxCoupons = Number(window.prompt('每档发放张数（至少 5）', '100') || 0)
+      if (!maxCoupons) return
+      api('/api/admin/wx-coupons/create-today', 'POST', { maxCoupons, force: true })
+        .then((data) => {
+          wxCouponTab = 'acts'
+          document.getElementById('appErr').textContent = '已创建 ' + ((data.created || []).map((item) => item.stockId).join('、'))
+          return renderWxCoupons()
+        })
+        .catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
     if (t.id === 'wxRefreshStat') {
       api('/api/admin/wx-coupons/refresh-stat', 'POST', {})
         .then(() => renderWxCoupons())
@@ -1278,7 +1314,7 @@
     if (t.id === 'openWxMch') {
       openModal(`<div class="modal"><header><h2>登记摊位商户号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <label>特约商户号 sub_mchid</label><input id="wmMch" class="field" placeholder="进件后的商户号" />
+          <label>可用商户号</label><input id="wmMch" class="field" placeholder="摊位自己的微信支付商户号" />
           <label>摊位名</label><input id="wmStall" class="field" />
           <label>备注</label><input id="wmNote" class="field" />
         </div>
@@ -1292,6 +1328,26 @@
         note: document.getElementById('wmNote').value
       }).then(() => { closeModal(); wxCouponTab = 'mch'; return renderWxCoupons() })
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.id === 'openWxMchBulk') {
+      openModal(`<div class="modal"><header><h2>批量登记可用商户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <p class="hint">一行一个，必填商户号。格式：商户号,摊位名</p>
+          <textarea id="wmBulk" class="field" rows="12" placeholder="1900000001,1号摊\n1900000002,2号摊"></textarea>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitWxMchBulk">导入</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitWxMchBulk') {
+      api('/api/admin/wx-coupons/merchants/bulk', 'POST', {
+        text: document.getElementById('wmBulk').value
+      }).then((data) => {
+        closeModal()
+        wxCouponTab = 'mch'
+        document.getElementById('appErr').textContent = '已导入 ' + ((data && data.saved) || 0) + ' 家'
+        return renderWxCoupons()
+      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
     if (t.dataset.wxMchDel) {

@@ -291,7 +291,7 @@ CREATE TABLE IF NOT EXISTS ldd_blessing_event (
   KEY idx_ldd_bless_evt_tpl (tpl_id, action, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 微信支付代金券活动（真值在微信批次，本表只做配置映射与看板）
+-- 直连普通商户代金券（制券方 1118007658）。sub_mchid 列存核销/可用商户号，不是子商户。
 CREATE TABLE IF NOT EXISTS wx_coupon_activity (
   id VARCHAR(40) NOT NULL PRIMARY KEY,
   name VARCHAR(80) NOT NULL,

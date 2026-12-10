@@ -17,7 +17,7 @@ const MODULES = [
   { key: 'articles', group: '内容', label: '文章' },
   { key: 'materials', group: '内容', label: '物料中心' },
   { key: 'coupons', group: '内容', label: '消费领券' },
-  { key: 'wxCoupons', group: '营销', label: '营销代金券' },
+  { key: 'wxCoupons', group: 'B端', label: '营销代金券' },
   { key: 'checkin', group: '内容', label: '签到领豆' },
   { key: 'steps', group: '内容', label: '步数兑换' },
   { key: 'goods', group: '内容', label: '限时兑换' },
