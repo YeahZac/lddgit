@@ -7,19 +7,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./admin.css" />
+  <!-- 绝对路径：避免访问 /admin 无尾斜杠时样式丢失 -->
+  <link rel="stylesheet" href="/admin/admin.css" />
 </head>
 <body>
   <div class="login" id="loginView">
     <form id="loginForm">
+      <div class="login-mark" aria-hidden="true">乐</div>
       <h1>乐多多后台</h1>
       <div class="sub">ops / company console</div>
-      <label>账号</label>
+      <label for="username">账号</label>
       <input id="username" class="field" autocomplete="username" />
-      <label>密码</label>
+      <label for="password">密码</label>
       <input id="password" class="field" type="password" autocomplete="current-password" />
       <div class="err" id="loginErr"></div>
-      <button class="primary" type="submit" style="width:100%;margin-top:8px">登录</button>
+      <button class="primary login-submit" type="submit">登录</button>
     </form>
   </div>
 
@@ -48,6 +50,6 @@
 
   <div class="overlay" id="modalHost" hidden></div>
   <div class="drawer-wrap" id="drawerHost" hidden></div>
-  <script src="./app.js"></script>
+  <script src="/admin/app.js"></script>
 </body>
 </html>

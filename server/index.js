@@ -78,7 +78,13 @@ function sendFile(res, filePath, type) {
 }
 
 async function handleConsole(req, res, url) {
-  if (req.method === 'GET' && (url === '/admin' || url === '/admin/')) {
+  // /admin 无尾斜杠时相对资源会解析成 /admin.css（404），强制跳到 /admin/
+  if (req.method === 'GET' && url === '/admin') {
+    res.writeHead(302, { Location: '/admin/' })
+    res.end()
+    return true
+  }
+  if (req.method === 'GET' && url === '/admin/') {
     sendFile(res, path.join(__dirname, 'public/admin/index.html'), 'text/html; charset=utf-8')
     return true
   }
