@@ -166,8 +166,18 @@ function remainText(end) {
 let remoteDoc = null
 
 function applyRemote(doc) {
-  if (!doc || !Array.isArray(doc.goods) || !doc.goods.length) return
+  if (!doc || typeof doc !== 'object') return false
+  // 有任一后台字段即采用远程配置，避免因 goods 为空整包丢弃
+  const has =
+    (Array.isArray(doc.goods) && doc.goods.length) ||
+    (Array.isArray(doc.banners) && doc.banners.length) ||
+    (Array.isArray(doc.coupons) && doc.coupons.length) ||
+    (doc.home && typeof doc.home === 'object') ||
+    (doc.lottery && typeof doc.lottery === 'object') ||
+    (Array.isArray(doc.blessings) && doc.blessings.length)
+  if (!has) return false
   remoteDoc = doc
+  return true
 }
 
 function goodsList() {

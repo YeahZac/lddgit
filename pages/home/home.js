@@ -31,8 +31,15 @@ Page({
       this.getTabBar().setData({ selected: 0 })
     }
     await store.ready()
-    await remote.pull()
+    const catalogDoc = await remote.pull()
     this.refresh()
+    // 开发期：配置没拉到时给提示，避免误以为后台没生效
+    if (!catalogDoc) {
+      const st = remote.status && remote.status()
+      if (st && st.message) {
+        console.warn('[ldd catalog]', st.message)
+      }
+    }
     this.syncSteps()
     this.tick()
     this.timer = setInterval(() => this.tick(), 1000)

@@ -1,34 +1,60 @@
-const config = require('./config')
 const catalog = require('./catalog')
+const remote = require('./remote')
 
-function request(path, method, data) {
-  return new Promise((resolve) => {
-    wx.request({
-      url: `${config.adminBase}${path}`,
-      method: method || 'GET',
-      data: data || {},
-      timeout: 8000,
-      success(res) {
-        const body = res.data || {}
-        if (res.statusCode >= 200 && res.statusCode < 300 && body.code === 0) resolve(body.data)
-        else resolve(null)
-      },
-      fail() {
-        resolve(null)
-      }
-    })
-  })
+let lastPull = {
+  ok: false,
+  at: 0,
+  via: '',
+  message: ''
+}
+
+function status() {
+  return Object.assign({}, lastPull)
 }
 
 async function pull() {
-  const data = await request('/api/catalog', 'GET')
-  if (data) catalog.applyRemote(data)
-  return data
+  if (!remote.enabled()) {
+    lastPull = { ok: false, at: Date.now(), via: '', message: '未配置 adminBase / 云环境' }
+    return null
+  }
+  try {
+    const res = await remote.invoke('/api/catalog', 'GET')
+    if (!res.ok || !res.data) {
+      lastPull = {
+        ok: false,
+        at: Date.now(),
+        via: res.via || '',
+        message: res.message || '目录接口失败'
+      }
+      return null
+    }
+    catalog.applyRemote(res.data)
+    lastPull = {
+      ok: true,
+      at: Date.now(),
+      via: res.via || '',
+      message: '已同步后台配置'
+    }
+    return res.data
+  } catch (err) {
+    lastPull = {
+      ok: false,
+      at: Date.now(),
+      via: '',
+      message: (err && err.message) || '拉配置失败'
+    }
+    return null
+  }
 }
 
 async function draw(clientId, actionId) {
-  const data = await request('/api/lottery/draw', 'POST', { clientId, actionId })
-  return data
+  try {
+    const res = await remote.invoke('/api/lottery/draw', 'POST', { clientId, actionId })
+    if (!res.ok) return null
+    return res.data || res
+  } catch (_) {
+    return null
+  }
 }
 
-module.exports = { pull, draw }
+module.exports = { pull, draw, status }

@@ -117,27 +117,39 @@ function read() {
 
 async function commit(path, body) {
   try {
-    const res = await remote.request(path, 'POST', body || {})
-    if (res.data) cache = res.data
-    return res
+    const res = await remote.invoke(path, 'POST', body || {})
+    if (res && res.data) cache = res.data
+    return res || { ok: false, message: '请求失败' }
   } catch (err) {
-    return { ok: false, message: '网络不好，请稍后再试' }
+    return { ok: false, message: (err && err.message) || '网络不好，请稍后再试' }
   }
 }
 
 async function ready() {
+  // 先保证本机有 clientId，HTTPS 模式才能带 x-openid
+  if (!cache) {
+    try {
+      cache = readStored()
+    } catch (_) {
+      cache = blank()
+    }
+    write(cache)
+  }
   if (!remote.enabled()) {
-    cache = null
     return ensure()
   }
   try {
-    const res = await remote.request('/api/state', 'GET')
-    cache = res.data
-    return cache
-  } catch (err) {
-    cache = null
-    return ensure()
-  }
+    const res = await remote.invoke('/api/state', 'GET')
+    if (res && res.ok && res.data) {
+      cache = res.data
+      if (!cache.clientId) cache.clientId = uid('u')
+      try {
+        wx.setStorageSync(KEY, cache)
+      } catch (_) {}
+      return cache
+    }
+  } catch (_) {}
+  return ensure()
 }
 
 function ensure() {
@@ -209,34 +221,12 @@ function openidOf() {
 }
 
 async function apiJson(path, method, body) {
-  const config = require('./config')
-  const openid = openidOf()
-  if (remote.enabled()) {
-    const res = await remote.request(path, method || 'GET', body || {})
-    if (res && res.data) cache = Object.assign(read(), res.data.userState || {})
-    return res
+  const res = await remote.invoke(path, method || 'GET', body || {})
+  if (!res.ok) {
+    const err = new Error(res.message || '请求失败')
+    throw err
   }
-  return new Promise((resolve, reject) => {
-    wx.request({
-      url: `${config.adminBase}${path}`,
-      method: method || 'GET',
-      data: body || {},
-      header: {
-        'content-type': 'application/json',
-        'x-openid': openid
-      },
-      timeout: 10000,
-      success(res) {
-        const payload = res.data || {}
-        if (res.statusCode >= 400 || (payload.code && payload.code !== 0)) {
-          reject(new Error(payload.msg || payload.message || '请求失败'))
-          return
-        }
-        resolve(payload)
-      },
-      fail: reject
-    })
-  })
+  return { code: 0, data: res.data, ...res }
 }
 
 async function bindChannel(input) {

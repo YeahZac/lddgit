@@ -1,47 +1,5 @@
 const store = require('../../utils/store')
-const config = require('../../utils/config')
-
-function request(path, method, data, openid) {
-  return new Promise((resolve, reject) => {
-    const header = { 'content-type': 'application/json' }
-    if (openid) header['x-openid'] = openid
-    if (config.env && config.service) {
-      wx.cloud.callContainer({
-        config: { env: config.env },
-        path,
-        method: method || 'GET',
-        data: data || {},
-        header: Object.assign({ 'X-WX-SERVICE': config.service }, header),
-        success(res) {
-          const body = res.data || {}
-          if (res.statusCode >= 400 || (body.code && body.code !== 0)) {
-            reject(new Error(body.msg || body.message || '请求失败'))
-            return
-          }
-          resolve(body.data != null ? body.data : body)
-        },
-        fail: reject
-      })
-      return
-    }
-    wx.request({
-      url: `${config.adminBase}${path}`,
-      method: method || 'GET',
-      data: data || {},
-      header,
-      timeout: 10000,
-      success(res) {
-        const body = res.data || {}
-        if (res.statusCode >= 400 || (body.code && body.code !== 0)) {
-          reject(new Error(body.msg || body.message || '请求失败'))
-          return
-        }
-        resolve(body.data != null ? body.data : body)
-      },
-      fail: reject
-    })
-  })
-}
+const remote = require('../../utils/remote')
 
 function parseScene(scene) {
   const raw = decodeURIComponent(String(scene || '').trim())
@@ -72,6 +30,7 @@ Page({
     const fromScene = parseScene(query.scene)
     const id = query.id || fromScene.couponId || ''
     this.couponId = id
+    await store.ready()
     if (fromScene.orgCode) {
       try {
         await store.bindChannel({ code: fromScene.orgCode })
@@ -86,8 +45,9 @@ Page({
 
   async load() {
     try {
-      await store.ready()
-      const data = await request(`/api/public/bend-coupons/${encodeURIComponent(this.couponId)}`, 'GET')
+      const res = await remote.invoke(`/api/public/bend-coupons/${encodeURIComponent(this.couponId)}`, 'GET')
+      if (!res.ok) throw new Error(res.message || '加载失败')
+      const data = res.data || {}
       const coupon = data.coupon || data
       const mine = (store.read().bendCoupons || []).find((item) => item.couponId === coupon.id && !item.used && item.expireAt > Date.now())
       this.setData({
