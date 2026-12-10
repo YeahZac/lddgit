@@ -133,12 +133,8 @@ function num(value, fallback) {
 }
 
 function imageUrl(value) {
-  const text = String(value || '').trim()
-  if (!text) return ''
-  if (/^https?:\/\//i.test(text) || text.indexOf('/uploads/') === 0 || text.indexOf('ldd/') === 0) {
-    return text.slice(0, 512)
-  }
-  return ''
+  const cos = require('./cos')
+  return cos.toStoragePath(value).slice(0, 512)
 }
 
 function sanitize(input) {

@@ -136,14 +136,14 @@ async function handleConsole(req, res, url) {
   rbac.guard(req.method, url, admin)
   if (await handleAccounts(req, res, url, admin)) return true
   if (req.method === 'GET' && url === '/api/admin/catalog') {
-    const doc = content.withDisplayImages(await content.readDoc(), requestOrigin(req))
-    send(res, 200, { code: 0, data: { doc, cos: cos.status() } })
+    // 后台列表用相对路径，由前端 displayImage 转成 /api/media，避免保存后换成不可用的桶直链
+    send(res, 200, { code: 0, data: { doc: await content.readDoc(), cos: cos.status() } })
     return true
   }
   if (req.method === 'PUT' && url === '/api/admin/catalog') {
     const result = await content.saveDoc(await readBody(req))
     if (!result.ok) send(res, 400, { code: 400, msg: result.msg || '保存失败' })
-    else send(res, 200, { code: 0, data: { doc: content.withDisplayImages(result.doc, requestOrigin(req)) } })
+    else send(res, 200, { code: 0, data: { doc: result.doc } })
     return true
   }
   if (req.method === 'GET' && url === '/api/admin/draws') {

@@ -41,9 +41,6 @@ function relativeUrl(key) {
 function publicUrl(key) {
   const cosKey = normalizeKey(key)
   if (CDN_HOST) return `${CDN_HOST}/${cosKey}`
-  if (MODE === 'tencent' && COS_BUCKET && COS_REGION) {
-    return `https://${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com/${cosKey}`
-  }
   return relativeUrl(cosKey)
 }
 
@@ -53,12 +50,40 @@ function mediaProxyUrl(key, origin) {
   return `${base}/api/media?key=${encodeURIComponent(cosKey)}`
 }
 
+/** 把展示地址 / COS 地址收敛成库内相对路径，避免保存后丢图 */
+function toStoragePath(value) {
+  const raw = String(value || '').trim()
+  if (!raw || raw.indexOf('data:') === 0) return ''
+  const mediaKey = raw.match(/[?&]key=([^&]+)/i)
+  if (mediaKey) return relativeUrl(decodeURIComponent(mediaKey[1]))
+  const lddPath = raw.match(/\/(ldd\/[^\s?#]+)/i)
+  if (lddPath) return relativeUrl(lddPath[1])
+  if (
+    raw.indexOf('/uploads/') === 0 ||
+    raw.indexOf('uploads/') === 0 ||
+    raw.indexOf('ldd/') === 0
+  ) {
+    return relativeUrl(raw)
+  }
+  if (/^https?:\/\//i.test(raw)) return raw.slice(0, 512)
+  return ''
+}
+
 function resolveDisplayUrl(value, origin) {
   const raw = String(value || '').trim()
   if (!raw) return ''
-  if (/^https?:\/\//i.test(raw) || raw.indexOf('data:') === 0) return raw
-  const key = normalizeKey(raw)
-  if (CDN_HOST || (MODE === 'tencent' && COS_BUCKET)) return publicUrl(key)
+  if (raw.indexOf('data:') === 0) return raw
+  if (/\/api\/media\?key=/i.test(raw)) {
+    if (/^https?:\/\//i.test(raw)) return raw
+    const base = String(origin || '').replace(/\/$/, '')
+    return `${base}${raw.indexOf('/') === 0 ? raw : `/${raw}`}`
+  }
+  const storage = toStoragePath(raw)
+  if (/^https?:\/\//i.test(storage)) return storage
+  if (!storage) return ''
+  const key = normalizeKey(storage)
+  // 未配置 COS_PUBLIC_BASE 时一律走本服务代理，避免直连桶域名 403/裂图
+  if (CDN_HOST) return `${CDN_HOST}/${key}`
   return mediaProxyUrl(key, origin || '')
 }
 
@@ -323,6 +348,7 @@ module.exports = {
   relativeUrl,
   publicUrl,
   mediaProxyUrl,
+  toStoragePath,
   resolveDisplayUrl,
   putObject,
   deleteObject,

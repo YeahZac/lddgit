@@ -60,17 +60,42 @@
       .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
   }
 
+  function toStoragePath(value) {
+    const raw = String(value || '').trim()
+    if (!raw || raw.indexOf('data:') === 0) return ''
+    const mediaKey = raw.match(/[?&]key=([^&]+)/i)
+    if (mediaKey) {
+      try { return '/uploads/' + decodeURIComponent(mediaKey[1]).replace(/^\/+/, '') } catch (_) { return '' }
+    }
+    const lddPath = raw.match(/\/(ldd\/[^\s?#]+)/i)
+    if (lddPath) return '/uploads/' + lddPath[1]
+    if (raw.indexOf('/uploads/') === 0 || raw.indexOf('uploads/') === 0 || raw.indexOf('ldd/') === 0) {
+      return raw.indexOf('/uploads/') === 0 ? raw : (raw.indexOf('uploads/') === 0 ? '/' + raw : '/uploads/' + raw)
+    }
+    if (/^https?:\/\//i.test(raw)) return raw
+    return ''
+  }
+
   function displayImage(value) {
     const src = String(value || '').trim()
     if (!src) return ''
-    if (/^https?:\/\//i.test(src) || src.indexOf('data:') === 0) return src
-    if (src.indexOf('/api/media') === 0) return BASE + src
-    const key = src.replace(/^\/uploads\//, '')
+    if (src.indexOf('data:') === 0) return src
+    // 已是本站媒体代理
+    if (/\/api\/media\?key=/i.test(src)) {
+      if (/^https?:\/\//i.test(src)) return src
+      return BASE + (src.indexOf('/') === 0 ? src : '/' + src)
+    }
+    const storage = toStoragePath(src)
+    if (!storage) return ''
+    // 外链且不含 ldd/ 时原样；含桶域名的 ldd 图统一走代理，避免保存后裂图
+    if (/^https?:\/\//i.test(storage) && !/\/ldd\//i.test(storage)) return storage
+    const key = storage.replace(/^\/uploads\//, '')
     return `${BASE}/api/media?key=${encodeURIComponent(key)}`
   }
 
   function imgCell(value, attrs, wide) {
-    const stored = String(value || '')
+    const raw = String(value || '')
+    const stored = toStoragePath(raw) || raw
     const src = displayImage(stored)
     const preview = src
       ? `<img class="thumb ${wide ? 'wide' : ''}" src="${field(src)}" />`
@@ -407,7 +432,7 @@
     }
     const rows = bendCouponCache.map((item) => `
       <tr>
-        <td>${item.qrPath ? `<img class="thumb" src="${field(item.qrPath)}" />` : '<div class="img-empty">码</div>'}</td>
+        <td>${item.qrPath || item.qrPathRaw ? `<img class="thumb" src="${field(displayImage(item.qrPathRaw || item.qrPath))}" />` : '<div class="img-empty">码</div>'}</td>
         <td>${field(item.name)}<div class="hint">${field(item.organizationName)}</div></td>
         <td>减 ${item.off}<div class="hint">满 ${item.min}</div></td>
         <td>${item.expireHours}h</td>
@@ -619,10 +644,11 @@
       try {
         const data = await uploadImage(folder)
         const saved = data.path || data.url || ''
-        if (btn.hasAttribute('data-b')) doc.banners[Number(btn.dataset.b)].image = saved
-        if (btn.hasAttribute('data-g')) doc.goods[Number(btn.dataset.g)].image = saved
-        if (btn.hasAttribute('data-p')) doc.lottery.prizes[Number(btn.dataset.p)].image = saved
-        if (btn.hasAttribute('data-bl')) doc.blessings[Number(btn.dataset.bl)].image = saved
+        const pathOnly = toStoragePath(saved) || saved
+        if (btn.hasAttribute('data-b')) doc.banners[Number(btn.dataset.b)].image = pathOnly
+        if (btn.hasAttribute('data-g')) doc.goods[Number(btn.dataset.g)].image = pathOnly
+        if (btn.hasAttribute('data-p')) doc.lottery.prizes[Number(btn.dataset.p)].image = pathOnly
+        if (btn.hasAttribute('data-bl')) doc.blessings[Number(btn.dataset.bl)].image = pathOnly
         render()
       } catch (err) { document.getElementById('appErr').textContent = err.message }
       return
@@ -741,7 +767,7 @@
         .then((data) => {
           openDrawer(`<div class="drawer"><header><h2>优惠券小程序码</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
             <div class="body">
-              ${data.qrPath ? `<img class="thumb wide" style="width:220px;height:220px" src="${field(data.qrPath)}" />` : ''}
+              ${data.qrPath ? `<img class="thumb wide" style="width:220px;height:220px" src="${field(displayImage(data.qrPath))}" />` : ''}
               <p class="hint">页面 ${field(data.page)}</p>
               <p class="hint">scene ${field(data.scene)}</p>
               ${data.warning ? `<div class="err">${field(data.warning)}</div>` : '<p>已生成。用户扫码进入券详情。</p>'}
@@ -786,7 +812,7 @@
         .then((data) => {
           openDrawer(`<div class="drawer"><header><h2>渠道小程序码</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
             <div class="body">
-              ${data.qrPath ? `<img class="thumb wide" style="width:220px;height:220px" src="${field(data.qrPath)}" />` : ''}
+              ${data.qrPath ? `<img class="thumb wide" style="width:220px;height:220px" src="${field(displayImage(data.qrPath))}" />` : ''}
               <p><strong>${field(data.organizationName)}</strong></p>
               <p class="hint">渠道码 ${field(data.channelCode)}</p>
               <p class="hint">scene ${field(data.scene)}</p>
