@@ -353,7 +353,13 @@ const server = http.createServer(async (req, res) => {
     if (await handleConsole(req, res, url)) return
   } catch (err) {
     const status = err.status || 500
-    const msg = status >= 500 && status !== 503 ? '服务暂时不可用' : (err.message || '服务暂时不可用')
+    const detail = String(err.sqlMessage || err.message || '').slice(0, 180)
+    const msg =
+      status === 503
+        ? detail || '数据库还没连上'
+        : status >= 500
+          ? detail || '服务暂时不可用'
+          : detail || '请求失败'
     send(res, status, { code: status, msg })
     console.error(err)
     return

@@ -20,16 +20,23 @@ async function q(sql, params = []) {
 function chinaTime(ms) {
   const n = Number(ms) || 0
   if (!n) return ''
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false
-  }).format(new Date(n))
+  try {
+    return new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }).format(new Date(n))
+  } catch (_) {
+    // alpine/精简 ICU 时区失败时，用 UTC+8 手工格式化
+    const d = new Date(n + 8 * 3600 * 1000)
+    const p = (x) => String(x).padStart(2, '0')
+    return `${d.getUTCFullYear()}/${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
+  }
 }
 
 function displayNick(name) {
@@ -99,18 +106,41 @@ async function listUsers(admin, query = {}, origin = '') {
     params.push(status)
   }
   const whereSql = where.join(' AND ')
+  const offset = (page - 1) * pageSize
+  // LIMIT/OFFSET 用整数拼进 SQL，避免部分 MySQL 对占位符 LIMIT 报错
   const countRows = await q(`SELECT COUNT(1) AS n FROM users u WHERE ${whereSql}`, params)
   const total = Number(countRows[0] && countRows[0].n) || 0
-  const rows = await q(
-    `SELECT u.*,
-      (SELECT COUNT(1) FROM orders o WHERE o.openid=u.openid) AS order_count,
-      (SELECT COUNT(1) FROM bend_coupon_claim c WHERE c.openid=u.openid) AS coupon_count
-     FROM users u
-     WHERE ${whereSql}
-     ORDER BY COALESCE(NULLIF(u.last_active_at,0), u.created_at) DESC
-     LIMIT ? OFFSET ?`,
-    params.concat([pageSize, (page - 1) * pageSize])
-  )
+
+  let rows
+  try {
+    rows = await q(
+      `SELECT u.*,
+        IFNULL(oc.cnt, 0) AS order_count,
+        IFNULL(cc.cnt, 0) AS coupon_count
+       FROM users u
+       LEFT JOIN (
+         SELECT openid, COUNT(1) AS cnt FROM orders GROUP BY openid
+       ) oc ON oc.openid = u.openid
+       LEFT JOIN (
+         SELECT openid, COUNT(1) AS cnt FROM bend_coupon_claim GROUP BY openid
+       ) cc ON cc.openid = u.openid
+       WHERE ${whereSql}
+       ORDER BY COALESCE(NULLIF(u.last_active_at, 0), u.created_at) DESC
+       LIMIT ${pageSize} OFFSET ${offset}`,
+      params
+    )
+  } catch (err) {
+    // 旧库缺附属表时仍要能列出用户，管理台不能整页挂掉
+    console.error('listUsers join failed, fallback plain select:', err && (err.sqlMessage || err.message))
+    rows = await q(
+      `SELECT u.*, 0 AS order_count, 0 AS coupon_count
+       FROM users u
+       WHERE ${whereSql}
+       ORDER BY COALESCE(NULLIF(u.last_active_at, 0), u.created_at) DESC
+       LIMIT ${pageSize} OFFSET ${offset}`,
+      params
+    )
+  }
   return {
     list: rows.map((row) => mapUser(row, origin)),
     total,
@@ -132,14 +162,25 @@ async function updateUser(admin, openid, body = {}) {
     points = Math.max(0, Math.round(Number(body.points) || 0))
   }
   await q('UPDATE users SET status=?, points=? WHERE openid=?', [status, points, row.openid])
-  const next = await q(
-    `SELECT u.*,
-      (SELECT COUNT(1) FROM orders o WHERE o.openid=u.openid) AS order_count,
-      (SELECT COUNT(1) FROM bend_coupon_claim c WHERE c.openid=u.openid) AS coupon_count
-     FROM users u WHERE u.openid=? LIMIT 1`,
-    [row.openid]
-  )
-  return mapUser(next[0])
+  let next
+  try {
+    next = await q(
+      `SELECT u.*,
+        IFNULL(oc.cnt, 0) AS order_count,
+        IFNULL(cc.cnt, 0) AS coupon_count
+       FROM users u
+       LEFT JOIN (SELECT openid, COUNT(1) AS cnt FROM orders GROUP BY openid) oc ON oc.openid = u.openid
+       LEFT JOIN (SELECT openid, COUNT(1) AS cnt FROM bend_coupon_claim GROUP BY openid) cc ON cc.openid = u.openid
+       WHERE u.openid=? LIMIT 1`,
+      [row.openid]
+    )
+  } catch (_) {
+    next = await q(
+      `SELECT u.*, 0 AS order_count, 0 AS coupon_count FROM users u WHERE u.openid=? LIMIT 1`,
+      [row.openid]
+    )
+  }
+  return mapUser(next[0], '')
 }
 
 async function touchUser(openid, partial = {}) {
