@@ -9,6 +9,9 @@ const cos = require('./cos')
 const users = require('./users')
 const bendCoupons = require('./bendCoupons')
 const overview = require('./overview')
+const articles = require('./articles')
+const materials = require('./materials')
+const blessings = require('./blessings')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -26,7 +29,8 @@ const routes = {
   'POST /api/posts/remove': (openid, body) => logic.removePost(openid, body.id),
   'POST /api/channel/bind': (openid, body) => users.bindChannel(openid, body),
   'GET /api/bend-coupons/mine': (openid) => bendCoupons.myClaims(openid),
-  'POST /api/bend-coupons/claim': (openid, body) => bendCoupons.claimCoupon(openid, body.id || body.couponId)
+  'POST /api/bend-coupons/claim': (openid, body) => bendCoupons.claimCoupon(openid, body.id || body.couponId),
+  'POST /api/bless/track': (openid, body) => blessings.track(openid, body)
 }
 
 function send(res, status, body) {
@@ -97,7 +101,20 @@ async function handleConsole(req, res, url) {
     return true
   }
   if (req.method === 'GET' && url === '/api/catalog') {
-    send(res, 200, { code: 0, data: content.publicDoc(await content.readDoc(), requestOrigin(req)) })
+    send(res, 200, { code: 0, data: await content.publicDoc(await content.readDoc(), requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'GET' && url.startsWith('/api/articles/')) {
+    const id = decodeURIComponent(url.slice('/api/articles/'.length).split('/')[0] || '')
+    send(res, 200, { code: 0, data: await articles.getArticle(id, requestOrigin(req), { publishedOnly: true }) })
+    return true
+  }
+  if (req.method === 'GET' && url.startsWith('/article/')) {
+    const id = decodeURIComponent(url.slice('/article/'.length).split('/')[0] || '')
+    const article = await articles.getArticle(id, requestOrigin(req), { publishedOnly: true })
+    const html = articles.renderHtmlPage(article)
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.end(html)
     return true
   }
   if (req.method === 'GET' && url.startsWith('/api/public/bend-coupons/')) {
@@ -225,6 +242,55 @@ async function handleConsole(req, res, url) {
   if (req.method === 'POST' && url === '/api/admin/users/update') {
     const body = await readBody(req)
     send(res, 200, { code: 0, data: { user: await users.updateUser(admin, body.openid, body) } })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/users/detail') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await users.userDetail(admin, query.openid, requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/articles') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await articles.listArticles(query, requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/articles') {
+    send(res, 200, { code: 0, data: { article: await articles.saveArticle(await readBody(req), requestOrigin(req)) } })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/articles/remove') {
+    send(res, 200, { code: 0, data: await articles.removeArticle((await readBody(req)).id) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/materials') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await materials.listMaterials(query, requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/materials/picker') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await materials.picker(query, requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/materials') {
+    send(res, 200, { code: 0, data: { material: await materials.saveMaterial(await readBody(req), requestOrigin(req)) } })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/materials/remove') {
+    send(res, 200, { code: 0, data: await materials.removeMaterial((await readBody(req)).id) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/blessings') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await blessings.listTemplates(query, requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/blessings') {
+    send(res, 200, { code: 0, data: { item: await blessings.saveTemplate(await readBody(req), requestOrigin(req)) } })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/blessings/remove') {
+    send(res, 200, { code: 0, data: await blessings.removeTemplate((await readBody(req)).id) })
     return true
   }
   if (req.method === 'GET' && url === '/api/admin/bend-coupons') {

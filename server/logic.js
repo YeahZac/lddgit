@@ -232,6 +232,15 @@ async function exchange(openid, payload) {
       'UPDATE stock SET left_count = left_count - 1 WHERE goods_id = ?',
       [goods.id]
     )
+    const materialId = String(goods.materialId || goods.id || '').trim()
+    if (materialId) {
+      try {
+        await conn.query(
+          'UPDATE ldd_material SET stock = GREATEST(stock - 1, 0), updated_at = ? WHERE id = ?',
+          [Date.now(), materialId]
+        )
+      } catch (_) {}
+    }
     await conn.query(
       'UPDATE users SET points = points - ? WHERE openid = ?',
       [pay, openid]

@@ -118,6 +118,39 @@ Page({
     wx.navigateTo({ url: event.currentTarget.dataset.url })
   },
 
+  openBanner(event) {
+    const id = event.currentTarget.dataset.id
+    const item = (this.data.banners || []).find((row) => row.id === id) || {}
+    const link = item.link || {}
+    const type = link.type || (item.url ? 'path' : 'path')
+    if (type === 'html' && link.htmlUrl) {
+      wx.navigateTo({ url: `/pages/article/article?url=${encodeURIComponent(link.htmlUrl)}` })
+      return
+    }
+    if (type === 'article' && link.articleId) {
+      wx.navigateTo({ url: `/pages/article/article?id=${encodeURIComponent(link.articleId)}` })
+      return
+    }
+    if (type === 'miniprogram' && link.appId) {
+      wx.navigateToMiniProgram({
+        appId: link.appId,
+        path: link.mpPath || '',
+        fail: () => wx.showToast({ title: '无法打开小程序', icon: 'none' })
+      })
+      return
+    }
+    const path = link.path || item.url || ''
+    if (!path) return
+    if (path.indexOf('/pages/') === 0) {
+      const tabRoots = ['/pages/home/home', '/pages/memo/memo', '/pages/bless/bless', '/pages/mood/mood', '/pages/mine/mine']
+      const pure = path.split('?')[0]
+      if (tabRoots.indexOf(pure) >= 0) wx.switchTab({ url: pure })
+      else wx.navigateTo({ url: path })
+      return
+    }
+    wx.navigateTo({ url: path })
+  },
+
   goMemo() {
     wx.switchTab({ url: '/pages/memo/memo' })
   },

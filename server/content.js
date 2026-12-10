@@ -137,6 +137,32 @@ function imageUrl(value) {
   return cos.toStoragePath(value).slice(0, 512)
 }
 
+function normalizeLink(raw, fallbackPath = '') {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const legacy = String(fallbackPath || src.url || src.path || '').trim()
+  let type = String(src.type || '').trim()
+  if (!['path', 'html', 'article', 'miniprogram'].includes(type)) {
+    type = legacy ? 'path' : 'path'
+  }
+  return {
+    type,
+    path: String(src.path || (type === 'path' ? legacy : '') || '').trim().slice(0, 120),
+    htmlUrl: String(src.htmlUrl || src.html_url || '').trim().slice(0, 512),
+    articleId: String(src.articleId || src.article_id || '').trim().slice(0, 40),
+    appId: String(src.appId || src.appid || '').trim().slice(0, 32),
+    mpPath: String(src.mpPath || src.mp_path || '').trim().slice(0, 120)
+  }
+}
+
+function linkToLegacyUrl(link) {
+  if (!link || typeof link !== 'object') return ''
+  if (link.type === 'path') return link.path || ''
+  if (link.type === 'article' && link.articleId) return `/pages/article/article?id=${link.articleId}`
+  if (link.type === 'html' && link.htmlUrl) return `/pages/article/article?url=${encodeURIComponent(link.htmlUrl)}`
+  if (link.type === 'miniprogram') return ''
+  return link.path || ''
+}
+
 function sanitize(input) {
   const base = defaultDoc()
   const src = input && typeof input === 'object' ? input : {}
@@ -150,7 +176,8 @@ function sanitize(input) {
     image: imageUrl(item.image),
     stock: Math.max(0, Math.round(num(item.stock, 0))),
     cycleHours: Math.max(1, Math.round(num(item.cycleHours, 24))),
-    scope: item.scope === 'towel' ? 'towel' : 'paper'
+    scope: item.scope === 'towel' ? 'towel' : 'paper',
+    materialId: String(item.materialId || item.material_id || '').trim().slice(0, 64)
   })).filter((item) => item.id && item.name)
   const coupons = (Array.isArray(src.coupons) ? src.coupons : base.coupons).map((item, index) => ({
     id: String(item.id || `c${index + 1}`).trim().slice(0, 32),
@@ -173,6 +200,7 @@ function sanitize(input) {
       type,
       value: type === 'points' ? Math.max(0, Math.round(num(item.value, 0))) : 0,
       goodsId: type === 'goods' ? String(item.goodsId || '').trim().slice(0, 32) : '',
+      materialId: type === 'goods' ? String(item.materialId || item.material_id || '').trim().slice(0, 64) : '',
       image: imageUrl(item.image),
       weight: Math.max(0, Math.round(num(item.weight, 0))),
       stock: Math.round(num(item.stock, -1)),
@@ -180,15 +208,19 @@ function sanitize(input) {
     }
   }).filter((item) => item.id && item.name)
   const themes = ['gold', 'red', 'ink']
-  const banners = (Array.isArray(src.banners) ? src.banners : base.banners).map((item, index) => ({
-    id: String(item.id || `b${index + 1}`).trim().slice(0, 32),
-    kicker: String(item.kicker || '').trim().slice(0, 20),
-    title: String(item.title || '').trim().slice(0, 40),
-    sub: String(item.sub || '').trim().slice(0, 40),
-    theme: themes.includes(item.theme) ? item.theme : 'red',
-    image: imageUrl(item.image),
-    url: String(item.url || '').trim().slice(0, 80)
-  })).filter((item) => item.id && item.title)
+  const banners = (Array.isArray(src.banners) ? src.banners : base.banners).map((item, index) => {
+    const link = normalizeLink(item.link, item.url)
+    return {
+      id: String(item.id || `b${index + 1}`).trim().slice(0, 32),
+      kicker: String(item.kicker || '').trim().slice(0, 20),
+      title: String(item.title || '').trim().slice(0, 40),
+      sub: String(item.sub || '').trim().slice(0, 40),
+      theme: themes.includes(item.theme) ? item.theme : 'red',
+      image: imageUrl(item.image),
+      link,
+      url: linkToLegacyUrl(link).slice(0, 160)
+    }
+  }).filter((item) => item.id && item.title)
   const steps = (Array.isArray(src.steps) ? src.steps : base.steps).map((item) => ({
     steps: Math.max(1, Math.round(num(item.steps, 0))),
     gain: Math.max(0, Math.round(num(item.gain, 0)))
@@ -256,16 +288,21 @@ function withDisplayImages(doc, origin) {
   }
 }
 
-function publicDoc(doc, origin) {
+async function publicDoc(doc, origin) {
   const lottery = doc.lottery
   const view = withDisplayImages(doc, origin)
+  let blessings = view.blessings
+  try {
+    const fromDb = await require('./blessings').catalogBlessings(origin)
+    if (fromDb && fromDb.length) blessings = fromDb
+  } catch (_) {}
   return {
     goods: view.goods,
     coupons: view.coupons,
     checkinGains: view.checkinGains,
     banners: view.banners,
     steps: view.steps,
-    blessings: view.blessings,
+    blessings,
     moods: view.moods,
     home: view.home,
     lottery: {

@@ -22,7 +22,7 @@
   </view>
   <canvas type="2d" id="card" class="canvas"></canvas>
   <view class="share">
-    <button class="btn btn-green" open-type="share">发送给好友</button>
-    <button class="btn btn-red" open-type="share">转发到群里</button>
+    <button class="btn btn-green" open-type="share" data-share="friend" bindtap="markShare">发送给好友</button>
+    <button class="btn btn-red" open-type="share" data-share="group" bindtap="markShare">转发到群里</button>
   </view>
 </view>

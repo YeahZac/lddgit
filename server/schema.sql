@@ -230,3 +230,63 @@ CREATE TABLE IF NOT EXISTS cms_admin_token (
   expires_at BIGINT NOT NULL,
   KEY idx_cms_token_admin (admin_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cms_article (
+  id VARCHAR(40) NOT NULL PRIMARY KEY,
+  title VARCHAR(120) NOT NULL,
+  cover VARCHAR(512) NOT NULL DEFAULT '',
+  body_html MEDIUMTEXT NOT NULL,
+  external_url VARCHAR(512) NOT NULL DEFAULT '',
+  status VARCHAR(16) NOT NULL DEFAULT 'on',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  KEY idx_cms_article_title (title),
+  KEY idx_cms_article_status (status, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ldd_material (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  name VARCHAR(128) NOT NULL,
+  kind VARCHAR(32) NOT NULL DEFAULT 'gift',
+  category VARCHAR(64) NOT NULL DEFAULT '推荐',
+  image VARCHAR(512) NOT NULL DEFAULT '',
+  spec VARCHAR(120) NOT NULL DEFAULT '',
+  stock INT NOT NULL DEFAULT 0,
+  stock_alarm INT NOT NULL DEFAULT 10,
+  cost_cent INT NOT NULL DEFAULT 0,
+  price_cent INT NOT NULL DEFAULT 0,
+  points INT NOT NULL DEFAULT 0,
+  status VARCHAR(16) NOT NULL DEFAULT 'on',
+  sort_order INT NOT NULL DEFAULT 0,
+  meta_json MEDIUMTEXT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  KEY idx_ldd_material_status (status, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ldd_blessing_tpl (
+  id VARCHAR(32) NOT NULL PRIMARY KEY,
+  cat VARCHAR(16) NOT NULL DEFAULT '早安',
+  kicker VARCHAR(40) NOT NULL DEFAULT '',
+  title VARCHAR(40) NOT NULL,
+  theme VARCHAR(16) NOT NULL DEFAULT 'dawn',
+  image VARCHAR(512) NOT NULL DEFAULT '',
+  lines_json MEDIUMTEXT NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'on',
+  use_count INT NOT NULL DEFAULT 0,
+  share_friend_count INT NOT NULL DEFAULT 0,
+  share_group_count INT NOT NULL DEFAULT 0,
+  share_btn_count INT NOT NULL DEFAULT 0,
+  save_count INT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL,
+  KEY idx_ldd_bless_cat (cat, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ldd_blessing_event (
+  id VARCHAR(40) NOT NULL PRIMARY KEY,
+  openid VARCHAR(64) NOT NULL,
+  tpl_id VARCHAR(32) NOT NULL,
+  action VARCHAR(24) NOT NULL,
+  created_at BIGINT NOT NULL,
+  KEY idx_ldd_bless_evt_user (openid, created_at),
+  KEY idx_ldd_bless_evt_tpl (tpl_id, action, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

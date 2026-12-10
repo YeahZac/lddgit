@@ -259,10 +259,73 @@ async function bindChannel(openid, input = {}) {
   return { ok: true, channel, organizationId, organizationName, bound: true }
 }
 
+async function userDetail(admin, openid, origin = '') {
+  const scopeOrg = orgScope(admin)
+  const id = String(openid || '').trim()
+  if (!id) throw fail('缺少用户')
+  const rows = await q(
+    `SELECT u.*,
+      (SELECT COUNT(1) FROM orders o WHERE o.openid=u.openid) AS order_count,
+      (SELECT COUNT(1) FROM bend_coupon_claim c WHERE c.openid=u.openid) AS coupon_count
+     FROM users u WHERE u.openid=? LIMIT 1`,
+    [id]
+  )
+  const row = rows[0]
+  if (!row) throw fail('用户不存在', 404)
+  if (scopeOrg != null && Number(row.organization_id) !== scopeOrg) throw fail('只能查看本渠道用户', 403)
+  const [notes, countdowns, posts, orders] = await Promise.all([
+    q('SELECT * FROM notes WHERE openid=? ORDER BY updated_at DESC LIMIT 50', [id]),
+    q('SELECT * FROM countdowns WHERE openid=? ORDER BY event_date ASC LIMIT 50', [id]),
+    q('SELECT * FROM posts WHERE openid=? ORDER BY created_at DESC LIMIT 50', [id]),
+    q('SELECT id, name, pay, status, created_at FROM orders WHERE openid=? ORDER BY created_at DESC LIMIT 30', [id])
+  ])
+  let blessEvents = []
+  try {
+    blessEvents = await require('./blessings').eventsForUser(id, 50)
+  } catch (_) {}
+  return {
+    user: mapUser(row, origin),
+    notes: notes.map((item) => ({
+      id: item.id,
+      title: item.title,
+      content: item.content,
+      image: cos.resolveDisplayUrl(item.image, origin),
+      remind: item.remind || '',
+      updatedAt: Number(item.updated_at) || 0
+    })),
+    countdowns: countdowns.map((item) => ({
+      id: item.id,
+      title: item.title,
+      eventDate: item.event_date,
+      repeatYearly: !!item.repeat_yearly,
+      note: item.note || ''
+    })),
+    posts: posts.map((item) => ({
+      id: item.id,
+      mood: item.mood,
+      moodName: item.mood_name,
+      color: item.color,
+      body: item.body,
+      image: cos.resolveDisplayUrl(item.image, origin),
+      likes: Number(item.likes) || 0,
+      createdAt: Number(item.created_at) || 0
+    })),
+    orders: orders.map((item) => ({
+      id: item.id,
+      name: item.name,
+      pay: Number(item.pay) || 0,
+      status: item.status,
+      createdAt: Number(item.created_at) || 0
+    })),
+    blessEvents
+  }
+}
+
 module.exports = {
   listUsers,
   updateUser,
   touchUser,
   bindChannel,
-  mapUser
+  mapUser,
+  userDetail
 }

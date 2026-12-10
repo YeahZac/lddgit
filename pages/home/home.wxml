@@ -7,7 +7,7 @@
 
   <swiper class="banner" indicator-dots circular autoplay interval="4000">
     <swiper-item wx:for="{{banners}}" wx:key="id">
-      <view class="slide theme-{{item.theme}}" data-url="{{item.url}}" bindtap="open">
+      <view class="slide theme-{{item.theme}}" data-id="{{item.id}}" bindtap="openBanner">
         <image wx:if="{{item.image}}" class="slide-img" src="{{item.image}}" mode="aspectFill" />
         <view class="slide-mask" wx:if="{{item.image}}"></view>
         <text class="kicker">{{item.kicker}}</text>

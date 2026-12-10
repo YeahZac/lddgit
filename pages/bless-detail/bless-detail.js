@@ -2,6 +2,16 @@ const catalog = require('../../utils/catalog')
 const calendar = require('../../utils/calendar')
 const media = require('../../utils/media')
 const remote = require('../../utils/lddRemote')
+const api = require('../../utils/remote')
+const store = require('../../utils/store')
+
+async function trackBless(tplId, action) {
+  if (!tplId || !action) return
+  try {
+    await store.ready()
+    await api.invoke('/api/bless/track', 'POST', { tplId, action })
+  } catch (_) {}
+}
 
 const THEME = {
   dawn: ['#f6c98a', '#e07a4c'],
@@ -36,12 +46,22 @@ Page({
       lunarText: `${day.lunarText}${day.jieqi ? ' · ' + day.jieqi : ''}`
     })
     this.show(index)
+    if (this.list[index] && this.list[index].id) trackBless(this.list[index].id, 'use')
   },
 
   show(index) {
     const tpl = this.list[index]
     this.index = index
     this.setData({ tpl, lineIndex: 0, line: tpl.lines[0], photo: tpl.image || '' })
+  },
+
+  markShare(event) {
+    const kind = event.currentTarget.dataset.share
+    const tpl = this.data.tpl
+    if (!tpl) return
+    trackBless(tpl.id, 'share_btn')
+    if (kind === 'group') trackBless(tpl.id, 'share_group')
+    else trackBless(tpl.id, 'share_friend')
   },
 
   cycleLine() {
@@ -71,6 +91,7 @@ Page({
     try {
       const path = await this.draw()
       await media.saveToAlbum(path)
+      if (this.data.tpl) trackBless(this.data.tpl.id, 'save')
       wx.showToast({ title: '已保存到相册' })
     } catch (err) {
       wx.showToast({ title: '没能保存', icon: 'none' })
@@ -148,9 +169,11 @@ Page({
   },
 
   onShareAppMessage() {
+    const tpl = this.data.tpl
+    if (tpl && tpl.id) trackBless(tpl.id, 'share_friend')
     return {
       title: this.data.line,
-      path: `/pages/bless-detail/bless-detail?id=${this.data.tpl.id}`
+      path: `/pages/bless-detail/bless-detail?id=${tpl ? tpl.id : ''}`
     }
   }
 })

@@ -1,0 +1,191 @@
+/**
+ * 物料中心：对齐全民优享 product 主数据（乐豆版，无 channel_listing）。
+ */
+const crypto = require('crypto')
+const db = require('./db')
+const cos = require('./cos')
+
+function fail(message, status = 400) {
+  const error = new Error(message)
+  error.status = status
+  return error
+}
+
+async function q(sql, params = []) {
+  return db.withConnection(async (conn) => {
+    const [rows] = await conn.query(sql, params)
+    return rows
+  })
+}
+
+function parseMeta(raw) {
+  try {
+    const obj = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw || {}
+    return obj && typeof obj === 'object' ? obj : {}
+  } catch (_) {
+    return {}
+  }
+}
+
+function mapRow(row, origin = '') {
+  if (!row) return null
+  const meta = parseMeta(row.meta_json)
+  return {
+    id: row.id,
+    name: row.name || '',
+    kind: row.kind || 'gift',
+    category: row.category || '推荐',
+    image: cos.resolveDisplayUrl(row.image, origin),
+    imageRaw: row.image || '',
+    spec: row.spec || '',
+    stock: Number(row.stock) || 0,
+    stockAlarm: Number(row.stock_alarm) || 10,
+    costCent: Number(row.cost_cent) || 0,
+    priceCent: Number(row.price_cent) || 0,
+    points: Number(row.points) || 0,
+    status: row.status === 'off' ? 'off' : 'on',
+    sortOrder: Number(row.sort_order) || 0,
+    meta,
+    detailHtml: meta.detailHtml || '',
+    gallery: Array.isArray(meta.gallery) ? meta.gallery : [],
+    updatedAt: Number(row.updated_at) || 0
+  }
+}
+
+async function listMaterials(query = {}, origin = '') {
+  const kw = String(query.q || '').trim()
+  const status = String(query.status || '').trim()
+  const where = ['1=1']
+  const params = []
+  if (kw) {
+    where.push('(id LIKE ? OR name LIKE ? OR category LIKE ? OR spec LIKE ?)')
+    const like = `%${kw}%`
+    params.push(like, like, like, like)
+  }
+  if (status === 'on' || status === 'off') {
+    where.push('status=?')
+    params.push(status)
+  }
+  const rows = await q(
+    `SELECT * FROM ldd_material WHERE ${where.join(' AND ')} ORDER BY sort_order ASC, updated_at DESC LIMIT 500`,
+    params
+  )
+  return { list: rows.map((row) => mapRow(row, origin)) }
+}
+
+async function picker(query = {}, origin = '') {
+  const data = await listMaterials({ q: query.q || '', status: 'on' }, origin)
+  return {
+    list: data.list.map((item) => ({
+      id: item.id,
+      name: item.name,
+      image: item.image,
+      spec: item.spec,
+      stock: item.stock,
+      points: item.points,
+      category: item.category,
+      kind: item.kind
+    }))
+  }
+}
+
+async function getMaterial(id, origin = '') {
+  const rows = await q('SELECT * FROM ldd_material WHERE id=? LIMIT 1', [String(id || '')])
+  if (!rows[0]) throw fail('物料不存在', 404)
+  return mapRow(rows[0], origin)
+}
+
+async function saveMaterial(body = {}, origin = '') {
+  const now = Date.now()
+  const id = String(body.id || '').trim() || `m_${crypto.randomBytes(5).toString('hex')}`
+  const name = String(body.name || '').trim().slice(0, 128)
+  if (!name) throw fail('请填写物料名称')
+  const existingRows = await q('SELECT * FROM ldd_material WHERE id=? LIMIT 1', [id])
+  const existing = existingRows[0]
+  const prevMeta = parseMeta(existing && existing.meta_json)
+  const nextMeta = Object.assign({}, prevMeta)
+  if (body.meta && typeof body.meta === 'object') Object.assign(nextMeta, body.meta)
+  if (body.detailHtml != null) nextMeta.detailHtml = String(body.detailHtml)
+  if (body.gallery != null) {
+    nextMeta.gallery = Array.isArray(body.gallery)
+      ? body.gallery.map(String).filter(Boolean)
+      : String(body.gallery || '')
+          .split(/\n|,/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+  }
+  if (Array.isArray(nextMeta.gallery)) {
+    nextMeta.gallery = nextMeta.gallery.map((u) => cos.toStoragePath(u)).filter(Boolean)
+  }
+  const image = cos
+    .toStoragePath(body.image != null ? body.image : body.imageRaw || (existing && existing.image) || '')
+    .slice(0, 512)
+  const kind = String(body.kind || (existing && existing.kind) || 'gift').trim().slice(0, 32) || 'gift'
+  const category = String(body.category || (existing && existing.category) || '推荐').trim().slice(0, 64) || '推荐'
+  const spec = String(body.spec != null ? body.spec : (existing && existing.spec) || '').trim().slice(0, 120)
+  const stock = Math.max(0, Math.round(Number(body.stock != null ? body.stock : existing ? existing.stock : 0) || 0))
+  const stockAlarm = Math.max(
+    0,
+    Math.round(Number(body.stockAlarm != null ? body.stockAlarm : existing ? existing.stock_alarm : 10) || 0)
+  )
+  const costCent = Math.max(
+    0,
+    Math.round(Number(body.costCent != null ? body.costCent : existing ? existing.cost_cent : 0) || 0)
+  )
+  const priceCent = Math.max(
+    0,
+    Math.round(Number(body.priceCent != null ? body.priceCent : existing ? existing.price_cent : 0) || 0)
+  )
+  const points = Math.max(0, Math.round(Number(body.points != null ? body.points : existing ? existing.points : 0) || 0))
+  const status = (body.status || (existing && existing.status) || 'on') === 'off' ? 'off' : 'on'
+  const sortOrder = Math.round(Number(body.sortOrder != null ? body.sortOrder : existing ? existing.sort_order : 0) || 0)
+  const metaJson = JSON.stringify(nextMeta)
+  if (existing) {
+    await q(
+      `UPDATE ldd_material SET name=?, kind=?, category=?, image=?, spec=?, stock=?, stock_alarm=?, cost_cent=?, price_cent=?, points=?, status=?, sort_order=?, meta_json=?, updated_at=? WHERE id=?`,
+      [name, kind, category, image, spec, stock, stockAlarm, costCent, priceCent, points, status, sortOrder, metaJson, now, id]
+    )
+  } else {
+    await q(
+      `INSERT INTO ldd_material
+       (id, name, kind, category, image, spec, stock, stock_alarm, cost_cent, price_cent, points, status, sort_order, meta_json, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, name, kind, category, image, spec, stock, stockAlarm, costCent, priceCent, points, status, sortOrder, metaJson, now]
+    )
+  }
+  // 与兑换库存表对齐：有同 id 的 stock 行则同步数量
+  try {
+    await q('INSERT INTO stock (goods_id, left_count) VALUES (?, ?) ON DUPLICATE KEY UPDATE left_count=VALUES(left_count)', [
+      id,
+      stock
+    ])
+  } catch (_) {}
+  return getMaterial(id, origin)
+}
+
+async function removeMaterial(id) {
+  const key = String(id || '').trim()
+  if (!key) throw fail('缺少物料 id')
+  await q('DELETE FROM ldd_material WHERE id=?', [key])
+  return { ok: true }
+}
+
+async function syncStockFromMaterial(materialId, leftCount) {
+  const id = String(materialId || '').trim()
+  if (!id) return
+  await q('UPDATE ldd_material SET stock=?, updated_at=? WHERE id=?', [
+    Math.max(0, Math.round(Number(leftCount) || 0)),
+    Date.now(),
+    id
+  ])
+}
+
+module.exports = {
+  listMaterials,
+  picker,
+  getMaterial,
+  saveMaterial,
+  removeMaterial,
+  syncStockFromMaterial,
+  mapRow
+}

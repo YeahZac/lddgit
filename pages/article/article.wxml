@@ -1,0 +1,6 @@
+<view class="page">
+  <web-view wx:if="{{src}}" src="{{src}}"></web-view>
+  <view wx:else class="empty">
+    <text>{{message || '暂无内容'}}</text>
+  </view>
+</view>

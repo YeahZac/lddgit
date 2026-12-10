@@ -3,20 +3,20 @@
   const TOKEN_KEY = 'ldd_admin_token'
   const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
   const titles = {
-    overview: '数据概览', home: '文案与入口', banners: '轮播', coupons: '消费领券', checkin: '签到领豆',
-    steps: '步数兑换', goods: '限时兑换', lottery: '抽奖', draws: '中奖记录', memo: '备忘规则',
-    blessings: '祝福模板', moods: '心情标签', mine: '我的页文案', users: '小程序用户',
-    bendCoupons: '领券管理', bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
+    overview: '数据概览', home: '文案与入口', banners: '轮播', articles: '文章', materials: '物料中心',
+    coupons: '消费领券', checkin: '签到领豆', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖',
+    draws: '中奖记录', memo: '备忘说明', blessings: '祝福模板', moods: '心情标签', mine: '我的页文案',
+    users: '小程序用户', bendCoupons: '领券管理', bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
   }
-  const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'blessings', 'moods', 'mine']
+  const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'moods', 'mine']
   const NAV_TREE = [
     { key: 'overview', label: '概览', solo: true },
     {
       key: 'content', label: '内容运营', children: [
-        'home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'memo', 'blessings', 'moods', 'mine'
+        'home', 'banners', 'articles', 'materials', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'mine'
       ]
     },
-    { key: 'usersGroup', label: '用户', children: ['users'] },
+    { key: 'usersGroup', label: '用户运营', children: ['users', 'blessings', 'moods', 'memo'] },
     { key: 'bend', label: 'B端业务', children: ['bendCoupons', 'bendUsers'] },
     { key: 'account', label: '账号权限', children: ['bendStaff', 'staff'] }
   ]
@@ -28,6 +28,9 @@
   let openGroups = { content: true, usersGroup: true, bend: true, account: true }
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
+  let articleQuery = { q: '', status: '' }
+  let materialQuery = { q: '', status: '' }
+  let blessQuery = { cat: '' }
 
   function token() { return localStorage.getItem(TOKEN_KEY) || '' }
   async function api(path, method, body) {
@@ -140,9 +143,41 @@
     const key = name
     const perms = meAdmin.permissions || []
     if (!meAdmin.isSuper && perms.indexOf(key) < 0) return false
-    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo') return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo' || name === 'articles' || name === 'materials' || name === 'blessings') {
+      return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+    }
     if (name === 'users' || name === 'bendCoupons') return meAdmin.isSuper || perms.indexOf(name) >= 0
     return true
+  }
+
+  function linkOf(item) {
+    const link = (item && item.link) || {}
+    const type = link.type || (item && item.url ? 'path' : 'path')
+    return {
+      type,
+      path: link.path || (type === 'path' ? (item && item.url) || '' : ''),
+      htmlUrl: link.htmlUrl || '',
+      articleId: link.articleId || '',
+      appId: link.appId || '',
+      mpPath: link.mpPath || ''
+    }
+  }
+
+  function linkEditor(index, item) {
+    const link = linkOf(item)
+    return `<div class="link-box">
+      <select data-b="${index}" data-link="type">
+        <option value="path" ${link.type==='path'?'selected':''}>小程序路径</option>
+        <option value="html" ${link.type==='html'?'selected':''}>HTML地址</option>
+        <option value="article" ${link.type==='article'?'selected':''}>文章</option>
+        <option value="miniprogram" ${link.type==='miniprogram'?'selected':''}>其它小程序</option>
+      </select>
+      <input data-b="${index}" data-link="path" placeholder="/pages/..." value="${field(link.path)}" ${link.type==='path'?'':'hidden'} />
+      <input data-b="${index}" data-link="htmlUrl" placeholder="https://..." value="${field(link.htmlUrl)}" ${link.type==='html'?'':'hidden'} />
+      <input data-b="${index}" data-link="articleId" placeholder="文章ID（可搜索）" list="articleOptions" value="${field(link.articleId)}" ${link.type==='article'?'':'hidden'} />
+      <input data-b="${index}" data-link="appId" placeholder="AppID" value="${field(link.appId)}" ${link.type==='miniprogram'?'':'hidden'} />
+      <input data-b="${index}" data-link="mpPath" placeholder="对方页面路径" value="${field(link.mpPath)}" ${link.type==='miniprogram'?'':'hidden'} />
+    </div>`
   }
 
   function host() { return document.getElementById('viewHost') }
@@ -246,7 +281,10 @@
       </div>`
   }
   function renderMemo() {
-    host().innerHTML = `<div class="panel"><p class="hint">备忘目前保存在用户本机。后台只说明规则：事项可勾选完成；倒数日可取消提醒；删除前请确认。</p></div>`
+    host().innerHTML = `<div class="panel">
+      <p class="hint">备忘 / 祝福 / 心情已并入「用户运营」。用户产生的备忘、心情发表可在「小程序用户 → 详情」查看。</p>
+      <p class="hint">规则说明：事项可勾选完成；倒数日可取消提醒；删除前请确认。开启云端同步后记录会进库。</p>
+    </div>`
   }
   function renderMine() {
     const home = doc.home
@@ -262,12 +300,18 @@
         <td><input data-b="${index}" data-k="title" value="${field(item.title)}" /></td>
         <td><input data-b="${index}" data-k="sub" value="${field(item.sub)}" /></td>
         <td><select data-b="${index}" data-k="theme">${['gold','red','ink'].map((t)=>`<option ${item.theme===t?'selected':''}>${t}</option>`).join('')}</select></td>
-        <td><input data-b="${index}" data-k="url" value="${field(item.url)}" /></td>
+        <td>${linkEditor(index, item)}</td>
         <td><button class="danger" type="button" data-del-b="${index}">删除</button></td>
       </tr>`).join('')
-    host().innerHTML = `<p class="hint">有图显示图片轮播；没图用配色底。</p>
+    host().innerHTML = `<p class="hint">有图显示图片轮播；没图用配色底。跳转支持：本小程序路径 / HTML / 文章 / 其它小程序。</p>
+      <datalist id="articleOptions"></datalist>
       <table><thead><tr><th>图片</th><th>角标</th><th>标题</th><th>副标题</th><th>颜色</th><th>跳转</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addBanner">加一条轮播</button></div>`
+    api('/api/admin/articles?status=on').then((data) => {
+      const dl = document.getElementById('articleOptions')
+      if (!dl) return
+      dl.innerHTML = (data.list || []).map((a) => `<option value="${field(a.id)}">${field(a.title)}</option>`).join('')
+    }).catch(() => {})
   }
   function renderSteps() {
     const rows = doc.steps.map((item, index) => `
@@ -279,20 +323,94 @@
     host().innerHTML = `<table><thead><tr><th>步数</th><th>乐豆</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addStep">加一档</button></div>`
   }
-  function renderBlessings() {
+  async function renderBlessings() {
     const themes = ['dawn','sun','night','rose','term','fest','birth','gift']
-    const rows = doc.blessings.map((item, index) => `
+    const cats = ['早安', '晚安', '节日', '生日']
+    const qs = new URLSearchParams({ cat: blessQuery.cat || '' })
+    const data = await api('/api/admin/blessings?' + qs.toString())
+    const rows = (data.list || []).map((item) => `
       <tr>
-        <td>${imgCell(item.image, `data-bl="${index}"`)}</td>
-        <td><input data-bl="${index}" data-k="cat" value="${field(item.cat)}" /></td>
-        <td><input data-bl="${index}" data-k="kicker" value="${field(item.kicker)}" /></td>
-        <td><input data-bl="${index}" data-k="title" value="${field(item.title)}" /></td>
-        <td><select data-bl="${index}" data-k="theme">${themes.map((t)=>`<option ${item.theme===t?'selected':''}>${t}</option>`).join('')}</select></td>
-        <td><textarea data-bl="${index}" data-k="lines">${field(item.lines.join('\n'))}</textarea></td>
-        <td><button class="danger" type="button" data-del-bl="${index}">删除</button></td>
+        <td>${item.image ? `<img class="thumb" src="${field(displayImage(item.image))}" />` : '<div class="img-empty">无</div>'}</td>
+        <td>${field(item.cat)}</td>
+        <td>${field(item.title)}<div class="hint">${field(item.kicker)}</div></td>
+        <td>${field(item.theme)}</td>
+        <td>${(item.lines || []).slice(0,2).map(field).join('<br/>')}</td>
+        <td>${item.useCount||0}</td>
+        <td>${item.shareFriendCount||0} / ${item.shareGroupCount||0} / ${item.shareBtnCount||0}</td>
+        <td>${item.saveCount||0}</td>
+        <td>
+          <button class="ghost" type="button" data-edit-bless="${field(item.id)}">编辑</button>
+          <button class="danger" type="button" data-del-bless-id="${field(item.id)}">删除</button>
+        </td>
       </tr>`).join('')
-    host().innerHTML = `<table><thead><tr><th>图片</th><th>分类</th><th>角标</th><th>标题</th><th>配色</th><th>句子</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="tools"><button class="ghost" type="button" id="addBless">加一条祝福</button></div>`
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px">
+        <select id="blessCatFilter"><option value="">全部分类</option>${cats.map((c)=>`<option value="${c}" ${blessQuery.cat===c?'selected':''}>${c}</option>`).join('')}</select>
+        <button class="ghost" type="button" id="blessFilter">筛选</button>
+        <button class="primary" type="button" id="addBlessTpl">新建模板</button>
+      </div>
+      <p class="hint">分类与小程序一致：早安 / 晚安 / 节日 / 生日。使用=打开详情；分享=好友/群/按钮；保存=存相册。</p>
+      <table><thead><tr><th>图</th><th>分类</th><th>标题</th><th>配色</th><th>句子</th><th>使用</th><th>分享(友/群/钮)</th><th>保存</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="9">还没有模板</td></tr>'}</tbody></table>`
+    window.__blessThemes = themes
+    window.__blessCats = cats
+    window.__blessCache = data.list || []
+  }
+
+  async function renderArticles() {
+    const qs = new URLSearchParams({ q: articleQuery.q || '', status: articleQuery.status || '' })
+    const data = await api('/api/admin/articles?' + qs.toString())
+    const rows = (data.list || []).map((item) => `
+      <tr>
+        <td>${item.cover ? `<img class="thumb" src="${field(displayImage(item.cover))}" />` : '<div class="img-empty">无</div>'}</td>
+        <td>${field(item.title)}<div class="hint">${field(item.id)}</div></td>
+        <td>${item.externalUrl ? '外链' : '正文'}</td>
+        <td>${item.status === 'off' ? '下架' : '发布'}</td>
+        <td>
+          <button class="ghost" type="button" data-edit-article="${field(item.id)}">编辑</button>
+          <button class="danger" type="button" data-del-article="${field(item.id)}">删除</button>
+        </td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px">
+        <input id="articleQ" placeholder="搜标题" value="${field(articleQuery.q)}" />
+        <select id="articleStatus"><option value="">全部</option><option value="on" ${articleQuery.status==='on'?'selected':''}>发布</option><option value="off" ${articleQuery.status==='off'?'selected':''}>下架</option></select>
+        <button class="ghost" type="button" id="articleSearch">查询</button>
+        <button class="primary" type="button" id="addArticle">新建文章</button>
+      </div>
+      <table><thead><tr><th>封面</th><th>标题</th><th>类型</th><th>状态</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5">还没有文章</td></tr>'}</tbody></table>`
+    window.__articleCache = data.list || []
+  }
+
+  async function renderMaterials() {
+    const qs = new URLSearchParams({ q: materialQuery.q || '', status: materialQuery.status || '' })
+    const data = await api('/api/admin/materials?' + qs.toString())
+    const rows = (data.list || []).map((item) => `
+      <tr>
+        <td>${item.image ? `<img class="thumb" src="${field(displayImage(item.image))}" />` : '<div class="img-empty">无</div>'}</td>
+        <td>${field(item.name)}<div class="hint">${field(item.id)} · ${field(item.category)}</div></td>
+        <td>${field(item.spec || '—')}</td>
+        <td>${item.points}</td>
+        <td>${(item.priceCent/100).toFixed(2)} / ${(item.costCent/100).toFixed(2)}</td>
+        <td>${item.stock}</td>
+        <td>${item.status === 'off' ? '停用' : '启用'}</td>
+        <td>
+          <button class="ghost" type="button" data-edit-material="${field(item.id)}">编辑</button>
+          <button class="danger" type="button" data-del-material="${field(item.id)}">删除</button>
+        </td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px">
+        <input id="materialQ" placeholder="搜名称/编号" value="${field(materialQuery.q)}" />
+        <select id="materialStatus"><option value="">全部</option><option value="on" ${materialQuery.status==='on'?'selected':''}>启用</option><option value="off" ${materialQuery.status==='off'?'selected':''}>停用</option></select>
+        <button class="ghost" type="button" id="materialSearch">查询</button>
+        <button class="primary" type="button" id="addMaterial">新建物料</button>
+      </div>
+      <p class="hint">物料主数据可被「限时兑换」「抽奖」引用。参考价/成本为元，乐豆价供兑换默认回填。</p>
+      <table><thead><tr><th>图</th><th>名称</th><th>规格</th><th>乐豆</th><th>参考/成本(元)</th><th>库存</th><th>状态</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="8">还没有物料</td></tr>'}</tbody></table>`
+    window.__materialCache = data.list || []
   }
   function renderMoods() {
     const rows = doc.moods.map((item, index) => `
@@ -309,7 +427,11 @@
       <tr>
         <td>${imgCell(item.image, `data-g="${index}"`)}</td>
         <td><input data-g="${index}" data-k="id" value="${field(item.id)}" /></td>
-        <td><input data-g="${index}" data-k="name" value="${field(item.name)}" /></td>
+        <td>
+          <input data-g="${index}" data-k="name" value="${field(item.name)}" />
+          <div class="hint">物料 <input data-g="${index}" data-k="materialId" value="${field(item.materialId||'')}" placeholder="物料ID" style="min-width:110px" />
+          <button class="ghost" type="button" data-pick-material="${index}">选用</button></div>
+        </td>
         <td><input data-g="${index}" data-k="spec" value="${field(item.spec)}" /></td>
         <td><input data-g="${index}" data-k="points" type="number" value="${item.points}" /></td>
         <td><input data-g="${index}" data-k="listPoints" type="number" value="${item.listPoints}" /></td>
@@ -319,7 +441,8 @@
         <td><select data-g="${index}" data-k="scope"><option value="paper" ${item.scope==='towel'?'':'selected'}>纸品</option><option value="towel" ${item.scope==='towel'?'selected':''}>毛巾</option></select></td>
         <td><button class="danger" type="button" data-del-g="${index}">删除</button></td>
       </tr>`).join('')
-    host().innerHTML = `<table><thead><tr><th>图片</th><th>编号</th><th>名称</th><th>规格</th><th>乐豆</th><th>原价</th><th>库存</th><th>周期</th><th>封面</th><th>范围</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    host().innerHTML = `<p class="hint">可从「物料中心」选用，回填名称/图片/库存/乐豆参考价。</p>
+      <table><thead><tr><th>图片</th><th>编号</th><th>名称/物料</th><th>规格</th><th>乐豆</th><th>原价</th><th>库存</th><th>周期</th><th>封面</th><th>范围</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addGoods">加一件商品</button></div>`
   }
   function renderCoupons() {
@@ -353,6 +476,8 @@
         </select></td>
         <td><input data-p="${index}" data-k="value" type="number" value="${item.value}" /></td>
         <td><input data-p="${index}" data-k="goodsId" value="${field(item.goodsId||'')}" /></td>
+        <td><input data-p="${index}" data-k="materialId" value="${field(item.materialId||'')}" placeholder="物料ID" />
+          <button class="ghost" type="button" data-pick-prize-material="${index}">选用</button></td>
         <td><input data-p="${index}" data-k="weight" type="number" value="${item.weight}" /></td>
         <td><input data-p="${index}" data-k="stock" type="number" value="${item.stock}" /></td>
         <td><select data-p="${index}" data-k="status"><option value="on" ${item.status!=='off'?'selected':''}>上架</option><option value="off" ${item.status==='off'?'selected':''}>下架</option></select></td>
@@ -363,7 +488,8 @@
         <div><label>每日次数</label><input id="lotteryLimit" type="number" value="${lottery.dailyLimit}" /></div>
         <div><label>标题</label><input id="lotteryTitle" value="${field(lottery.title)}" /></div>
       </div>
-      <table><thead><tr><th>图片</th><th>名称</th><th>类型</th><th>面值</th><th>商品编号</th><th>权重</th><th>库存</th><th>状态</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="hint">实物奖建议绑定物料中心 SKU。</p>
+      <table><thead><tr><th>图片</th><th>名称</th><th>类型</th><th>面值</th><th>商品编号</th><th>物料</th><th>权重</th><th>库存</th><th>状态</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addPrize">加一个奖</button></div>`
   }
   async function renderDraws() {
@@ -529,12 +655,19 @@
     if (!doc) return
     document.querySelectorAll('[data-home]').forEach((input) => { doc.home[input.dataset.home] = input.value })
     document.querySelectorAll('[data-b][data-k]').forEach((input) => { doc.banners[Number(input.dataset.b)][input.dataset.k] = input.value })
-    document.querySelectorAll('[data-s][data-k]').forEach((input) => { doc.steps[Number(input.dataset.s)][input.dataset.k] = input.value })
-    document.querySelectorAll('[data-bl][data-k]').forEach((input) => {
-      const item = doc.blessings[Number(input.dataset.bl)]
-      if (input.dataset.k === 'lines') item.lines = input.value.split('\n')
-      else item[input.dataset.k] = input.value
+    document.querySelectorAll('[data-b][data-link]').forEach((input) => {
+      const item = doc.banners[Number(input.dataset.b)]
+      if (!item.link) item.link = linkOf(item)
+      item.link[input.dataset.link] = input.value
+      if (input.dataset.link === 'type') {
+        // 切换类型时同步可见输入
+      }
+      if (item.link.type === 'path') item.url = item.link.path || ''
+      else if (item.link.type === 'article' && item.link.articleId) item.url = `/pages/article/article?id=${item.link.articleId}`
+      else if (item.link.type === 'html' && item.link.htmlUrl) item.url = `/pages/article/article?url=${encodeURIComponent(item.link.htmlUrl)}`
+      else item.url = ''
     })
+    document.querySelectorAll('[data-s][data-k]').forEach((input) => { doc.steps[Number(input.dataset.s)][input.dataset.k] = input.value })
     document.querySelectorAll('[data-m][data-k]').forEach((input) => { doc.moods[Number(input.dataset.m)][input.dataset.k] = input.value })
     document.querySelectorAll('[data-g][data-k]').forEach((input) => { doc.goods[Number(input.dataset.g)][input.dataset.k] = input.value })
     document.querySelectorAll('[data-c][data-k]').forEach((input) => {
@@ -566,8 +699,10 @@
       else if (view === 'memo') renderMemo()
       else if (view === 'mine') renderMine()
       else if (view === 'banners') renderBanners()
+      else if (view === 'articles') await renderArticles()
+      else if (view === 'materials') await renderMaterials()
       else if (view === 'steps') renderSteps()
-      else if (view === 'blessings') renderBlessings()
+      else if (view === 'blessings') await renderBlessings()
       else if (view === 'moods') renderMoods()
       else if (view === 'goods') renderGoods()
       else if (view === 'coupons') renderCoupons()
@@ -674,16 +809,203 @@
       return
     }
 
-    if (t.id === 'addBanner') { readTable(); doc.banners.push({ id: 'b'+Date.now().toString(36), kicker:'新', title:'新轮播', sub:'', theme:'red', image:'', url:'/pages/home/home' }); render(); return }
+    if (t.id === 'addBanner') {
+      readTable()
+      doc.banners.push({
+        id: 'b' + Date.now().toString(36), kicker: '新', title: '新轮播', sub: '', theme: 'red', image: '',
+        url: '/pages/home/home',
+        link: { type: 'path', path: '/pages/home/home', htmlUrl: '', articleId: '', appId: '', mpPath: '' }
+      })
+      render(); return
+    }
     if (t.id === 'addStep') { readTable(); doc.steps.push({ steps:1000, gain:5 }); render(); return }
-    if (t.id === 'addBless') { readTable(); doc.blessings.push({ id:'bl'+Date.now().toString(36), cat:'节日', kicker:'问候', title:'新祝福', theme:'dawn', image:'', lines:['写一句祝福。'] }); render(); return }
     if (t.id === 'addMood') { readTable(); doc.moods.push({ id:'m'+Date.now().toString(36), name:'新心情', color:'#F5F6F8' }); render(); return }
-    if (t.id === 'addGoods') { readTable(); doc.goods.push({ id:'g'+Date.now().toString(36), name:'新商品', spec:'', points:100, listPoints:120, cover:'paper', image:'', stock:10, cycleHours:24, scope:'paper' }); render(); return }
+    if (t.id === 'addGoods') { readTable(); doc.goods.push({ id:'g'+Date.now().toString(36), name:'新商品', spec:'', points:100, listPoints:120, cover:'paper', image:'', stock:10, cycleHours:24, scope:'paper', materialId:'' }); render(); return }
     if (t.id === 'addCoupon') { readTable(); doc.coupons.push({ id:'c'+Date.now().toString(36), name:'新券', off:10, min:100, scopeText:'全场日用品', goods:[] }); render(); return }
-    if (t.id === 'addPrize') { readTable(); doc.lottery.prizes.push({ id:'lp'+Date.now().toString(36), name:'新奖品', type:'points', value:5, goodsId:'', image:'', weight:10, stock:-1, status:'on' }); render(); return }
+    if (t.id === 'addPrize') { readTable(); doc.lottery.prizes.push({ id:'lp'+Date.now().toString(36), name:'新奖品', type:'points', value:5, goodsId:'', materialId:'', image:'', weight:10, stock:-1, status:'on' }); render(); return }
+
+    if (t.id === 'articleSearch') {
+      articleQuery.q = (document.getElementById('articleQ') || {}).value || ''
+      articleQuery.status = (document.getElementById('articleStatus') || {}).value || ''
+      renderArticles().catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'materialSearch') {
+      materialQuery.q = (document.getElementById('materialQ') || {}).value || ''
+      materialQuery.status = (document.getElementById('materialStatus') || {}).value || ''
+      renderMaterials().catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'blessFilter') {
+      blessQuery.cat = (document.getElementById('blessCatFilter') || {}).value || ''
+      renderBlessings().catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'addArticle' || t.dataset.editArticle) {
+      const cache = window.__articleCache || []
+      const cur = t.dataset.editArticle ? cache.find((x) => x.id === t.dataset.editArticle) : null
+      openModal(`<div class="modal wide"><header><h2>${cur ? '编辑文章' : '新建文章'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <input type="hidden" id="artId" value="${field(cur && cur.id || '')}" />
+          <label>标题</label><input id="artTitle" class="field" value="${field(cur && cur.title || '')}" />
+          <label>封面路径</label><input id="artCover" class="field" value="${field(cur && (cur.coverRaw || cur.cover) || '')}" placeholder="可先上传后粘贴路径" />
+          <label>外链 URL（填写则优先跳外链）</label><input id="artExt" class="field" value="${field(cur && cur.externalUrl || '')}" />
+          <label>正文 HTML</label><textarea id="artBody" class="field" style="min-height:180px">${field(cur && cur.bodyHtml || '')}</textarea>
+          <label>状态</label><select id="artStatus" class="field"><option value="on" ${(cur&&cur.status)==='off'?'':'selected'}>发布</option><option value="off" ${(cur&&cur.status)==='off'?'selected':''}>下架</option></select>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitArticle">保存文章</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitArticle') {
+      api('/api/admin/articles', 'POST', {
+        id: document.getElementById('artId').value,
+        title: document.getElementById('artTitle').value,
+        cover: document.getElementById('artCover').value,
+        externalUrl: document.getElementById('artExt').value,
+        bodyHtml: document.getElementById('artBody').value,
+        status: document.getElementById('artStatus').value
+      }).then(() => { closeModal(); return renderArticles() }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.dataset.delArticle) {
+      api('/api/admin/articles/remove', 'POST', { id: t.dataset.delArticle })
+        .then(() => renderArticles()).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'addMaterial' || t.dataset.editMaterial) {
+      const cache = window.__materialCache || []
+      const cur = t.dataset.editMaterial ? cache.find((x) => x.id === t.dataset.editMaterial) : null
+      openModal(`<div class="modal wide"><header><h2>${cur ? '编辑物料' : '新建物料'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body grid-2">
+          <div><label>编号</label><input id="matId" class="field" value="${field(cur && cur.id || '')}" placeholder="空则自动生成" /></div>
+          <div><label>名称</label><input id="matName" class="field" value="${field(cur && cur.name || '')}" /></div>
+          <div><label>分类</label><input id="matCat" class="field" value="${field(cur && cur.category || '推荐')}" /></div>
+          <div><label>kind</label><input id="matKind" class="field" value="${field(cur && cur.kind || 'gift')}" /></div>
+          <div><label>规格</label><input id="matSpec" class="field" value="${field(cur && cur.spec || '')}" /></div>
+          <div><label>图片路径</label><input id="matImage" class="field" value="${field(cur && (cur.imageRaw || cur.image) || '')}" /></div>
+          <div><label>乐豆参考价</label><input id="matPoints" class="field" type="number" value="${cur ? cur.points : 0}" /></div>
+          <div><label>库存</label><input id="matStock" class="field" type="number" value="${cur ? cur.stock : 0}" /></div>
+          <div><label>参考价(分)</label><input id="matPrice" class="field" type="number" value="${cur ? cur.priceCent : 0}" /></div>
+          <div><label>成本(分)</label><input id="matCost" class="field" type="number" value="${cur ? cur.costCent : 0}" /></div>
+          <div><label>状态</label><select id="matStatus" class="field"><option value="on" ${(cur&&cur.status)==='off'?'':'selected'}>启用</option><option value="off" ${(cur&&cur.status)==='off'?'selected':''}>停用</option></select></div>
+          <div style="grid-column:1/-1"><label>详情 HTML</label><textarea id="matDetail" class="field" style="min-height:100px">${field(cur && cur.detailHtml || '')}</textarea></div>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitMaterial">保存物料</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitMaterial') {
+      api('/api/admin/materials', 'POST', {
+        id: document.getElementById('matId').value,
+        name: document.getElementById('matName').value,
+        category: document.getElementById('matCat').value,
+        kind: document.getElementById('matKind').value,
+        spec: document.getElementById('matSpec').value,
+        image: document.getElementById('matImage').value,
+        points: Number(document.getElementById('matPoints').value),
+        stock: Number(document.getElementById('matStock').value),
+        priceCent: Number(document.getElementById('matPrice').value),
+        costCent: Number(document.getElementById('matCost').value),
+        status: document.getElementById('matStatus').value,
+        detailHtml: document.getElementById('matDetail').value
+      }).then(() => { closeModal(); return renderMaterials() }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.dataset.delMaterial) {
+      api('/api/admin/materials/remove', 'POST', { id: t.dataset.delMaterial })
+        .then(() => renderMaterials()).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'addBlessTpl' || t.dataset.editBless) {
+      const cache = window.__blessCache || []
+      const cur = t.dataset.editBless ? cache.find((x) => x.id === t.dataset.editBless) : null
+      const cats = window.__blessCats || ['早安', '晚安', '节日', '生日']
+      const themes = window.__blessThemes || ['dawn', 'sun', 'night', 'rose', 'term', 'fest', 'birth', 'gift']
+      openModal(`<div class="modal"><header><h2>${cur ? '编辑祝福' : '新建祝福'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <input type="hidden" id="blId" value="${field(cur && cur.id || '')}" />
+          <label>分类</label><select id="blCat" class="field">${cats.map((c)=>`<option ${cur&&cur.cat===c?'selected':''}>${c}</option>`).join('')}</select>
+          <label>角标</label><input id="blKicker" class="field" value="${field(cur && cur.kicker || '')}" />
+          <label>标题</label><input id="blTitle" class="field" value="${field(cur && cur.title || '')}" />
+          <label>配色</label><select id="blTheme" class="field">${themes.map((th)=>`<option ${cur&&cur.theme===th?'selected':''}>${th}</option>`).join('')}</select>
+          <label>图片路径</label><input id="blImage" class="field" value="${field(cur && (cur.imageRaw || cur.image) || '')}" />
+          <label>句子（一行一句）</label><textarea id="blLines" class="field" style="min-height:120px">${field(cur && (cur.lines||[]).join('\n') || '')}</textarea>
+          <label>状态</label><select id="blStatus" class="field"><option value="on" ${(cur&&cur.status)==='off'?'':'selected'}>上架</option><option value="off" ${(cur&&cur.status)==='off'?'selected':''}>下架</option></select>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBless">保存模板</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitBless') {
+      api('/api/admin/blessings', 'POST', {
+        id: document.getElementById('blId').value,
+        cat: document.getElementById('blCat').value,
+        kicker: document.getElementById('blKicker').value,
+        title: document.getElementById('blTitle').value,
+        theme: document.getElementById('blTheme').value,
+        image: document.getElementById('blImage').value,
+        lines: document.getElementById('blLines').value.split('\n'),
+        status: document.getElementById('blStatus').value
+      }).then(() => { closeModal(); return renderBlessings() }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.dataset.delBlessId) {
+      api('/api/admin/blessings/remove', 'POST', { id: t.dataset.delBlessId })
+        .then(() => renderBlessings()).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.dataset.pickMaterial != null || t.dataset.pickPrizeMaterial != null) {
+      const goodsIndex = t.dataset.pickMaterial
+      const prizeIndex = t.dataset.pickPrizeMaterial
+      api('/api/admin/materials/picker').then((data) => {
+        const list = (data.list || []).map((m) => `
+          <button class="shortcut" type="button" data-apply-material="${field(m.id)}"
+            data-m-name="${field(m.name)}" data-m-image="${field(m.image)}" data-m-spec="${field(m.spec)}"
+            data-m-stock="${m.stock}" data-m-points="${m.points}"
+            data-target-goods="${goodsIndex != null ? goodsIndex : ''}" data-target-prize="${prizeIndex != null ? prizeIndex : ''}">
+            <strong>${field(m.name)}</strong><div class="hint">${field(m.id)} · ${m.points}乐豆 · 库存${m.stock}</div>
+          </button>`).join('')
+        openModal(`<div class="modal"><header><h2>选用物料</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+          <div class="body"><div class="shortcut-grid">${list || '<p class="hint">没有启用中的物料</p>'}</div></div></div>`)
+      }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.dataset.applyMaterial) {
+      readTable()
+      const id = t.dataset.applyMaterial
+      const name = t.dataset.mName || ''
+      const image = toStoragePath(t.dataset.mImage || '')
+      const spec = t.dataset.mSpec || ''
+      const stock = Number(t.dataset.mStock || 0)
+      const points = Number(t.dataset.mPoints || 0)
+      if (t.dataset.targetGoods !== '') {
+        const g = doc.goods[Number(t.dataset.targetGoods)]
+        if (g) {
+          g.materialId = id
+          g.name = name || g.name
+          if (image) g.image = image
+          if (spec) g.spec = spec
+          g.stock = stock
+          if (points > 0) g.points = points
+        }
+      }
+      if (t.dataset.targetPrize !== '') {
+        const p = doc.lottery.prizes[Number(t.dataset.targetPrize)]
+        if (p) {
+          p.materialId = id
+          p.type = 'goods'
+          p.name = name || p.name
+          if (image) p.image = image
+          p.goodsId = p.goodsId || id
+        }
+      }
+      closeModal()
+      render()
+      return
+    }
+    if (t.dataset.link === 'type' || (t.tagName === 'SELECT' && t.dataset.link === 'type')) {
+      // handled via change below
+    }
     if (t.dataset.delB != null) { readTable(); doc.banners.splice(Number(t.dataset.delB),1); render(); return }
     if (t.dataset.delS != null) { readTable(); doc.steps.splice(Number(t.dataset.delS),1); render(); return }
-    if (t.dataset.delBl != null) { readTable(); doc.blessings.splice(Number(t.dataset.delBl),1); render(); return }
     if (t.dataset.delM != null) { readTable(); doc.moods.splice(Number(t.dataset.delM),1); render(); return }
     if (t.dataset.delG != null) { readTable(); doc.goods.splice(Number(t.dataset.delG),1); render(); return }
     if (t.dataset.delC != null) { readTable(); doc.coupons.splice(Number(t.dataset.delC),1); render(); return }
@@ -707,20 +1029,26 @@
     if (t.dataset.userDetail) {
       try {
         const item = JSON.parse(decodeURIComponent(t.getAttribute('data-user-detail')))
-        openDrawer(`<div class="drawer"><header><h2>用户详情</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
-          <div class="body">
-            <div class="hint">二级界面 · 只读资料</div>
-            ${item.avatar ? `<img class="thumb wide" src="${field(item.avatar)}" />` : ''}
-            <p><strong>${field(item.nickName)}</strong></p>
-            <p class="hint">${field(item.openid)}</p>
-            <p>渠道：${field(item.organizationName || item.channel || '未归因')}</p>
-            <p>乐豆：${item.points}</p>
-            <p>手机：${field(item.phone || '—')}</p>
-            <p>注册：${field(item.registeredAt)}</p>
-            <p>最近活跃：${field(item.lastActiveAt)}</p>
-            <p>订单 / 券：${item.orderCount} / ${item.couponCount}</p>
-            <p>状态：${item.status === 'disabled' ? '停用' : '正常'}</p>
-          </div></div>`)
+        api('/api/admin/users/detail?openid=' + encodeURIComponent(item.openid)).then((data) => {
+          const u = data.user || item
+          const actionLabel = { use:'使用', share_friend:'分享好友', share_group:'分享群', share_btn:'分享按钮', save:'保存图片' }
+          const notes = (data.notes || []).map((n) => `<div class="todo-row"><span>${field(n.title || '备忘')}</span><span class="hint">${new Date(n.updatedAt||0).toLocaleString('zh-CN')}</span></div>`).join('') || '<p class="hint">暂无备忘</p>'
+          const posts = (data.posts || []).map((p) => `<div class="todo-row"><span>${field(p.moodName)} · ${field((p.body||'').slice(0,40))}</span><span class="hint">${new Date(p.createdAt||0).toLocaleString('zh-CN')}</span></div>`).join('') || '<p class="hint">暂无心情发表</p>'
+          const bless = (data.blessEvents || []).map((e) => `<div class="todo-row"><span>${field(e.tplTitle)} · ${field(actionLabel[e.action]||e.action)}</span><span class="hint">${new Date(e.createdAt||0).toLocaleString('zh-CN')}</span></div>`).join('') || '<p class="hint">暂无祝福行为</p>'
+          const orders = (data.orders || []).map((o) => `<div class="todo-row"><span>${field(o.name)} · ${o.pay}乐豆</span><span class="hint">${field(o.status)}</span></div>`).join('') || '<p class="hint">暂无订单</p>'
+          openDrawer(`<div class="drawer"><header><h2>用户详情</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+            <div class="body">
+              ${u.avatar ? `<img class="thumb wide" src="${field(displayImage(u.avatar))}" />` : ''}
+              <p><strong>${field(u.nickName)}</strong></p>
+              <p class="hint">${field(u.openid)}</p>
+              <p>渠道：${field(u.organizationName || u.channel || '未归因')} · 乐豆 ${u.points}</p>
+              <p>手机：${field(u.phone || '—')} · ${u.status === 'disabled' ? '停用' : '正常'}</p>
+              <h3 style="margin:16px 0 8px;font-size:14px">备忘记录</h3>${notes}
+              <h3 style="margin:16px 0 8px;font-size:14px">心情发表</h3>${posts}
+              <h3 style="margin:16px 0 8px;font-size:14px">祝福使用</h3>${bless}
+              <h3 style="margin:16px 0 8px;font-size:14px">兑换订单</h3>${orders}
+            </div></div>`)
+        }).catch((e)=>{ document.getElementById('appErr').textContent = e.message })
       } catch (_) {}
       return
     }
@@ -890,6 +1218,25 @@
       api('/api/admin/roles/remove', 'POST', { id: Number(t.dataset.delRole) })
         .then(() => renderStaff()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
+    }
+  })
+
+  document.body.addEventListener('change', (event) => {
+    const el = event.target
+    if (el && el.dataset && el.dataset.link === 'type') {
+      const box = el.closest('.link-box')
+      if (!box) return
+      const type = el.value
+      box.querySelectorAll('[data-link]').forEach((node) => {
+        if (node === el) return
+        const key = node.dataset.link
+        const show =
+          (type === 'path' && key === 'path') ||
+          (type === 'html' && key === 'htmlUrl') ||
+          (type === 'article' && key === 'articleId') ||
+          (type === 'miniprogram' && (key === 'appId' || key === 'mpPath'))
+        node.hidden = !show
+      })
     }
   })
 
