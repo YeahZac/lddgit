@@ -1,11 +1,27 @@
 <view class="page">
   <view class="intro">{{intro}}</view>
-  <view class="ticket" wx:for="{{list}}" wx:key="id">
-    <view class="val"><text>{{item.off}}</text>{{pointsName}}</view>
-    <view class="info">
-      <text class="name">{{item.name}}</text>
-      <text class="muted">满 {{item.min}} {{pointsName}} · {{item.scopeText}}</text>
+
+  <view class="section" wx:if="{{bendList.length}}">
+    <view class="h1">门店券 / 渠道券</view>
+    <view class="ticket bend" wx:for="{{bendList}}" wx:key="id" data-id="{{item.couponId}}" bindtap="openBend">
+      <view class="val"><text>{{item.off}}</text>{{pointsName}}</view>
+      <view class="info">
+        <text class="name">{{item.name}}</text>
+        <text class="muted">满 {{item.min}} · {{item.organizationName || '渠道券'}}</text>
+        <text class="muted">{{item.statusText}}{{item.expireText ? ' · ' + item.expireText : ''}}</text>
+      </view>
     </view>
-    <view class="btn {{item.owned ? 'off' : ''}}" data-id="{{item.id}}" bindtap="claim">{{item.owned ? '已领取' : '领取'}}</view>
+  </view>
+
+  <view class="section">
+    <view class="h1">平台可领</view>
+    <view class="ticket" wx:for="{{list}}" wx:key="id">
+      <view class="val"><text>{{item.off}}</text>{{pointsName}}</view>
+      <view class="info">
+        <text class="name">{{item.name}}</text>
+        <text class="muted">满 {{item.min}} {{pointsName}} · {{item.scopeText}}</text>
+      </view>
+      <view class="btn {{item.owned ? 'off' : ''}}" data-id="{{item.id}}" bindtap="claim">{{item.owned ? '已领取' : '领取'}}</view>
+    </view>
   </view>
 </view>

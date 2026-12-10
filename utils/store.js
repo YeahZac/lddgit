@@ -34,6 +34,8 @@ function blank() {
     points: catalog.homeCopy().welcomePoints,
     checkin: { last: '', streak: 0 },
     coupons: [],
+    bendCoupons: [],
+    channel: { code: '', organizationId: 0, organizationName: '' },
     orders: [],
     address: null,
     notes: [],
@@ -67,6 +69,8 @@ function readStored() {
   })
   if (!data.clientId) data.clientId = uid('u')
   if (!Array.isArray(data.lotteryApplied)) data.lotteryApplied = []
+  if (!Array.isArray(data.bendCoupons)) data.bendCoupons = []
+  if (!data.channel) data.channel = { code: '', organizationId: 0, organizationName: '' }
   data.notes = (data.notes || []).map(normalizeNote)
   if (!data.steps) data.steps = { date: '', count: 0, claimed: [] }
   return data
@@ -197,6 +201,103 @@ async function claimCoupon(id) {
   data.coupons.unshift({ id, claimedAt: Date.now(), used: false, orderId: '' })
   write(data)
   return { ok: true, message: '已放入卡包' }
+}
+
+function openidOf() {
+  const data = read()
+  return data.openid || data.clientId || ''
+}
+
+async function apiJson(path, method, body) {
+  const config = require('./config')
+  const openid = openidOf()
+  if (remote.enabled()) {
+    const res = await remote.request(path, method || 'GET', body || {})
+    if (res && res.data) cache = Object.assign(read(), res.data.userState || {})
+    return res
+  }
+  return new Promise((resolve, reject) => {
+    wx.request({
+      url: `${config.adminBase}${path}`,
+      method: method || 'GET',
+      data: body || {},
+      header: {
+        'content-type': 'application/json',
+        'x-openid': openid
+      },
+      timeout: 10000,
+      success(res) {
+        const payload = res.data || {}
+        if (res.statusCode >= 400 || (payload.code && payload.code !== 0)) {
+          reject(new Error(payload.msg || payload.message || '请求失败'))
+          return
+        }
+        resolve(payload)
+      },
+      fail: reject
+    })
+  })
+}
+
+async function bindChannel(input) {
+  const data = read()
+  try {
+    const res = await apiJson('/api/channel/bind', 'POST', input || {})
+    const result = res.data || res
+    if (result && result.ok) {
+      data.channel = {
+        code: input.code || data.channel.code || '',
+        organizationId: result.organizationId || 0,
+        organizationName: result.organizationName || result.channel || ''
+      }
+      write(data)
+    }
+    return result
+  } catch (err) {
+    if (!remote.enabled()) {
+      data.channel = {
+        code: (input && input.code) || '',
+        organizationId: 0,
+        organizationName: (input && (input.organizationName || input.channel)) || data.channel.organizationName || ''
+      }
+      write(data)
+      return { ok: true, bound: true, channel: data.channel.organizationName, message: '本机已记录渠道' }
+    }
+    return { ok: false, message: err.message || '渠道绑定失败' }
+  }
+}
+
+async function claimBendCoupon(id) {
+  try {
+    if (remote.enabled()) {
+      const res = await commit('/api/bend-coupons/claim', { id })
+      return res
+    }
+    const res = await apiJson('/api/bend-coupons/claim', 'POST', { id })
+    const result = res.data || res
+    if (result && result.ok && result.claim) {
+      const data = read()
+      data.bendCoupons = (data.bendCoupons || []).filter((item) => item.couponId !== id || item.used)
+      data.bendCoupons.unshift(result.claim)
+      write(data)
+    }
+    return result
+  } catch (err) {
+    return { ok: false, message: err.message || '领取失败' }
+  }
+}
+
+async function refreshBendCoupons() {
+  try {
+    const res = await apiJson('/api/bend-coupons/mine', 'GET')
+    const list = (res.data && res.data.list) || res.list || []
+    const data = read()
+    data.bendCoupons = list
+    write(data)
+    return list
+  } catch (_) {
+    return read().bendCoupons || []
+  }
 }
 
 function usableCoupons(data, goods) {
@@ -596,5 +697,8 @@ module.exports = {
   nearestCountdown,
   goodsView,
   settleLottery,
+  bindChannel,
+  claimBendCoupon,
+  refreshBendCoupons,
   ymd
 }

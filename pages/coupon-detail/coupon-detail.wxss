@@ -1,0 +1,23 @@
+.page { padding: 24rpx; }
+.hero { position: relative; border-radius: 24rpx; overflow: hidden; background: #fff; }
+.cover { width: 100%; height: 320rpx; display: block; }
+.cover.placeholder {
+  height: 320rpx; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #f07a72, #d4332a); color: #fff; font-size: 64rpx; font-weight: 700;
+}
+.org {
+  position: absolute; left: 20rpx; bottom: 20rpx;
+  background: rgba(0,0,0,.45); color: #fff; border-radius: 999rpx; padding: 8rpx 18rpx; font-size: 22rpx;
+}
+.card { margin-top: 20rpx; background: #fff; border-radius: 24rpx; padding: 28rpx; }
+.name { font-size: 36rpx; font-weight: 700; display: block; }
+.off { color: #e23b32; font-size: 44rpx; font-weight: 750; margin: 12rpx 0; }
+.muted { display: block; color: #8a8f99; font-size: 24rpx; margin-top: 8rpx; }
+.pad { margin-top: 32rpx; }
+.btn {
+  height: 88rpx; border-radius: 999rpx; background: #e23b32; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 650;
+}
+.btn.off { opacity: .55; }
+.tip { display: block; margin-top: 16rpx; color: #8a8f99; font-size: 24rpx; text-align: center; }
+.empty { padding-top: 160rpx; text-align: center; color: #8a8f99; }

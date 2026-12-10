@@ -97,6 +97,29 @@ async function migrate(target) {
   for (const statement of statements) {
     await target.query(statement)
   }
+  await ensureColumns(target)
+}
+
+async function ensureColumns(target) {
+  const alters = [
+    ['users', 'channel', "VARCHAR(80) NOT NULL DEFAULT ''"],
+    ['users', 'organization_id', 'BIGINT NOT NULL DEFAULT 0'],
+    ['users', 'organization_name', "VARCHAR(80) NOT NULL DEFAULT ''"],
+    ['users', 'status', "VARCHAR(16) NOT NULL DEFAULT 'active'"],
+    ['users', 'last_active_at', 'BIGINT NOT NULL DEFAULT 0'],
+    ['cms_organization', 'channel_code', "VARCHAR(64) NOT NULL DEFAULT ''"],
+    ['cms_organization', 'qr_path', "VARCHAR(512) NOT NULL DEFAULT ''"]
+  ]
+  for (const [table, column, definition] of alters) {
+    try {
+      await target.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`)
+    } catch (err) {
+      if (!/Duplicate column name/i.test(String(err && err.message))) {
+        // 表不存在时由上面 CREATE 处理；其它错误继续抛出
+        if (!/doesn't exist/i.test(String(err && err.message))) throw err
+      }
+    }
+  }
 }
 
 async function seedStock(target) {

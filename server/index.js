@@ -6,6 +6,8 @@ const logic = require('./logic')
 const content = require('./content')
 const rbac = require('./rbac')
 const cos = require('./cos')
+const users = require('./users')
+const bendCoupons = require('./bendCoupons')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -20,7 +22,10 @@ const routes = {
   'POST /api/countdowns/remove': (openid, body) => logic.removeCountdown(openid, body.id),
   'POST /api/posts/save': (openid, body) => logic.savePost(openid, body),
   'POST /api/posts/like': (openid, body) => logic.toggleLike(openid, body.id),
-  'POST /api/posts/remove': (openid, body) => logic.removePost(openid, body.id)
+  'POST /api/posts/remove': (openid, body) => logic.removePost(openid, body.id),
+  'POST /api/channel/bind': (openid, body) => users.bindChannel(openid, body),
+  'GET /api/bend-coupons/mine': (openid) => bendCoupons.myClaims(openid),
+  'POST /api/bend-coupons/claim': (openid, body) => bendCoupons.claimCoupon(openid, body.id || body.couponId)
 }
 
 function send(res, status, body) {
@@ -78,6 +83,11 @@ async function handleConsole(req, res, url) {
   }
   if (req.method === 'GET' && url === '/api/catalog') {
     send(res, 200, { code: 0, data: content.publicDoc(await content.readDoc(), requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'GET' && url.startsWith('/api/public/bend-coupons/')) {
+    const id = decodeURIComponent(url.slice('/api/public/bend-coupons/'.length).split('/')[0] || '')
+    send(res, 200, { code: 0, data: await bendCoupons.publicCoupon(id, requestOrigin(req)) })
     return true
   }
   if (req.method === 'GET' && url === '/api/media') {
@@ -186,6 +196,45 @@ async function handleConsole(req, res, url) {
     }
     await cos.deleteObject(key)
     send(res, 200, { code: 0, data: { ok: true } })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/users') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await users.listUsers(admin, query, requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/users/update') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: { user: await users.updateUser(admin, body.openid, body) } })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/bend-coupons') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await bendCoupons.listCoupons(admin, query, requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/bend-coupons') {
+    send(res, 200, { code: 0, data: { coupon: await bendCoupons.createCoupon(admin, await readBody(req), requestOrigin(req)) } })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/bend-coupons/update') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: { coupon: await bendCoupons.updateCoupon(admin, body.id, body, requestOrigin(req)) } })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/bend-coupons/remove') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: await bendCoupons.removeCoupon(admin, body.id) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/bend-coupons/qrcode') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: await bendCoupons.makeCouponQr(admin, body.id, requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/org-qrcode') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: await bendCoupons.makeOrgQr(admin, body.organizationId || body.id, requestOrigin(req)) })
     return true
   }
   return false

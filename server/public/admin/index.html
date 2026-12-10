@@ -119,6 +119,14 @@
           <button type="button" data-view="mine">页面文案</button>
         </div>
         <div class="nav-group">
+          <div class="nav-label">用户</div>
+          <button type="button" data-view="users">小程序用户</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">B端</div>
+          <button type="button" data-view="bendCoupons">领券管理</button>
+        </div>
+        <div class="nav-group">
           <div class="nav-label">账号</div>
           <button type="button" data-view="bendUsers">B端公司</button>
           <button type="button" data-view="bendStaff">B端账号</button>
@@ -150,6 +158,8 @@
       <section id="view-checkin" hidden></section>
       <section id="view-lottery" hidden></section>
       <section id="view-draws" hidden></section>
+      <section id="view-users" hidden></section>
+      <section id="view-bendCoupons" hidden></section>
       <section id="view-bendUsers" hidden></section>
       <section id="view-bendStaff" hidden></section>
       <section id="view-staff" hidden></section>
@@ -161,10 +171,13 @@
     const titles = {
       home: '文案与入口', banners: '轮播', coupons: '消费领券', checkin: '签到领豆', steps: '步数兑换',
       goods: '限时兑换', lottery: '抽奖', draws: '中奖记录', memo: '备忘规则', blessings: '祝福模板',
-      moods: '心情标签', mine: '我的页文案', bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
+      moods: '心情标签', mine: '我的页文案', users: '小程序用户', bendCoupons: '领券管理',
+      bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
     }
     const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'blessings', 'moods', 'mine']
-    const VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'memo', 'blessings', 'moods', 'mine', 'bendUsers', 'bendStaff', 'staff']
+    const VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'memo', 'blessings', 'moods', 'mine', 'users', 'bendCoupons', 'bendUsers', 'bendStaff', 'staff']
+    let userQuery = { q: '', channel: '', status: '', page: 1 }
+    let bendCouponCache = []
     let meAdmin = null
     let moduleCatalog = []
     let doc = null
@@ -509,6 +522,7 @@
       const perms = meAdmin.permissions || []
       if (!meAdmin.isSuper && perms.indexOf(key) < 0) return false
       if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo') return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+      if (name === 'users' || name === 'bendCoupons') return meAdmin.isSuper || perms.indexOf(name) >= 0
       return true
     }
     function applyNav() {
@@ -539,25 +553,128 @@
             </label>`).join('')}
         </div>`).join('')
     }
+    async function renderUsers() {
+      const qs = new URLSearchParams({
+        q: userQuery.q || '',
+        channel: userQuery.channel || '',
+        status: userQuery.status || '',
+        page: String(userQuery.page || 1),
+        pageSize: '20'
+      })
+      const data = await api('/api/admin/users?' + qs.toString())
+      const rows = (data.list || []).map((item) => `
+        <tr>
+          <td>${item.avatar ? `<img class="thumb" src="${field(item.avatar)}" />` : '<div class="img-empty">无</div>'}</td>
+          <td>${field(item.nickName)}<div class="hint">${field(item.profileHint)}</div></td>
+          <td style="max-width:140px;word-break:break-all">${field(item.openid)}</td>
+          <td>${field(item.phone || '—')}</td>
+          <td>${item.points}</td>
+          <td>${field(item.organizationName || item.channel || '未归因')}</td>
+          <td>${item.orderCount} / ${item.couponCount}</td>
+          <td>${field(item.registeredAt)}</td>
+          <td>${field(item.lastActiveAt)}</td>
+          <td>${item.status === 'disabled' ? '停用' : '正常'}</td>
+          <td>
+            <button class="ghost" type="button" data-user-status="${field(item.openid)}" data-status="${item.status === 'disabled' ? 'active' : 'disabled'}">${item.status === 'disabled' ? '启用' : '停用'}</button>
+          </td>
+        </tr>`).join('')
+      document.getElementById('view-users').innerHTML = `
+        <p class="hint">字段对齐全民优享用户管理：昵称头像、openid、乐豆、渠道（组织名称）、注册/活跃时间。公司账号只看本渠道用户。</p>
+        <div class="tools" style="margin-bottom:12px;gap:8px;flex-wrap:wrap">
+          <input id="userQ" placeholder="搜昵称/openid/手机/渠道" value="${field(userQuery.q)}" style="min-width:220px" />
+          <input id="userChannel" placeholder="渠道名称" value="${field(userQuery.channel)}" />
+          <select id="userStatus">
+            <option value="">全部状态</option>
+            <option value="active" ${userQuery.status === 'active' ? 'selected' : ''}>正常</option>
+            <option value="disabled" ${userQuery.status === 'disabled' ? 'selected' : ''}>停用</option>
+          </select>
+          <button class="ghost" type="button" id="userSearch">查询</button>
+        </div>
+        <table>
+          <thead><tr><th>头像</th><th>昵称</th><th>openid</th><th>手机</th><th>乐豆</th><th>渠道</th><th>订单/券</th><th>注册</th><th>最近活跃</th><th>状态</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="11">暂无用户</td></tr>'}</tbody>
+        </table>
+        <div class="hint">共 ${data.total || 0} 人 · 第 ${data.page || 1} 页</div>
+        <div class="tools">
+          <button class="ghost" type="button" id="userPrev" ${Number(data.page) <= 1 ? 'disabled' : ''}>上一页</button>
+          <button class="ghost" type="button" id="userNext" ${(Number(data.page) * Number(data.pageSize)) >= Number(data.total || 0) ? 'disabled' : ''}>下一页</button>
+        </div>`
+    }
+
+    async function renderBendCoupons() {
+      const data = await api('/api/admin/bend-coupons')
+      bendCouponCache = data.list || []
+      let orgOptions = ''
+      if (meAdmin && (meAdmin.isSuper || meAdmin.isOpsOrg)) {
+        const orgs = await api('/api/admin/organizations')
+        orgOptions = (orgs.list || []).filter((item) => !item.isOps)
+          .map((item) => `<option value="${item.id}">${field(item.name)}</option>`).join('')
+      }
+      const rows = bendCouponCache.map((item) => `
+        <tr>
+          <td>${item.qrPath ? `<img class="thumb" src="${field(item.qrPath)}" />` : '<div class="img-empty">码</div>'}</td>
+          <td>${field(item.name)}<div class="hint">${field(item.organizationName)}</div></td>
+          <td>减 ${item.off}<div class="hint">满 ${item.min}</div></td>
+          <td>${item.expireHours} 小时</td>
+          <td>${item.claimMode === 'random' ? `随机 ${item.randomRate}%` : '直接领取'}</td>
+          <td>${item.stock < 0 ? '不限' : item.stock} / 已领 ${item.claimedCount}</td>
+          <td>${item.status === 'off' ? '下架' : '上架'}</td>
+          <td>
+            <button class="ghost" type="button" data-coupon-qr="${field(item.id)}">生成码</button>
+            <button class="ghost" type="button" data-coupon-off="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">${item.status === 'off' ? '上架' : '下架'}</button>
+            <button class="danger" type="button" data-coupon-del="${field(item.id)}">删除</button>
+          </td>
+        </tr>`).join('')
+      document.getElementById('view-bendCoupons').innerHTML = `
+        <p class="hint">B 端公司创建券后生成小程序码；用户扫码进入券详情。可设门槛、减免、领取后失效小时、直接领取或随机领取。</p>
+        <div class="grid-2">
+          ${meAdmin && (meAdmin.isSuper || meAdmin.isOpsOrg) ? `<div><label>公司</label><select id="bcOrg">${orgOptions || '<option value="">先建公司</option>'}</select></div>` : ''}
+          <div><label>券名称</label><input id="bcName" placeholder="例如 门店满减券" /></div>
+          <div><label>减免乐豆</label><input id="bcOff" type="number" value="20" /></div>
+          <div><label>使用门槛</label><input id="bcMin" type="number" value="100" /></div>
+          <div><label>领取后失效（小时）</label><input id="bcExpire" type="number" value="72" /></div>
+          <div><label>分配机制</label>
+            <select id="bcMode">
+              <option value="direct">直接领取</option>
+              <option value="random">随机领取</option>
+            </select>
+          </div>
+          <div><label>随机成功率%</label><input id="bcRate" type="number" value="50" /></div>
+          <div><label>库存（-1 不限）</label><input id="bcStock" type="number" value="-1" /></div>
+          <div><label>适用范围文案</label><input id="bcScope" placeholder="全场日用品" /></div>
+        </div>
+        <div class="tools"><button class="primary" type="button" id="addBendCoupon">创建优惠券</button></div>
+        <table>
+          <thead><tr><th>小程序码</th><th>名称</th><th>减免/门槛</th><th>失效</th><th>领取方式</th><th>库存</th><th>状态</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="8">还没有券</td></tr>'}</tbody>
+        </table>
+        <div id="couponQrBox" class="hint" style="margin-top:12px"></div>`
+    }
+
     async function renderBendUsers() {
       const data = await api('/api/admin/bend-users')
       const rows = (data.list || []).map((item) => `
         <tr>
           <td>${field(item.organization.name)}</td>
+          <td>${field(item.organization.channelCode || item.organization.code)}</td>
           <td>${field(item.organization.status === 'active' ? '正常' : '停用')}</td>
           <td>${(item.staff || []).map((user) => field(user.username)).join('、') || '还没有账号'}</td>
-          <td>${item.organization.isOps ? '' : `<button class="danger" type="button" data-del-org="${item.organization.id}">删除</button>`}</td>
+          <td>
+            ${item.organization.isOps ? '' : `<button class="ghost" type="button" data-org-qr="${item.organization.id}">渠道码</button>`}
+            ${item.organization.isOps ? '' : `<button class="danger" type="button" data-del-org="${item.organization.id}">删除</button>`}
+          </td>
         </tr>`).join('')
       const form = (meAdmin.isSuper || meAdmin.isOpsOrg) ? `
         <div class="card" style="margin-bottom:14px">
-          <p class="hint">新建一家公司，并同时开通该公司的第一个登录账号。公司只能看自己的账号，不能改全站内容。</p>
+          <p class="hint">新建公司并开通账号。点「渠道码」生成组织二维码，用户扫码后渠道记为该公司名称。</p>
           <label>公司名称</label><input id="bendOrgName" />
           <label>登录账号</label><input id="bendUser" />
           <label>初始密码</label><input id="bendPass" type="password" />
           <div class="tools"><button class="primary" type="button" id="addBend">开通公司</button></div>
         </div>` : ''
       document.getElementById('view-bendUsers').innerHTML = `${form}
-        <table><thead><tr><th>公司</th><th>状态</th><th>账号</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="4">还没有公司</td></tr>'}</tbody></table>`
+        <table><thead><tr><th>公司</th><th>渠道码</th><th>状态</th><th>账号</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5">还没有公司</td></tr>'}</tbody></table>
+        <div id="orgQrBox" class="hint" style="margin-top:12px"></div>`
     }
     async function renderBendStaff() {
       const [staff, orgs, roles] = await Promise.all([
@@ -588,7 +705,7 @@
           <label>账号</label><input id="staffUser" />
           <label>密码</label><input id="staffPass" type="password" />
           <label>公司数据权限</label>
-          <div>${checks('bend', [], ['goods', 'coupons', 'lottery', 'draws'])}</div>
+          <div>${checks('bend', [], ['goods', 'coupons', 'lottery', 'draws', 'bendCoupons', 'users'])}</div>
           <div class="tools"><button class="primary" type="button" id="addStaff">添加账号</button></div>
         </div>
         <table><thead><tr><th>账号</th><th>姓名</th><th>公司</th><th>角色</th><th>数据</th><th>状态</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7">还没有 B 端账号</td></tr>'}</tbody></table>`
@@ -637,6 +754,8 @@
       if (view === 'checkin') renderCheckin()
       if (view === 'lottery') renderLottery()
       if (view === 'draws') renderDraws().catch((err) => { document.getElementById('appErr').textContent = err.message })
+      if (view === 'users') renderUsers().catch((err) => { document.getElementById('appErr').textContent = err.message })
+      if (view === 'bendCoupons') renderBendCoupons().catch((err) => { document.getElementById('appErr').textContent = err.message })
       if (view === 'bendUsers') renderBendUsers().catch((err) => { document.getElementById('appErr').textContent = err.message })
       if (view === 'bendStaff') renderBendStaff().catch((err) => { document.getElementById('appErr').textContent = err.message })
       if (view === 'staff') renderStaff().catch((err) => { document.getElementById('appErr').textContent = err.message })
@@ -805,6 +924,85 @@
         readTable()
         doc.lottery.prizes.splice(Number(event.target.dataset.delP), 1)
         render()
+      }
+      if (event.target.id === 'userSearch') {
+        userQuery.q = (document.getElementById('userQ') || {}).value || ''
+        userQuery.channel = (document.getElementById('userChannel') || {}).value || ''
+        userQuery.status = (document.getElementById('userStatus') || {}).value || ''
+        userQuery.page = 1
+        renderUsers().catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.id === 'userPrev') {
+        userQuery.page = Math.max(1, Number(userQuery.page || 1) - 1)
+        renderUsers().catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.id === 'userNext') {
+        userQuery.page = Number(userQuery.page || 1) + 1
+        renderUsers().catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.dataset.userStatus) {
+        api('/api/admin/users/update', 'POST', {
+          openid: event.target.dataset.userStatus,
+          status: event.target.dataset.status
+        }).then(() => renderUsers()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.id === 'addBendCoupon') {
+        api('/api/admin/bend-coupons', 'POST', {
+          organizationId: Number((document.getElementById('bcOrg') || {}).value || meAdmin.organizationId || 0),
+          name: document.getElementById('bcName').value,
+          off: Number(document.getElementById('bcOff').value),
+          min: Number(document.getElementById('bcMin').value),
+          expireHours: Number(document.getElementById('bcExpire').value),
+          claimMode: document.getElementById('bcMode').value,
+          randomRate: Number(document.getElementById('bcRate').value),
+          stock: Number(document.getElementById('bcStock').value),
+          scopeText: document.getElementById('bcScope').value
+        }).then(() => renderBendCoupons()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.dataset.couponQr) {
+        api('/api/admin/bend-coupons/qrcode', 'POST', { id: event.target.dataset.couponQr })
+          .then((data) => {
+            const box = document.getElementById('couponQrBox')
+            if (box) {
+              box.innerHTML = `${data.qrPath ? `<img class="thumb wide" src="${field(data.qrPath)}" />` : ''}
+                <div>页面 ${field(data.page)} · scene ${field(data.scene)}</div>
+                ${data.warning ? `<div class="err">${field(data.warning)}</div>` : '已生成小程序码'}`
+            }
+            return renderBendCoupons()
+          })
+          .catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.dataset.couponOff) {
+        api('/api/admin/bend-coupons/update', 'POST', {
+          id: event.target.dataset.couponOff,
+          status: event.target.dataset.status
+        }).then(() => renderBendCoupons()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.dataset.couponDel) {
+        api('/api/admin/bend-coupons/remove', 'POST', { id: event.target.dataset.couponDel })
+          .then(() => renderBendCoupons()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.dataset.orgQr) {
+        api('/api/admin/org-qrcode', 'POST', { organizationId: Number(event.target.dataset.orgQr) })
+          .then((data) => {
+            const box = document.getElementById('orgQrBox')
+            if (box) {
+              box.innerHTML = `${data.qrPath ? `<img class="thumb wide" src="${field(data.qrPath)}" />` : ''}
+                <div>${field(data.organizationName)} · 渠道码 ${field(data.channelCode)}</div>
+                <div>scene ${field(data.scene)} · ${field(data.path)}</div>
+                ${data.warning ? `<div class="err">${field(data.warning)}</div>` : '已生成渠道小程序码'}`
+            }
+          })
+          .catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
       }
       if (event.target.id === 'addBend') {
         api('/api/admin/bend-users', 'POST', {

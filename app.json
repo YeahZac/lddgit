@@ -12,6 +12,7 @@
     "pages/mine/mine",
     "pages/profile/profile",
     "pages/coupon/coupon",
+    "pages/coupon-detail/coupon-detail",
     "pages/checkin/checkin",
     "pages/exchange/exchange",
     "pages/lottery/lottery",

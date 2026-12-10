@@ -1,0 +1,22 @@
+<view class="page" wx:if="{{coupon}}">
+  <view class="hero">
+    <image wx:if="{{coupon.image}}" class="cover" src="{{coupon.image}}" mode="aspectFill" />
+    <view wx:else class="cover placeholder">券</view>
+    <view class="org">{{coupon.organizationName}}</view>
+  </view>
+  <view class="card">
+    <text class="name">{{coupon.name}}</text>
+    <view class="off">减 {{coupon.off}} 乐豆</view>
+    <text class="muted">满 {{coupon.min}} 乐豆可用 · {{coupon.scopeText || '限时兑换可用'}}</text>
+    <text class="muted">领取后 {{coupon.expireHours}} 小时失效</text>
+    <text class="muted">{{coupon.claimModeLabel}}{{coupon.claimMode === 'random' ? ' · 成功率 ' + coupon.randomRate + '%' : ''}}</text>
+    <text class="muted" wx:if="{{coupon.stockLeft >= 0}}">剩余 {{coupon.stockLeft}}</text>
+  </view>
+  <view class="pad">
+    <view class="btn {{busy ? 'off' : ''}}" bindtap="claim">{{busy ? '领取中' : (owned ? '已在卡包' : '立即领取')}}</view>
+    <text class="tip">{{tip}}</text>
+  </view>
+</view>
+<view class="page empty" wx:else>
+  <text>{{tip || '券不存在或已下架'}}</text>
+</view>

@@ -27,3 +27,7 @@
   font-size: 24rpx;
 }
 .btn.off { background: #f0d2cf; }
+
+.section { margin-top: 24rpx; }
+.h1 { font-size: 30rpx; font-weight: 700; margin: 0 0 12rpx; }
+.ticket.bend { margin-bottom: 12rpx; }

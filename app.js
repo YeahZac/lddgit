@@ -2,11 +2,55 @@ const config = require('./utils/config')
 const store = require('./utils/store')
 const remote = require('./utils/lddRemote')
 
+function parseScene(scene) {
+  const raw = decodeURIComponent(String(scene || '').trim())
+  if (!raw) return {}
+  if (raw.indexOf('q=') === 0) return { couponId: raw.slice(2) }
+  if (raw.indexOf('o=') === 0) return { orgCode: raw.slice(2) }
+  const out = {}
+  raw.split('&').forEach((pair) => {
+    const idx = pair.indexOf('=')
+    if (idx < 0) return
+    out[pair.slice(0, idx)] = pair.slice(idx + 1)
+  })
+  return {
+    couponId: out.q || out.id || '',
+    orgCode: out.o || out.org || ''
+  }
+}
+
 App({
-  onLaunch() {
+  onLaunch(options) {
     if (config.env && wx.cloud) {
       wx.cloud.init({ env: config.env, traceUser: true })
     }
     store.ready().then(() => remote.pull())
+    this.handleEntry(options || {})
+  },
+
+  onShow(options) {
+    this.handleEntry(options || {})
+  },
+
+  handleEntry(options) {
+    const query = options.query || {}
+    const fromScene = parseScene(options.scene || query.scene)
+    const orgCode = query.org || query.o || fromScene.orgCode || ''
+    const couponId = query.id || query.q || fromScene.couponId || ''
+    if (orgCode) {
+      store.bindChannel({ code: orgCode }).catch(() => {})
+    }
+    if (couponId) {
+      const entryPath = String(options.path || options.page || '')
+      if (entryPath.indexOf('coupon-detail') >= 0) return
+      const pages = getCurrentPages()
+      const current = pages[pages.length - 1]
+      const already = current && current.route === 'pages/coupon-detail/coupon-detail'
+      if (!already) {
+        wx.navigateTo({
+          url: `/pages/coupon-detail/coupon-detail?id=${encodeURIComponent(couponId)}`
+        })
+      }
+    }
   }
 })

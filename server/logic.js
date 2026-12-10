@@ -26,14 +26,15 @@ function rows(result) {
 }
 
 async function ensureUser(conn, openid) {
+  const now = Date.now()
   const created = await conn.query(
-    'INSERT INTO users (openid, created_at) VALUES (?, ?) ON DUPLICATE KEY UPDATE openid = openid',
-    [openid, Date.now()]
+    'INSERT INTO users (openid, created_at, last_active_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE last_active_at = VALUES(last_active_at)',
+    [openid, now, now]
   )
   if (created[0].affectedRows === 1) {
     await conn.query(
       'INSERT INTO ledger (id, openid, title, delta, created_at) VALUES (?, ?, ?, ?, ?)',
-      [uid('lg'), openid, '新用户见面礼', 100, Date.now()]
+      [uid('lg'), openid, '新用户见面礼', 100, now]
     )
   }
 }

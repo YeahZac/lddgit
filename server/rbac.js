@@ -21,13 +21,15 @@ const MODULES = [
   { key: 'draws', group: '首页', label: '中奖记录' },
   { key: 'blessings', group: '祝福', label: '祝福模板' },
   { key: 'moods', group: '心情', label: '心情标签' },
+  { key: 'users', group: '用户', label: '小程序用户' },
+  { key: 'bendCoupons', group: 'B端', label: '领券管理' },
   { key: 'bendUsers', group: '账号', label: 'B端公司' },
   { key: 'bendStaff', group: '账号', label: 'B端账号' },
   { key: 'staff', group: '账号', label: '账号与权限' }
 ]
 
 const CONTENT_KEYS = ['home', 'banners', 'steps', 'blessings', 'moods', 'goods', 'coupons', 'checkin', 'lottery', 'draws']
-const BEND_DATA_MODULE_KEYS = ['goods', 'coupons', 'lottery', 'draws']
+const BEND_DATA_MODULE_KEYS = ['goods', 'coupons', 'lottery', 'draws', 'bendCoupons', 'users']
 const ALL_MODULE_KEYS = MODULES.map((item) => item.key)
 
 const BUILTIN_ROLES = {
@@ -38,7 +40,7 @@ const BUILTIN_ROLES = {
   },
   company: {
     name: '公司管理员',
-    modules: ['bendUsers', 'bendStaff']
+    modules: ['bendUsers', 'bendStaff', 'bendCoupons', 'users']
   }
 }
 
@@ -140,6 +142,8 @@ async function getOrganization(id) {
     name: row.name,
     isOps: !!Number(row.is_ops),
     status: row.status,
+    channelCode: row.channel_code || row.code || '',
+    qrPath: row.qr_path || '',
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at)
   }
@@ -214,6 +218,7 @@ async function ensure() {
     } else {
       roleId = rows[0].id
       if (code === 'super_admin') await setRolePerms(roleId, ALL_MODULE_KEYS)
+      else if (code === 'company' || code === 'ops') await setRolePerms(roleId, meta.modules)
     }
   }
   const superRole = await q('SELECT id FROM cms_role WHERE code=? LIMIT 1', ['super_admin'])
@@ -594,6 +599,14 @@ function guard(method, url, admin) {
     if (!admin.isSuper && !(admin.permissions || []).includes('bendUsers') && !(admin.permissions || []).includes('staff')) {
       throw fail('无权限访问该模块', 403)
     }
+    return
+  }
+  if (url.startsWith('/api/admin/users')) {
+    assertModule(admin, 'users')
+    return
+  }
+  if (url.startsWith('/api/admin/bend-coupons') || url.startsWith('/api/admin/org-qrcode')) {
+    assertModule(admin, 'bendCoupons')
     return
   }
   if (url === '/api/admin/draws') {

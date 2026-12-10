@@ -7,7 +7,15 @@ CREATE TABLE IF NOT EXISTS users (
   points INT NOT NULL DEFAULT 100,
   checkin_last CHAR(10) NOT NULL DEFAULT '',
   checkin_streak INT NOT NULL DEFAULT 0,
-  created_at BIGINT NOT NULL
+  channel VARCHAR(80) NOT NULL DEFAULT '',
+  organization_id BIGINT NOT NULL DEFAULT 0,
+  organization_name VARCHAR(80) NOT NULL DEFAULT '',
+  status VARCHAR(16) NOT NULL DEFAULT 'active',
+  last_active_at BIGINT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  KEY idx_users_org (organization_id),
+  KEY idx_users_channel (channel),
+  KEY idx_users_active (last_active_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS addresses (
@@ -138,9 +146,47 @@ CREATE TABLE IF NOT EXISTS cms_organization (
   name VARCHAR(80) NOT NULL DEFAULT '',
   is_ops TINYINT NOT NULL DEFAULT 0,
   status VARCHAR(16) NOT NULL DEFAULT 'active',
+  channel_code VARCHAR(64) NOT NULL DEFAULT '',
+  qr_path VARCHAR(512) NOT NULL DEFAULT '',
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
-  UNIQUE KEY uk_cms_org_code (code)
+  UNIQUE KEY uk_cms_org_code (code),
+  KEY idx_cms_org_channel (channel_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS bend_coupon (
+  id VARCHAR(32) NOT NULL PRIMARY KEY,
+  organization_id BIGINT NOT NULL,
+  name VARCHAR(80) NOT NULL,
+  off_points INT NOT NULL DEFAULT 0,
+  min_points INT NOT NULL DEFAULT 0,
+  expire_hours INT NOT NULL DEFAULT 72,
+  claim_mode VARCHAR(16) NOT NULL DEFAULT 'direct',
+  random_rate INT NOT NULL DEFAULT 100,
+  stock INT NOT NULL DEFAULT -1,
+  claimed_count INT NOT NULL DEFAULT 0,
+  status VARCHAR(16) NOT NULL DEFAULT 'on',
+  image VARCHAR(512) NOT NULL DEFAULT '',
+  scope_text VARCHAR(80) NOT NULL DEFAULT '',
+  qr_path VARCHAR(512) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  KEY idx_bend_coupon_org (organization_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS bend_coupon_claim (
+  id VARCHAR(40) NOT NULL PRIMARY KEY,
+  coupon_id VARCHAR(32) NOT NULL,
+  openid VARCHAR(64) NOT NULL,
+  organization_id BIGINT NOT NULL,
+  off_points INT NOT NULL DEFAULT 0,
+  min_points INT NOT NULL DEFAULT 0,
+  expire_at BIGINT NOT NULL,
+  claimed_at BIGINT NOT NULL,
+  used TINYINT NOT NULL DEFAULT 0,
+  order_id VARCHAR(40) NOT NULL DEFAULT '',
+  UNIQUE KEY uk_bend_claim_user (openid, coupon_id),
+  KEY idx_bend_claim_org (organization_id, claimed_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS cms_role (
