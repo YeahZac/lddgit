@@ -38,13 +38,14 @@
     .ghost { background: #fff; border: 1px solid var(--line); }
     .danger { background: #fff; color: var(--red); border: 1px solid #f3c7c4; }
     .err { color: var(--red); min-height: 20px; font-size: 13px; margin: 8px 0; }
-    .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
-    aside { background: #fff; border-right: 1px solid var(--line); padding: 20px 14px; }
+    .shell { display: grid; grid-template-columns: 228px 1fr; min-height: 100vh; }
+    aside { background: #fff; border-right: 1px solid var(--line); padding: 20px 14px; overflow: auto; }
     .brand { font-weight: 700; font-size: 18px; }
     .brand span { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 4px; }
-    nav { display: flex; flex-direction: column; gap: 4px; margin-top: 22px; }
+    nav { display: flex; flex-direction: column; margin-top: 8px; }
+    .nav-label { margin: 16px 12px 4px; color: var(--muted); font-size: 12px; font-weight: 650; }
     nav button {
-      text-align: left; border: 0; background: transparent; border-radius: 10px; padding: 10px 12px; cursor: pointer;
+      text-align: left; border: 0; background: transparent; border-radius: 10px; padding: 8px 12px; cursor: pointer;
     }
     nav button.on { background: #fff1f0; color: var(--red); font-weight: 650; }
     nav button[hidden] { display: none; }
@@ -76,21 +77,41 @@
 
   <div class="shell" id="app" hidden>
     <aside>
-      <div class="brand">乐多多<span>首页、祝福、心情、商品、抽奖</span></div>
+      <div class="brand">乐多多<span>按小程序栏目管理</span></div>
       <nav>
-        <button type="button" data-view="home" class="on">首页文案</button>
-        <button type="button" data-view="banners">轮播</button>
-        <button type="button" data-view="steps">步数兑换</button>
-        <button type="button" data-view="blessings">祝福模板</button>
-        <button type="button" data-view="moods">心情标签</button>
-        <button type="button" data-view="goods">限时兑换</button>
-        <button type="button" data-view="coupons">优惠券</button>
-        <button type="button" data-view="checkin">签到乐豆</button>
-        <button type="button" data-view="lottery">抽奖</button>
-        <button type="button" data-view="draws">中奖记录</button>
-        <button type="button" data-view="bendUsers">B端公司</button>
-        <button type="button" data-view="bendStaff">B端账号</button>
-        <button type="button" data-view="staff">账号与权限</button>
+        <div class="nav-group">
+          <div class="nav-label">首页</div>
+          <button type="button" data-view="home" class="on">文案与入口</button>
+          <button type="button" data-view="banners">轮播</button>
+          <button type="button" data-view="coupons">消费领券</button>
+          <button type="button" data-view="checkin">签到领豆</button>
+          <button type="button" data-view="steps">步数兑换</button>
+          <button type="button" data-view="goods">限时兑换</button>
+          <button type="button" data-view="lottery">抽奖</button>
+          <button type="button" data-view="draws">中奖记录</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">备忘</div>
+          <button type="button" data-view="memo">备忘规则</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">祝福</div>
+          <button type="button" data-view="blessings">祝福模板</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">心情</div>
+          <button type="button" data-view="moods">心情标签</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">我的</div>
+          <button type="button" data-view="mine">页面文案</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">账号</div>
+          <button type="button" data-view="bendUsers">B端公司</button>
+          <button type="button" data-view="bendStaff">B端账号</button>
+          <button type="button" data-view="staff">账号与权限</button>
+        </div>
       </nav>
     </aside>
     <main>
@@ -106,6 +127,8 @@
       </div>
       <div class="err" id="appErr"></div>
       <section id="view-home"></section>
+      <section id="view-memo" hidden></section>
+      <section id="view-mine" hidden></section>
       <section id="view-banners" hidden></section>
       <section id="view-steps" hidden></section>
       <section id="view-blessings" hidden></section>
@@ -124,38 +147,14 @@
     const TOKEN_KEY = 'ldd_admin_token'
     const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
     const titles = {
-      home: '首页文案', banners: '轮播', steps: '步数兑换', blessings: '祝福模板', moods: '心情标签',
-      goods: '限时兑换', coupons: '优惠券', checkin: '签到乐豆', lottery: '抽奖', draws: '中奖记录',
-      bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
+      home: '文案与入口', banners: '轮播', coupons: '消费领券', checkin: '签到领豆', steps: '步数兑换',
+      goods: '限时兑换', lottery: '抽奖', draws: '中奖记录', memo: '备忘规则', blessings: '祝福模板',
+      moods: '心情标签', mine: '我的页文案', bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
     }
-    const CONTENT_VIEWS = ['home', 'banners', 'steps', 'blessings', 'moods', 'goods', 'coupons', 'checkin', 'lottery', 'draws']
-    const VIEWS = CONTENT_VIEWS.concat(['bendUsers', 'bendStaff', 'staff'])
+    const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'blessings', 'moods', 'mine']
+    const VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'memo', 'blessings', 'moods', 'mine', 'bendUsers', 'bendStaff', 'staff']
     let meAdmin = null
     let moduleCatalog = []
-    const homeFields = [
-      ['brandMark', '搜索旁的字'],
-      ['pointsName', '积分名称'],
-      ['welcomePoints', '新用户见面礼'],
-      ['searchPlaceholder', '搜索提示'],
-      ['couponEntry', '领券入口'],
-      ['couponEntryDesc', '领券说明'],
-      ['checkinEntry', '签到入口'],
-      ['exchangeEntry', '兑换入口'],
-      ['lotteryEntry', '抽奖入口'],
-      ['lotteryEntryDesc', '抽奖说明'],
-      ['couponTitle', '券区标题'],
-      ['stepsTitle', '步数标题'],
-      ['stepsHint', '步数说明'],
-      ['checkinTitle', '签到标题'],
-      ['checkinSub', '签到副文案'],
-      ['checkinCardTitle', '签到卡片标题'],
-      ['checkinRule', '签到规则'],
-      ['saleTitle', '兑换区标题'],
-      ['couponIntro', '券页说明'],
-      ['exchangeMenu', '我的页兑换说明'],
-      ['mineNote', '我的页底部说明'],
-      ['ordersEmpty', '订单空状态']
-    ]
     let doc = null
     let view = 'home'
 
@@ -195,11 +194,51 @@
         .replace(/</g, '&lt;')
     }
 
-    function renderHome() {
-      const rows = homeFields.map(([key, label]) => `
+    function homeInputs(keys) {
+      return keys.map(([key, label]) => `
         <label>${label}</label>
         <input data-home="${key}" value="${field(doc.home[key])}" />`).join('')
-      document.getElementById('view-home').innerHTML = `<div class="card">${rows}</div>`
+    }
+
+    function renderHome() {
+      document.getElementById('view-home').innerHTML = `<div class="card">${homeInputs([
+        ['brandMark', '搜索旁的字'],
+        ['pointsName', '积分名称'],
+        ['welcomePoints', '新用户见面礼'],
+        ['searchPlaceholder', '搜索提示'],
+        ['couponEntry', '领券入口'],
+        ['couponEntryDesc', '领券说明'],
+        ['checkinEntry', '签到入口'],
+        ['exchangeEntry', '兑换入口'],
+        ['lotteryEntry', '抽奖入口'],
+        ['lotteryEntryDesc', '抽奖说明'],
+        ['couponTitle', '券区标题'],
+        ['stepsTitle', '步数标题'],
+        ['stepsHint', '步数说明'],
+        ['checkinTitle', '签到标题'],
+        ['checkinSub', '签到副文案'],
+        ['saleTitle', '兑换区标题']
+      ])}</div>`
+    }
+
+    function renderMemo() {
+      document.getElementById('view-memo').innerHTML = `
+        <div class="card">
+          <p class="hint">备忘、倒计时和日历标记都在用户自己的手机上，后台不改某一条备忘。</p>
+          <p>自己设的提醒精确到分钟。勾选完成后从倒计时消失，备忘变为已完成。到点后再显示 8 小时，然后自动收起。左滑可以删除这条备忘，或只取消倒计时。</p>
+          <p>预设节假日只显示天数，来自农历库，不在这里增删。</p>
+        </div>`
+    }
+
+    function renderMine() {
+      document.getElementById('view-mine').innerHTML = `<div class="card">
+        <p class="hint">个人资料、收货地址、乐豆明细和兑换单是用户自己的数据。这里只改「我的」页上的说明文字。</p>
+        ${homeInputs([
+          ['exchangeMenu', '兑换说明'],
+          ['mineNote', '底部说明'],
+          ['ordersEmpty', '订单空状态']
+        ])}
+      </div>`
     }
 
     function renderBanners() {
@@ -280,11 +319,17 @@
               ${['paper', 'wipe', 'towel', 'kitchen'].map((cover) => `<option ${item.cover === cover ? 'selected' : ''}>${cover}</option>`).join('')}
             </select>
           </td>
+          <td>
+            <select data-g="${index}" data-k="scope">
+              <option value="paper" ${item.scope === 'towel' ? '' : 'selected'}>纸品</option>
+              <option value="towel" ${item.scope === 'towel' ? 'selected' : ''}>毛巾</option>
+            </select>
+          </td>
           <td><button class="danger" type="button" data-del-g="${index}">删除</button></td>
         </tr>`).join('')
       document.getElementById('view-goods').innerHTML = `
         <table>
-          <thead><tr><th>编号</th><th>名称</th><th>规格</th><th>乐豆</th><th>原价</th><th>库存</th><th>周期小时</th><th>封面</th><th></th></tr></thead>
+          <thead><tr><th>编号</th><th>名称</th><th>规格</th><th>乐豆</th><th>原价</th><th>库存</th><th>周期小时</th><th>封面</th><th>范围</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
         <div class="tools"><button class="ghost" type="button" id="addGoods">加一件商品</button></div>`
@@ -302,6 +347,7 @@
           <td><button class="danger" type="button" data-del-c="${index}">删除</button></td>
         </tr>`).join('')
       document.getElementById('view-coupons').innerHTML = `
+        <div class="card" style="margin-bottom:14px">${homeInputs([['couponIntro', '券页说明']])}</div>
         <p class="hint">适用商品填编号，用英文逗号隔开。留空表示全场。</p>
         <table>
           <thead><tr><th>编号</th><th>名称</th><th>减免</th><th>门槛</th><th>说明</th><th>适用商品</th><th></th></tr></thead>
@@ -316,6 +362,10 @@
           <p class="hint">按连续签到的天数依次发放，用英文逗号隔开。断签后从第一档重新算。</p>
           <label>每日乐豆</label>
           <input id="gains" value="${field(doc.checkinGains.join(','))}" />
+          ${homeInputs([
+            ['checkinCardTitle', '签到卡片标题'],
+            ['checkinRule', '签到规则']
+          ])}
         </div>`
     }
 
@@ -376,22 +426,39 @@
 
     function canSee(name) {
       if (!meAdmin) return false
+      const key = name === 'mine' || name === 'memo' ? 'home' : name
       const perms = meAdmin.permissions || []
-      if (!meAdmin.isSuper && perms.indexOf(name) < 0) return false
-      if (CONTENT_VIEWS.indexOf(name) >= 0) return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+      if (!meAdmin.isSuper && perms.indexOf(key) < 0) return false
+      if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo') return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
       return true
     }
     function applyNav() {
       document.querySelectorAll('nav button').forEach((btn) => {
         btn.hidden = !canSee(btn.dataset.view)
       })
+      document.querySelectorAll('.nav-group').forEach((group) => {
+        group.hidden = [...group.querySelectorAll('button')].every((btn) => btn.hidden)
+      })
     }
-    function checks(name, selected) {
-      return moduleCatalog.map((item) => `
-        <label style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 6px 0;font-size:13px">
-          <input type="checkbox" data-${name}="${item.key}" ${selected.indexOf(item.key) >= 0 ? 'checked' : ''} style="width:auto;height:auto" />
-          ${item.label}
-        </label>`).join('')
+    function checks(name, selected, only) {
+      const groups = []
+      moduleCatalog.filter((item) => !only || only.indexOf(item.key) >= 0).forEach((item) => {
+        let group = groups.find((row) => row.name === item.group)
+        if (!group) {
+          group = { name: item.group, items: [] }
+          groups.push(group)
+        }
+        group.items.push(item)
+      })
+      return groups.map((group) => `
+        <div style="margin-bottom:8px">
+          <div class="hint">${group.name}</div>
+          ${group.items.map((item) => `
+            <label style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 6px 0;font-size:13px">
+              <input type="checkbox" data-${name}="${item.key}" ${selected.indexOf(item.key) >= 0 ? 'checked' : ''} style="width:auto;height:auto" />
+              ${item.label}
+            </label>`).join('')}
+        </div>`).join('')
     }
     async function renderBendUsers() {
       const data = await api('/api/admin/bend-users')
@@ -442,7 +509,7 @@
           <label>账号</label><input id="staffUser" />
           <label>密码</label><input id="staffPass" type="password" />
           <label>公司数据权限</label>
-          <div>${checks('bend', [])}</div>
+          <div>${checks('bend', [], ['goods', 'coupons', 'lottery', 'draws'])}</div>
           <div class="tools"><button class="primary" type="button" id="addStaff">添加账号</button></div>
         </div>
         <table><thead><tr><th>账号</th><th>姓名</th><th>公司</th><th>角色</th><th>数据</th><th>状态</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7">还没有 B 端账号</td></tr>'}</tbody></table>`
@@ -478,8 +545,10 @@
       VIEWS.forEach((name) => {
         document.getElementById('view-' + name).hidden = name !== view
       })
-      document.getElementById('saveBtn').hidden = CONTENT_VIEWS.indexOf(view) < 0 || view === 'draws' || !canSee(view)
+      document.getElementById('saveBtn').hidden = SAVE_VIEWS.indexOf(view) < 0 || !canSee(view)
       if (view === 'home') renderHome()
+      if (view === 'memo') renderMemo()
+      if (view === 'mine') renderMine()
       if (view === 'banners') renderBanners()
       if (view === 'steps') renderSteps()
       if (view === 'blessings') renderBlessings()

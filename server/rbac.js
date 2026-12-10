@@ -11,16 +11,16 @@ const OPS_ORG_CODE = 'leduo'
 const OPS_ORG_NAME = '乐多多'
 
 const MODULES = [
-  { key: 'home', group: '内容', label: '首页文案' },
-  { key: 'banners', group: '内容', label: '轮播' },
-  { key: 'steps', group: '内容', label: '步数兑换' },
-  { key: 'blessings', group: '内容', label: '祝福模板' },
-  { key: 'moods', group: '内容', label: '心情标签' },
-  { key: 'goods', group: '经营', label: '限时兑换' },
-  { key: 'coupons', group: '经营', label: '优惠券' },
-  { key: 'checkin', group: '经营', label: '签到乐豆' },
-  { key: 'lottery', group: '经营', label: '抽奖' },
-  { key: 'draws', group: '经营', label: '中奖记录' },
+  { key: 'home', group: '首页', label: '文案与入口' },
+  { key: 'banners', group: '首页', label: '轮播' },
+  { key: 'coupons', group: '首页', label: '消费领券' },
+  { key: 'checkin', group: '首页', label: '签到领豆' },
+  { key: 'steps', group: '首页', label: '步数兑换' },
+  { key: 'goods', group: '首页', label: '限时兑换' },
+  { key: 'lottery', group: '首页', label: '抽奖' },
+  { key: 'draws', group: '首页', label: '中奖记录' },
+  { key: 'blessings', group: '祝福', label: '祝福模板' },
+  { key: 'moods', group: '心情', label: '心情标签' },
   { key: 'bendUsers', group: '账号', label: 'B端公司' },
   { key: 'bendStaff', group: '账号', label: 'B端账号' },
   { key: 'staff', group: '账号', label: '账号与权限' }
