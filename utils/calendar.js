@@ -88,6 +88,108 @@ function monthGrid(year, month) {
   return cells
 }
 
+function daysUntil(value) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const target = parseYmd(value)
+  target.setHours(0, 0, 0, 0)
+  return Math.round((target.getTime() - today.getTime()) / 86400000)
+}
+
+function upcomingHolidays(count) {
+  const { HolidayUtil } = require('./lunar.js')
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  const seen = {}
+  const list = []
+  for (let i = 0; i < 420 && list.length < count; i += 1) {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+    const holiday = HolidayUtil.getHoliday(date.getFullYear(), date.getMonth() + 1, date.getDate())
+    if (!holiday || holiday.isWork()) continue
+    const target = holiday.getTarget()
+    if (!target || seen[target]) continue
+    const targetDate = parseYmd(target)
+    targetDate.setHours(0, 0, 0, 0)
+    if (targetDate < start) continue
+    seen[target] = true
+    const days = Math.round((targetDate.getTime() - start.getTime()) / 86400000)
+    list.push({
+      id: `holiday_${target}`,
+      title: holiday.getName(),
+      date: target,
+      days,
+      kind: 'holiday'
+    })
+  }
+  return list
+}
+
+function abbreviate(text) {
+  const line = String(text || '').split('\n').map((part) => part.trim()).filter(Boolean)[0] || '待办'
+  const chars = Array.from(line)
+  return chars.length > 8 ? `${chars.slice(0, 8).join('')}…` : line
+}
+
+function minuteRemain(remindAt) {
+  const target = new Date(String(remindAt).replace(/-/g, '/')).getTime()
+  const diff = target - Date.now()
+  const total = Math.floor(Math.abs(diff) / 60000)
+  const days = Math.floor(total / 1440)
+  const hours = Math.floor((total % 1440) / 60)
+  const mins = total % 60
+  const parts = []
+  if (days) parts.push(`${days}天`)
+  if (hours) parts.push(`${hours}时`)
+  parts.push(`${mins}分`)
+  return {
+    label: diff >= 0 ? '还有' : '已经',
+    value: parts.join(''),
+    unit: '',
+    past: diff < 0,
+    sort: target
+  }
+}
+
+const COUNTDOWN_KEEP_MS = 8 * 60 * 60 * 1000
+
+function memoCountdowns(notes) {
+  const now = Date.now()
+  const holidays = upcomingHolidays(2).map((item) => ({
+    id: item.id,
+    title: item.title,
+    kind: 'holiday',
+    label: item.days > 0 ? '还有' : '就是今天',
+    value: String(Math.abs(item.days)),
+    unit: '天',
+    past: false,
+    sort: parseYmd(item.date).getTime()
+  }))
+  const tasks = []
+  notes.forEach((note) => {
+    ;(note.items || []).forEach((row) => {
+      if (!row.remindAt || row.done || row.countOff) return
+      const remain = minuteRemain(row.remindAt)
+      if (now - remain.sort > COUNTDOWN_KEEP_MS) return
+      tasks.push({
+        id: `${note.id}_${row.id}`,
+        noteId: note.id,
+        itemId: row.id,
+        title: abbreviate(row.text),
+        kind: 'memo',
+        label: remain.label,
+        value: remain.value,
+        unit: remain.unit,
+        past: remain.past,
+        sort: remain.sort
+      })
+    })
+  })
+  return holidays.concat(tasks).sort((a, b) => {
+    if (a.past !== b.past) return a.past ? 1 : -1
+    return a.past ? b.sort - a.sort : a.sort - b.sort
+  })
+}
+
 function shiftMonth(year, month, delta) {
   const date = new Date(year, month - 1 + delta, 1)
   return { year: date.getFullYear(), month: date.getMonth() + 1 }
@@ -99,5 +201,8 @@ module.exports = {
   describe,
   today,
   monthGrid,
-  shiftMonth
+  shiftMonth,
+  daysUntil,
+  upcomingHolidays,
+  memoCountdowns
 }

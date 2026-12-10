@@ -5,6 +5,7 @@ const db = require('./db')
 const logic = require('./logic')
 const content = require('./content')
 const rbac = require('./rbac')
+const cos = require('./cos')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -27,13 +28,13 @@ function send(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
-function readBody(req) {
+function readBody(req, limit = 262144) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0
     req.on('data', (chunk) => {
       size += chunk.length
-      if (size > 262144) {
+      if (size > limit) {
         reject(new Error('内容太大'))
         return
       }
@@ -54,6 +55,12 @@ function readBody(req) {
   })
 }
 
+function requestOrigin(req) {
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'ldd.linyio.com'
+  const proto = req.headers['x-forwarded-proto'] || 'https'
+  return `${proto}://${host}`
+}
+
 function bearer(req) {
   const header = req.headers.authorization || ''
   return String(header).startsWith('Bearer ') ? String(header).slice(7).trim() : ''
@@ -70,7 +77,17 @@ async function handleConsole(req, res, url) {
     return true
   }
   if (req.method === 'GET' && url === '/api/catalog') {
-    send(res, 200, { code: 0, data: content.publicDoc(await content.readDoc()) })
+    send(res, 200, { code: 0, data: content.publicDoc(await content.readDoc(), requestOrigin(req)) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/media') {
+    const key = new URL(req.url, 'http://local').searchParams.get('key')
+    const file = await cos.getObject(key)
+    res.writeHead(200, {
+      'Content-Type': file.mime,
+      'Cache-Control': 'public, max-age=86400'
+    })
+    res.end(file.buffer)
     return true
   }
   if (req.method === 'POST' && url === '/api/lottery/draw') {
@@ -100,18 +117,75 @@ async function handleConsole(req, res, url) {
   rbac.guard(req.method, url, admin)
   if (await handleAccounts(req, res, url, admin)) return true
   if (req.method === 'GET' && url === '/api/admin/catalog') {
-    send(res, 200, { code: 0, data: { doc: await content.readDoc() } })
+    const doc = content.withDisplayImages(await content.readDoc(), requestOrigin(req))
+    send(res, 200, { code: 0, data: { doc, cos: cos.status() } })
     return true
   }
   if (req.method === 'PUT' && url === '/api/admin/catalog') {
     const result = await content.saveDoc(await readBody(req))
     if (!result.ok) send(res, 400, { code: 400, msg: result.msg || '保存失败' })
-    else send(res, 200, { code: 0, data: { doc: result.doc } })
+    else send(res, 200, { code: 0, data: { doc: content.withDisplayImages(result.doc, requestOrigin(req)) } })
     return true
   }
   if (req.method === 'GET' && url === '/api/admin/draws') {
     const limit = new URL(req.url, 'http://local').searchParams.get('limit')
     send(res, 200, { code: 0, data: { list: await content.listDraws(limit) } })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/upload') {
+    if (!admin.isSuper && !admin.isOpsOrg) {
+      send(res, 403, { code: 403, msg: '公司账号不能上传全站图片' })
+      return true
+    }
+    const body = await readBody(req, 6 * 1024 * 1024)
+    const folder = String(body.folder || 'misc').replace(/[^a-z0-9_\-]/gi, '') || 'misc'
+    const filename = String(body.filename || 'image.jpg')
+    const mime = String(body.mime || cos.guessMime(filename))
+    if (!String(mime).startsWith('image/')) {
+      send(res, 400, { code: 400, msg: '只能上传图片' })
+      return true
+    }
+    const raw = String(body.data || '')
+    const base64 = raw.replace(/^data:[^;]+;base64,/, '')
+    if (!base64) {
+      send(res, 400, { code: 400, msg: '没有图片数据' })
+      return true
+    }
+    const buffer = Buffer.from(base64, 'base64')
+    if (!buffer.length) {
+      send(res, 400, { code: 400, msg: '图片是空的' })
+      return true
+    }
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : mime === 'image/gif' ? 'gif' : 'jpg'
+    const safe = filename.replace(/\.[^.]+$/, '').replace(/[^\w.\-]+/g, '_') || 'image'
+    const key = `${folder}/${Date.now()}_${safe}.${ext}`
+    const put = await cos.putObject({ key, buffer, mime, originalName: `${safe}.${ext}` })
+    const url = cos.resolveDisplayUrl(put.path, requestOrigin(req))
+    send(res, 200, {
+      code: 0,
+      data: {
+        path: put.path,
+        key: put.cosKey,
+        url,
+        bytes: put.bytes,
+        mode: put.mode
+      }
+    })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/media/remove') {
+    if (!admin.isSuper && !admin.isOpsOrg) {
+      send(res, 403, { code: 403, msg: '公司账号不能删除全站图片' })
+      return true
+    }
+    const body = await readBody(req)
+    const key = body.key || body.path || ''
+    if (!key) {
+      send(res, 400, { code: 400, msg: '缺少图片路径' })
+      return true
+    }
+    await cos.deleteObject(key)
+    send(res, 200, { code: 0, data: { ok: true } })
     return true
   }
   return false
@@ -204,7 +278,7 @@ const server = http.createServer(async (req, res) => {
   else if (url.startsWith('/ldd/')) url = url.slice(4)
   if (req.method === 'GET' && (url === '/' || url === '/health')) {
     const dbStatus = db.status()
-    send(res, 200, { ok: true, service: 'leduo', database: dbStatus.ready, db: dbStatus })
+    send(res, 200, { ok: true, service: 'leduo', database: dbStatus.ready, db: dbStatus, cos: cos.status() })
     return
   }
   try {

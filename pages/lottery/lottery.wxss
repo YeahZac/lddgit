@@ -1,0 +1,43 @@
+.head { text-align: center; }
+.hint { margin-top: 12rpx; color: #c9862a; font-size: 24rpx; }
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin: 20rpx 24rpx 0;
+}
+.prize {
+  width: calc(50% - 8rpx);
+  background: #fff;
+  border-radius: 20rpx;
+  padding: 20rpx;
+  box-sizing: border-box;
+}
+.prize-img, .prize-placeholder {
+  width: 100%;
+  height: 160rpx;
+  border-radius: 16rpx;
+  margin-bottom: 12rpx;
+  display: block;
+}
+.prize-placeholder {
+  background: #fff1f0;
+  color: #e23b32;
+  font-size: 40rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.prize-name { display: block; font-weight: 650; }
+.actions { margin: 32rpx 24rpx 0; }
+.act {
+  height: 88rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 650;
+}
+.act.solid { background: #e23b32; color: #fff; }
+.act.off { opacity: 0.6; }

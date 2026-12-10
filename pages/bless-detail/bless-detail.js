@@ -1,6 +1,7 @@
 const catalog = require('../../utils/catalog')
 const calendar = require('../../utils/calendar')
 const media = require('../../utils/media')
+const remote = require('../../utils/lddRemote')
 
 const THEME = {
   dawn: ['#f6c98a', '#e07a4c'],
@@ -23,8 +24,9 @@ Page({
     lunarText: ''
   },
 
-  onLoad(query) {
-    const list = catalog.BLESSINGS
+  async onLoad(query) {
+    await remote.pull()
+    const list = catalog.blessingList()
     const index = Math.max(0, list.findIndex((item) => item.id === query.id))
     const day = calendar.today()
     this.list = list
@@ -39,7 +41,7 @@ Page({
   show(index) {
     const tpl = this.list[index]
     this.index = index
-    this.setData({ tpl, lineIndex: 0, line: tpl.lines[0], photo: '' })
+    this.setData({ tpl, lineIndex: 0, line: tpl.lines[0], photo: tpl.image || '' })
   },
 
   cycleLine() {

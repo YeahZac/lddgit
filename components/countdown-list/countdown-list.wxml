@@ -1,0 +1,40 @@
+<view class="swipe" wx:for="{{list}}" wx:key="id">
+  <view class="swipe-back" wx:if="{{item.kind === 'memo'}}">
+    <view class="act del" catchtap="remove" data-note="{{item.noteId}}" data-item="{{item.itemId}}">
+      <view class="trash">
+        <view class="trash-lid"></view>
+        <view class="trash-body"><view class="trash-slot"></view></view>
+      </view>
+      <text>删除</text>
+    </view>
+    <view class="act cancel" catchtap="cancel" data-note="{{item.noteId}}" data-item="{{item.itemId}}">
+      <view class="bell">
+        <view class="bell-x"></view>
+      </view>
+      <text>取消倒计时</text>
+    </view>
+  </view>
+  <view
+    class="count {{item.past ? 'past' : ''}} {{dragId === item.id ? 'dragging' : ''}}"
+    style="transform: translateX({{dragId === item.id ? dragX : (openId === item.id ? -actionW : 0)}}px);"
+    data-id="{{item.id}}"
+    data-kind="{{item.kind}}"
+    bindtouchstart="swipeStart"
+    bindtouchmove="swipeMove"
+    bindtouchend="swipeEnd"
+    bindtap="onRowTap"
+  >
+    <text
+      class="tick"
+      wx:if="{{item.kind === 'memo'}}"
+      catchtap="finish"
+      data-note="{{item.noteId}}"
+      data-item="{{item.itemId}}"
+    ></text>
+    <text class="count-title">{{item.title}} {{item.label}}</text>
+    <view class="pill">
+      <text class="pill-num {{item.unit ? '' : 'wide'}}">{{item.value}}</text>
+      <text class="pill-unit" wx:if="{{item.unit}}">{{item.unit}}</text>
+    </view>
+  </view>
+</view>

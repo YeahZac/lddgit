@@ -1,14 +1,14 @@
 const store = require('../../utils/store')
+const catalog = require('../../utils/catalog')
 const calendar = require('../../utils/calendar')
+const werun = require('../../utils/werun')
+const remote = require('../../utils/lddRemote')
 
 Page({
   data: {
     keyword: '',
-    banners: [
-      { id: 'b1', kicker: '每日签到', title: '连续签到领乐豆', sub: '第 7 天加得最多', theme: 'gold', url: '/pages/checkin/checkin' },
-      { id: 'b2', kicker: '消费领券', title: '日用券可以减乐豆', sub: '纸巾、湿巾、毛巾都能用', theme: 'red', url: '/pages/coupon/coupon' },
-      { id: 'b3', kicker: '限时兑换', title: '家用小物正在换', sub: '乐豆够了就能填地址', theme: 'ink', url: '/pages/exchange/exchange' }
-    ],
+    banners: catalog.bannerList(),
+    copy: catalog.homeCopy(),
     todayText: '',
     nextText: '记一个重要的日子',
     checked: false,
@@ -16,7 +16,14 @@ Page({
     points: 0,
     coupons: [],
     goods: [],
-    clock: ''
+    clock: '',
+    stepsCount: 0,
+    stepsTarget: 3000,
+    stepsPct: 0,
+    stepsCta: '授权后兑换',
+    stepsHint: '',
+    stepsReady: false,
+    stepsGranted: false
   },
 
   async onShow() {
@@ -24,7 +31,9 @@ Page({
       this.getTabBar().setData({ selected: 0 })
     }
     await store.ready()
+    await remote.pull()
     this.refresh()
+    this.syncSteps()
     this.tick()
     this.timer = setInterval(() => this.tick(), 1000)
   },
@@ -43,7 +52,10 @@ Page({
     const day = calendar.today()
     const next = store.nearestCountdown()
     const coupons = store.couponCards(data).slice(0, 3)
+    const copy = catalog.homeCopy()
     this.setData({
+      copy,
+      banners: catalog.bannerList(),
       todayText: `${day.month}月${day.day}日 ${day.lunarText}`,
       nextText: next ? `${next.title} ${next.label} ${next.abs} 天` : '记一个重要的日子',
       checked: checkin.checked,
@@ -52,6 +64,36 @@ Page({
       coupons,
       goods: store.goodsView(this.data.keyword)
     })
+    this.paintSteps()
+  },
+
+  paintSteps() {
+    const view = store.stepsView(store.read())
+    this.setData({
+      stepsCount: view.count,
+      stepsTarget: view.target,
+      stepsPct: view.pct,
+      stepsCta: view.cta,
+      stepsReady: view.ready && !view.done
+    })
+  },
+
+  async syncSteps(event) {
+    const force = !!(event && event.type === 'tap')
+    const result = await werun.syncSteps({ force })
+    if (result.count) store.setSteps(result.count, result.source)
+    const hint = result.source === 'mock'
+      ? '开发者工具里是模拟步数。真机授权后才会读微信运动'
+      : (result.message || catalog.homeCopy().stepsHint)
+    this.setData({ stepsGranted: !!result.granted, stepsHint: hint })
+    this.paintSteps()
+    if (force && !result.ok && result.message) wx.showToast({ title: result.message, icon: 'none' })
+  },
+
+  async claimSteps() {
+    const result = await store.claimSteps()
+    wx.showToast({ title: result.message, icon: 'none' })
+    this.refresh()
   },
 
   tick() {

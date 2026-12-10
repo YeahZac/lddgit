@@ -1,10 +1,10 @@
 <view class="page">
-  <view class="intro">券只在限时兑换里抵乐豆，不能换成现金。同一张券用过之后可以再领。</view>
+  <view class="intro">{{intro}}</view>
   <view class="ticket" wx:for="{{list}}" wx:key="id">
-    <view class="val"><text>{{item.off}}</text>乐豆</view>
+    <view class="val"><text>{{item.off}}</text>{{pointsName}}</view>
     <view class="info">
       <text class="name">{{item.name}}</text>
-      <text class="muted">满 {{item.min}} 乐豆 · {{item.scopeText}}</text>
+      <text class="muted">满 {{item.min}} {{pointsName}} · {{item.scopeText}}</text>
     </view>
     <view class="btn {{item.owned ? 'off' : ''}}" data-id="{{item.id}}" bindtap="claim">{{item.owned ? '已领取' : '领取'}}</view>
   </view>

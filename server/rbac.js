@@ -600,6 +600,10 @@ function guard(method, url, admin) {
     assertModule(admin, 'draws')
     return
   }
+  if (url === '/api/admin/upload' || url === '/api/admin/media/remove') {
+    if (!isOpsAdmin(admin)) throw fail('公司账号不能改全站图片', 403)
+    return
+  }
   if (url === '/api/admin/catalog' && method === 'GET' && !isOpsAdmin(admin)) throw fail('无权限访问该模块', 403)
   if (url === '/api/admin/catalog' && method === 'PUT') {
     if (!isOpsAdmin(admin)) throw fail('公司账号不能修改全站内容', 403)

@@ -1,4 +1,6 @@
 const store = require('../../utils/store')
+const catalog = require('../../utils/catalog')
+const remote = require('../../utils/lddRemote')
 
 function timeText(time) {
   const date = new Date(time)
@@ -7,10 +9,18 @@ function timeText(time) {
 }
 
 Page({
-  data: { orders: [] },
+  data: { orders: [], emptyText: '', pointsName: '乐豆' },
   async onShow() {
     await store.ready()
-    const orders = store.read().orders.map((item) => Object.assign({}, item, { timeText: timeText(item.time) }))
-    this.setData({ orders })
+    await remote.pull()
+    const copy = catalog.homeCopy()
+    const orders = store.read().orders.map((item) => {
+      const goods = catalog.findGoods(item.goodsId)
+      return Object.assign({}, item, {
+        timeText: timeText(item.time),
+        image: item.image || (goods && goods.image) || ''
+      })
+    })
+    this.setData({ orders, emptyText: copy.ordersEmpty, pointsName: copy.pointsName })
   }
 })

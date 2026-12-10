@@ -1,5 +1,6 @@
 const catalog = require('../../utils/catalog')
 const calendar = require('../../utils/calendar')
+const remote = require('../../utils/lddRemote')
 
 Page({
   data: {
@@ -9,17 +10,19 @@ Page({
     dateText: ''
   },
 
-  onShow() {
+  async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 2 })
     }
+    await remote.pull()
     const day = calendar.today()
-    this.setData({ dateText: `${day.lunarText}${day.jieqi ? ' · ' + day.jieqi : ''}` })
-    this.apply(this.data.cat)
+    const cats = ['全部'].concat(catalog.blessingList().map((item) => item.cat).filter((cat, index, all) => all.indexOf(cat) === index))
+    this.setData({ dateText: `${day.lunarText}${day.jieqi ? ' · ' + day.jieqi : ''}`, cats })
+    this.apply(cats.indexOf(this.data.cat) >= 0 ? this.data.cat : '全部')
   },
 
   apply(cat) {
-    const list = catalog.BLESSINGS.filter((item) => cat === '全部' || item.cat === cat)
+    const list = catalog.blessingList().filter((item) => cat === '全部' || item.cat === cat)
     this.setData({ cat, list })
   },
 

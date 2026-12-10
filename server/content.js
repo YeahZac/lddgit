@@ -132,6 +132,15 @@ function num(value, fallback) {
   return Number.isFinite(n) ? n : fallback
 }
 
+function imageUrl(value) {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  if (/^https?:\/\//i.test(text) || text.indexOf('/uploads/') === 0 || text.indexOf('ldd/') === 0) {
+    return text.slice(0, 512)
+  }
+  return ''
+}
+
 function sanitize(input) {
   const base = defaultDoc()
   const src = input && typeof input === 'object' ? input : {}
@@ -142,6 +151,7 @@ function sanitize(input) {
     points: Math.max(0, Math.round(num(item.points, 0))),
     listPoints: Math.max(0, Math.round(num(item.listPoints, item.points || 0))),
     cover: ['paper', 'wipe', 'towel', 'kitchen'].includes(item.cover) ? item.cover : 'paper',
+    image: imageUrl(item.image),
     stock: Math.max(0, Math.round(num(item.stock, 0))),
     cycleHours: Math.max(1, Math.round(num(item.cycleHours, 24))),
     scope: item.scope === 'towel' ? 'towel' : 'paper'
@@ -167,6 +177,7 @@ function sanitize(input) {
       type,
       value: type === 'points' ? Math.max(0, Math.round(num(item.value, 0))) : 0,
       goodsId: type === 'goods' ? String(item.goodsId || '').trim().slice(0, 32) : '',
+      image: imageUrl(item.image),
       weight: Math.max(0, Math.round(num(item.weight, 0))),
       stock: Math.round(num(item.stock, -1)),
       status: item.status === 'off' ? 'off' : 'on'
@@ -179,6 +190,7 @@ function sanitize(input) {
     title: String(item.title || '').trim().slice(0, 40),
     sub: String(item.sub || '').trim().slice(0, 40),
     theme: themes.includes(item.theme) ? item.theme : 'red',
+    image: imageUrl(item.image),
     url: String(item.url || '').trim().slice(0, 80)
   })).filter((item) => item.id && item.title)
   const steps = (Array.isArray(src.steps) ? src.steps : base.steps).map((item) => ({
@@ -192,6 +204,7 @@ function sanitize(input) {
     kicker: String(item.kicker || '').trim().slice(0, 20),
     title: String(item.title || '').trim().slice(0, 20),
     theme: blessThemes.includes(item.theme) ? item.theme : 'dawn',
+    image: imageUrl(item.image),
     lines: (Array.isArray(item.lines) ? item.lines : String(item.lines || '').split('\n'))
       .map((line) => String(line || '').trim())
       .filter(Boolean)
@@ -226,27 +239,50 @@ function sanitize(input) {
   }
 }
 
-function publicDoc(doc) {
-  const lottery = doc.lottery
+function withDisplayImages(doc, origin) {
+  const cos = require('./cos')
+  const mapImage = (value) => cos.resolveDisplayUrl(value, origin)
   return {
-    goods: doc.goods,
+    goods: (doc.goods || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) })),
     coupons: doc.coupons,
     checkinGains: doc.checkinGains,
-    banners: doc.banners,
+    banners: (doc.banners || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) })),
     steps: doc.steps,
-    blessings: doc.blessings,
+    blessings: (doc.blessings || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) })),
     moods: doc.moods,
     home: doc.home,
+    lottery: {
+      title: doc.lottery.title,
+      cost: doc.lottery.cost,
+      dailyLimit: doc.lottery.dailyLimit,
+      prizes: (doc.lottery.prizes || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) }))
+    }
+  }
+}
+
+function publicDoc(doc, origin) {
+  const lottery = doc.lottery
+  const view = withDisplayImages(doc, origin)
+  return {
+    goods: view.goods,
+    coupons: view.coupons,
+    checkinGains: view.checkinGains,
+    banners: view.banners,
+    steps: view.steps,
+    blessings: view.blessings,
+    moods: view.moods,
+    home: view.home,
     lottery: {
       title: lottery.title,
       cost: lottery.cost,
       dailyLimit: lottery.dailyLimit,
-      prizes: lottery.prizes.filter((item) => item.status === 'on').map((item) => ({
+      prizes: view.lottery.prizes.filter((item) => item.status === 'on').map((item) => ({
         id: item.id,
         name: item.name,
         type: item.type,
         value: item.value,
-        goodsId: item.goodsId || ''
+        goodsId: item.goodsId || '',
+        image: item.image || ''
       }))
     }
   }
@@ -422,6 +458,7 @@ module.exports = {
   readDoc,
   saveDoc,
   publicDoc,
+  withDisplayImages,
   draw,
   listDraws,
   login,

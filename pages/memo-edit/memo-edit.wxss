@@ -1,4 +1,35 @@
 .edit { padding-bottom: 180rpx; }
+.sheet {
+  margin: 24rpx;
+  background: #fff;
+  border-radius: 28rpx;
+  padding: 28rpx 24rpx;
+}
+.sheet-title { width: 100%; text-align: center; font-size: 36rpx; font-weight: 700; margin-bottom: 12rpx; }
+.row-line { display: flex; align-items: flex-start; gap: 16rpx; min-height: 80rpx; padding: 16rpx 0; border-bottom: 1rpx solid #f0f1f3; }
+.box {
+  width: 36rpx; height: 36rpx; border-radius: 8rpx; border: 2rpx solid #d5d8de;
+  color: #e23b32; display: flex; align-items: center; justify-content: center; font-size: 22rpx; flex-shrink: 0;
+}
+.box.on { border-color: #e23b32; background: #fff5f4; }
+.item-main { flex: 1; min-width: 0; }
+.item-text { width: 100%; font-size: 30rpx; line-height: 1.45; min-height: 44rpx; }
+.item-time { display: block; color: #c9862a; font-size: 22rpx; margin-top: 4rpx; }
+.bell { color: #1c1d1f; font-size: 22rpx; padding: 8rpx 0 8rpx 12rpx; }
+.wheels { height: 220px; margin-top: 8rpx; }
+.wheels view { line-height: 44px; text-align: center; }
+.clear { text-align: center; color: #8a8f99; padding: 12rpx 0 4rpx; }
+.add { margin-top: 16rpx; color: #e23b32; font-size: 26rpx; }
+.tools { display: flex; gap: 16rpx; }
+.tool { flex: 1; text-align: center; color: #c9862a; font-weight: 650; }
+.mask {
+  position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+  background: rgba(0,0,0,.35); z-index: 20;
+  display: flex; align-items: flex-end;
+}
+.remind { width: 100%; background: #fff; border-radius: 24rpx 24rpx 0 0; padding: 24rpx 24rpx 48rpx; }
+.remind-head { font-size: 30rpx; margin-bottom: 12rpx; }
+.ok { color: #e23b32; font-weight: 700; }
 .label { display: block; margin-top: 20rpx; color: #666; font-size: 26rpx; }
 .repeat { margin-top: 20rpx; }
 .photo {

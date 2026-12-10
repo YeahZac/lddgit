@@ -1,4 +1,5 @@
-.hero { height: 420rpx; margin: 20rpx 24rpx 0; border-radius: 24rpx; overflow: hidden; }
+.hero { height: 420rpx; margin: 20rpx 24rpx 0; border-radius: 24rpx; overflow: hidden; background: #fff; }
+.hero-img { width: 100%; height: 100%; display: block; }
 .price-line { display: flex; align-items: baseline; gap: 10rpx; margin: 8rpx 0; }
 .price { color: #e23b32; font-size: 40rpx; font-weight: 750; }
 .origin { color: #b0b4bb; text-decoration: line-through; font-size: 24rpx; }

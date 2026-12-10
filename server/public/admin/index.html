@@ -59,6 +59,18 @@
     .tools { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
     .hint { color: var(--muted); font-size: 13px; }
     .grid-2 { display: grid; grid-template-columns: 160px 160px 1fr; gap: 12px; margin-bottom: 14px; }
+    .thumb {
+      width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: #f3f4f6;
+      border: 1px solid var(--line); display: block;
+    }
+    .thumb.wide { width: 120px; height: 64px; }
+    .img-cell { display: flex; align-items: center; gap: 8px; min-width: 220px; }
+    .img-actions { display: flex; flex-direction: column; gap: 4px; }
+    .img-actions button { height: 28px; padding: 0 10px; font-size: 12px; }
+    .img-empty {
+      width: 64px; height: 64px; border-radius: 10px; border: 1px dashed var(--line);
+      color: var(--muted); font-size: 12px; display: flex; align-items: center; justify-content: center;
+    }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -194,6 +206,68 @@
         .replace(/</g, '&lt;')
     }
 
+    function displayImage(value) {
+      const src = String(value || '').trim()
+      if (!src) return ''
+      if (/^https?:\/\//i.test(src) || src.indexOf('data:') === 0) return src
+      if (src.indexOf('/api/media') === 0) return BASE + src
+      const key = src.replace(/^\/uploads\//, '')
+      return `${BASE}/api/media?key=${encodeURIComponent(key)}`
+    }
+
+    function imgCell(value, attrs, wide) {
+      const stored = String(value || '')
+      const src = displayImage(stored)
+      const preview = src
+        ? `<img class="thumb ${wide ? 'wide' : ''}" src="${field(src)}" />`
+        : `<div class="img-empty">无图</div>`
+      return `<div class="img-cell">
+        ${preview}
+        <div class="img-actions">
+          <button class="ghost" type="button" data-upload ${attrs}>上传</button>
+          <button class="danger" type="button" data-clear-img ${attrs} ${stored ? '' : 'disabled'}>清除</button>
+        </div>
+        <input type="hidden" ${attrs} data-k="image" value="${field(stored)}" />
+      </div>`
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = reject
+        reader.readAsDataURL(file)
+      })
+    }
+
+    async function uploadImage(folder) {
+      return new Promise((resolve, reject) => {
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = 'image/*'
+        input.onchange = async () => {
+          const file = input.files && input.files[0]
+          if (!file) {
+            reject(new Error('没有选择图片'))
+            return
+          }
+          try {
+            const dataUrl = await readFileAsDataUrl(file)
+            const data = await api('/api/admin/upload', 'POST', {
+              folder,
+              filename: file.name,
+              mime: file.type || 'image/jpeg',
+              data: dataUrl
+            })
+            resolve(data)
+          } catch (err) {
+            reject(err)
+          }
+        }
+        input.click()
+      })
+    }
+
     function homeInputs(keys) {
       return keys.map(([key, label]) => `
         <label>${label}</label>
@@ -244,6 +318,7 @@
     function renderBanners() {
       const rows = doc.banners.map((item, index) => `
         <tr>
+          <td>${imgCell(item.image, `data-b="${index}"`, true)}</td>
           <td><input data-b="${index}" data-k="kicker" value="${field(item.kicker)}" /></td>
           <td><input data-b="${index}" data-k="title" value="${field(item.title)}" /></td>
           <td><input data-b="${index}" data-k="sub" value="${field(item.sub)}" /></td>
@@ -256,8 +331,8 @@
           <td><button class="danger" type="button" data-del-b="${index}">删除</button></td>
         </tr>`).join('')
       document.getElementById('view-banners').innerHTML = `
-        <p class="hint">链接填小程序页面路径，例如 /pages/checkin/checkin。颜色 gold / red / ink。</p>
-        <table><thead><tr><th>角标</th><th>标题</th><th>副标题</th><th>颜色</th><th>跳转</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="hint">有图时小程序显示图片轮播；没图时仍用配色底。跳转填小程序路径，例如 /pages/checkin/checkin。</p>
+        <table><thead><tr><th>图片</th><th>角标</th><th>标题</th><th>副标题</th><th>颜色</th><th>跳转</th><th></th></tr></thead><tbody>${rows}</tbody></table>
         <div class="tools"><button class="ghost" type="button" id="addBanner">加一条轮播</button></div>`
     }
 
@@ -277,6 +352,7 @@
       const themes = ['dawn', 'sun', 'night', 'rose', 'term', 'fest', 'birth', 'gift']
       const rows = doc.blessings.map((item, index) => `
         <tr>
+          <td>${imgCell(item.image, `data-bl="${index}"`)}</td>
           <td><input data-bl="${index}" data-k="cat" value="${field(item.cat)}" /></td>
           <td><input data-bl="${index}" data-k="kicker" value="${field(item.kicker)}" /></td>
           <td><input data-bl="${index}" data-k="title" value="${field(item.title)}" /></td>
@@ -285,8 +361,8 @@
           <td><button class="danger" type="button" data-del-bl="${index}">删除</button></td>
         </tr>`).join('')
       document.getElementById('view-blessings').innerHTML = `
-        <p class="hint">文案一行一句，卡片上可以切换。分类会变成祝福页的筛选项。</p>
-        <table><thead><tr><th>分类</th><th>角标</th><th>标题</th><th>配色</th><th>句子</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="hint">文案一行一句。图片会作为祝福卡片底图；没图时仍用配色。</p>
+        <table><thead><tr><th>图片</th><th>分类</th><th>角标</th><th>标题</th><th>配色</th><th>句子</th><th></th></tr></thead><tbody>${rows}</tbody></table>
         <div class="tools"><button class="ghost" type="button" id="addBless">加一条祝福</button></div>`
     }
 
@@ -307,6 +383,7 @@
     function renderGoods() {
       const rows = doc.goods.map((item, index) => `
         <tr>
+          <td>${imgCell(item.image, `data-g="${index}"`)}</td>
           <td><input data-g="${index}" data-k="id" value="${field(item.id)}" /></td>
           <td><input data-g="${index}" data-k="name" value="${field(item.name)}" /></td>
           <td><input data-g="${index}" data-k="spec" value="${field(item.spec)}" /></td>
@@ -328,8 +405,9 @@
           <td><button class="danger" type="button" data-del-g="${index}">删除</button></td>
         </tr>`).join('')
       document.getElementById('view-goods').innerHTML = `
+        <p class="hint">上传商品图后，首页和兑换页会显示真实图片；没图时仍用封面占位样式。</p>
         <table>
-          <thead><tr><th>编号</th><th>名称</th><th>规格</th><th>乐豆</th><th>原价</th><th>库存</th><th>周期小时</th><th>封面</th><th>范围</th><th></th></tr></thead>
+          <thead><tr><th>图片</th><th>编号</th><th>名称</th><th>规格</th><th>乐豆</th><th>原价</th><th>库存</th><th>周期小时</th><th>封面</th><th>范围</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
         <div class="tools"><button class="ghost" type="button" id="addGoods">加一件商品</button></div>`
@@ -373,6 +451,7 @@
       const lottery = doc.lottery
       const rows = lottery.prizes.map((item, index) => `
         <tr>
+          <td>${imgCell(item.image, `data-p="${index}"`)}</td>
           <td><input data-p="${index}" data-k="name" value="${field(item.name)}" /></td>
           <td>
             <select data-p="${index}" data-k="type">
@@ -399,9 +478,9 @@
           <div><label>每日次数</label><input id="lotteryLimit" type="number" value="${lottery.dailyLimit}" /></div>
           <div><label>标题</label><input id="lotteryTitle" value="${field(lottery.title)}" /></div>
         </div>
-        <p class="hint">权重越大越容易中。库存 -1 表示不限；0 表示抽完。实物请填商品编号。谢谢参与不发奖。</p>
+        <p class="hint">奖品图会显示在抽奖页。权重越大越容易中。库存 -1 表示不限；0 表示抽完。</p>
         <table>
-          <thead><tr><th>名称</th><th>类型</th><th>乐豆面值</th><th>商品编号</th><th>权重</th><th>库存</th><th>状态</th><th></th></tr></thead>
+          <thead><tr><th>图片</th><th>名称</th><th>类型</th><th>乐豆面值</th><th>商品编号</th><th>权重</th><th>库存</th><th>状态</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
         <div class="tools"><button class="ghost" type="button" id="addPrize">加一个奖</button></div>`
@@ -568,25 +647,25 @@
       document.querySelectorAll('[data-home]').forEach((input) => {
         doc.home[input.dataset.home] = input.value
       })
-      document.querySelectorAll('[data-b]').forEach((input) => {
+      document.querySelectorAll('[data-b][data-k]').forEach((input) => {
         doc.banners[Number(input.dataset.b)][input.dataset.k] = input.value
       })
-      document.querySelectorAll('[data-s]').forEach((input) => {
+      document.querySelectorAll('[data-s][data-k]').forEach((input) => {
         doc.steps[Number(input.dataset.s)][input.dataset.k] = input.value
       })
-      document.querySelectorAll('[data-bl]').forEach((input) => {
+      document.querySelectorAll('[data-bl][data-k]').forEach((input) => {
         const item = doc.blessings[Number(input.dataset.bl)]
         if (input.dataset.k === 'lines') item.lines = input.value.split('\n')
         else item[input.dataset.k] = input.value
       })
-      document.querySelectorAll('[data-m]').forEach((input) => {
+      document.querySelectorAll('[data-m][data-k]').forEach((input) => {
         doc.moods[Number(input.dataset.m)][input.dataset.k] = input.value
       })
-      document.querySelectorAll('[data-g]').forEach((input) => {
+      document.querySelectorAll('[data-g][data-k]').forEach((input) => {
         const item = doc.goods[Number(input.dataset.g)]
         item[input.dataset.k] = input.value
       })
-      document.querySelectorAll('[data-c]').forEach((input) => {
+      document.querySelectorAll('[data-c][data-k]').forEach((input) => {
         const item = doc.coupons[Number(input.dataset.c)]
         if (input.dataset.k === 'goods') item.goods = input.value.split(',').map((s) => s.trim()).filter(Boolean)
         else item[input.dataset.k] = input.value
@@ -599,7 +678,7 @@
         doc.lottery.dailyLimit = Number(document.getElementById('lotteryLimit').value)
         doc.lottery.title = document.getElementById('lotteryTitle').value
       }
-      document.querySelectorAll('[data-p]').forEach((input) => {
+      document.querySelectorAll('[data-p][data-k]').forEach((input) => {
         const item = doc.lottery.prizes[Number(input.dataset.p)]
         item[input.dataset.k] = input.value
       })
@@ -637,9 +716,45 @@
         render()
         return
       }
+      if (event.target.dataset.upload != null || event.target.hasAttribute('data-upload')) {
+        const btn = event.target.closest('[data-upload]')
+        if (!btn) return
+        readTable()
+        const folder = btn.hasAttribute('data-b') ? 'banners' : btn.hasAttribute('data-g') ? 'goods' : btn.hasAttribute('data-p') ? 'prizes' : 'blessings'
+        uploadImage(folder).then((data) => {
+          const saved = data.path || data.url || ''
+          if (btn.hasAttribute('data-b')) doc.banners[Number(btn.dataset.b)].image = saved
+          if (btn.hasAttribute('data-g')) doc.goods[Number(btn.dataset.g)].image = saved
+          if (btn.hasAttribute('data-p')) doc.lottery.prizes[Number(btn.dataset.p)].image = saved
+          if (btn.hasAttribute('data-bl')) doc.blessings[Number(btn.dataset.bl)].image = saved
+          render()
+        }).catch((err) => { document.getElementById('appErr').textContent = err.message })
+        return
+      }
+      if (event.target.dataset.clearImg != null || event.target.hasAttribute('data-clear-img')) {
+        const btn = event.target.closest('[data-clear-img]')
+        if (!btn) return
+        readTable()
+        let current = ''
+        if (btn.hasAttribute('data-b')) current = doc.banners[Number(btn.dataset.b)].image
+        if (btn.hasAttribute('data-g')) current = doc.goods[Number(btn.dataset.g)].image
+        if (btn.hasAttribute('data-p')) current = doc.lottery.prizes[Number(btn.dataset.p)].image
+        if (btn.hasAttribute('data-bl')) current = doc.blessings[Number(btn.dataset.bl)].image
+        const clearLocal = () => {
+          if (btn.hasAttribute('data-b')) doc.banners[Number(btn.dataset.b)].image = ''
+          if (btn.hasAttribute('data-g')) doc.goods[Number(btn.dataset.g)].image = ''
+          if (btn.hasAttribute('data-p')) doc.lottery.prizes[Number(btn.dataset.p)].image = ''
+          if (btn.hasAttribute('data-bl')) doc.blessings[Number(btn.dataset.bl)].image = ''
+          render()
+        }
+        if (current) {
+          api('/api/admin/media/remove', 'POST', { path: current }).then(clearLocal).catch(() => clearLocal())
+        } else clearLocal()
+        return
+      }
       if (event.target.id === 'addBanner') {
         readTable()
-        doc.banners.push({ id: 'b' + Date.now().toString(36), kicker: '新', title: '新轮播', sub: '', theme: 'red', url: '/pages/home/home' })
+        doc.banners.push({ id: 'b' + Date.now().toString(36), kicker: '新', title: '新轮播', sub: '', theme: 'red', image: '', url: '/pages/home/home' })
         render()
       }
       if (event.target.id === 'addStep') {
@@ -649,7 +764,7 @@
       }
       if (event.target.id === 'addBless') {
         readTable()
-        doc.blessings.push({ id: 'bl' + Date.now().toString(36), cat: '节日', kicker: '问候', title: '新祝福', theme: 'dawn', lines: ['写一句祝福。'] })
+        doc.blessings.push({ id: 'bl' + Date.now().toString(36), cat: '节日', kicker: '问候', title: '新祝福', theme: 'dawn', image: '', lines: ['写一句祝福。'] })
         render()
       }
       if (event.target.id === 'addMood') {
@@ -663,7 +778,7 @@
       if (event.target.dataset.delM != null) { readTable(); doc.moods.splice(Number(event.target.dataset.delM), 1); render() }
       if (event.target.id === 'addGoods') {
         readTable()
-        doc.goods.push({ id: 'g' + Date.now().toString(36), name: '新商品', spec: '', points: 100, listPoints: 120, cover: 'paper', stock: 10, cycleHours: 24, scope: 'paper' })
+        doc.goods.push({ id: 'g' + Date.now().toString(36), name: '新商品', spec: '', points: 100, listPoints: 120, cover: 'paper', image: '', stock: 10, cycleHours: 24, scope: 'paper' })
         render()
       }
       if (event.target.id === 'addCoupon') {
@@ -673,7 +788,7 @@
       }
       if (event.target.id === 'addPrize') {
         readTable()
-        doc.lottery.prizes.push({ id: 'lp' + Date.now().toString(36), name: '新奖品', type: 'points', value: 5, goodsId: '', weight: 10, stock: -1, status: 'on' })
+        doc.lottery.prizes.push({ id: 'lp' + Date.now().toString(36), name: '新奖品', type: 'points', value: 5, goodsId: '', image: '', weight: 10, stock: -1, status: 'on' })
         render()
       }
       if (event.target.dataset.delG != null) {

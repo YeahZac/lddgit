@@ -1,1 +1,6 @@
-{ "navigationBarTitleText": "备忘" }
+{
+  "navigationBarTitleText": "备忘",
+  "usingComponents": {
+    "countdown-list": "/components/countdown-list/countdown-list"
+  }
+}

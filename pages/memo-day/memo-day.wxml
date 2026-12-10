@@ -1,0 +1,20 @@
+<view class="page">
+  <view class="card head">
+    <text class="h1">{{title}}</text>
+    <view class="muted">{{lunar}}</view>
+  </view>
+  <view class="card memo" wx:for="{{notes}}" wx:key="id">
+    <text class="memo-title">{{item.title}}</text>
+    <view class="todo" wx:for="{{item.items}}" wx:for-item="row" wx:key="id" data-note="{{item.id}}" data-item="{{row.id}}" bindtap="toggle">
+        <text class="box {{row.done ? 'on' : ''}}">{{row.done ? '✓' : ''}}</text>
+      <view class="todo-body">
+        <text class="todo-text {{row.done ? 'done' : ''}}">{{row.text}}</text>
+        <text class="muted" wx:if="{{row.remindAt}}">{{row.remindAt}}</text>
+      </view>
+    </view>
+  </view>
+  <view class="empty" wx:if="{{!notes.length}}">这一天还没有备忘。可以新建一条并设到今天。</view>
+  <view class="actions">
+    <view class="act solid" bindtap="create">新建到这一天</view>
+  </view>
+</view>

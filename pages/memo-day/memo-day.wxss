@@ -1,0 +1,20 @@
+.page { padding-bottom: 160rpx; }
+.head { margin-top: 20rpx; }
+.memo { background: #fff4c2; }
+.memo-title { display: block; text-align: center; font-weight: 700; font-size: 34rpx; margin-bottom: 8rpx; }
+.todo { display: flex; align-items: center; gap: 16rpx; min-height: 76rpx; border-bottom: 1rpx solid rgba(0,0,0,.08); }
+.box {
+  width: 36rpx; height: 36rpx; border-radius: 8rpx; border: 2rpx solid #c8b98a;
+  color: #e23b32; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.todo { align-items: flex-start; }
+.todo-body { flex: 1; }
+.todo-text { white-space: pre-wrap; }
+.box.on { border-color: #e23b32; background: #fff; }
+.todo-text { font-size: 30rpx; }
+.todo-text.done { color: #a89870; text-decoration: line-through; }
+.actions { position: fixed; left: 24rpx; right: 24rpx; bottom: calc(24rpx + env(safe-area-inset-bottom)); }
+.act {
+  height: 88rpx; border-radius: 999rpx; background: #e23b32; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700;
+}

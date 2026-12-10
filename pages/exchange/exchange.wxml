@@ -4,7 +4,10 @@
     <text>最近一场 {{clock}}</text>
   </view>
   <view class="product" wx:for="{{goods}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
-    <view class="cover"><view class="sku sku-{{item.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view></view>
+    <view class="cover">
+      <image wx:if="{{item.image}}" class="cover-img" src="{{item.image}}" mode="aspectFill" />
+      <view wx:else class="sku sku-{{item.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view>
+    </view>
     <view class="info">
       <text class="name">{{item.name}}</text>
       <text class="muted">{{item.spec}}</text>

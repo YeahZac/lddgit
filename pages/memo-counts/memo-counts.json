@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "全部倒计时",
+  "usingComponents": {
+    "countdown-list": "/components/countdown-list/countdown-list"
+  }
+}

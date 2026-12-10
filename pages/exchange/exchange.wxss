@@ -15,7 +15,8 @@
   display: flex;
   overflow: hidden;
 }
-.cover { width: 200rpx; height: 200rpx; }
+.cover { width: 200rpx; height: 200rpx; border-radius: 16rpx; overflow: hidden; flex-shrink: 0; }
+.cover-img { width: 100%; height: 100%; display: block; }
 .info { flex: 1; padding: 20rpx; }
 .name { display: block; font-size: 32rpx; font-weight: 700; }
 .price { display: block; margin-top: 12rpx; color: #e23b32; font-weight: 750; }

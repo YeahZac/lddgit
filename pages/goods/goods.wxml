@@ -1,5 +1,8 @@
 <view class="page" wx:if="{{goods}}">
-  <view class="hero"><view class="sku sku-{{goods.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view></view>
+  <view class="hero">
+    <image wx:if="{{goods.image}}" class="hero-img" src="{{goods.image}}" mode="aspectFill" />
+    <view wx:else class="sku sku-{{goods.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view>
+  </view>
   <view class="card">
     <text class="h1">{{goods.name}}</text>
     <text class="muted">{{goods.spec}}</text>

@@ -1,5 +1,6 @@
 const store = require('../../utils/store')
 const catalog = require('../../utils/catalog')
+const remote = require('../../utils/lddRemote')
 
 function formatTime(time) {
   const date = new Date(time)
@@ -10,13 +11,15 @@ function formatTime(time) {
 }
 
 Page({
-  data: { moods: [{ id: 'all', name: '全部' }].concat(catalog.MOODS), mood: 'all', posts: [] },
+  data: { moods: [{ id: 'all', name: '全部' }].concat(catalog.moodList()), mood: 'all', posts: [] },
 
   async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 3 })
     }
     await store.ready()
+    await remote.pull()
+    this.setData({ moods: [{ id: 'all', name: '全部' }].concat(catalog.moodList()) })
     this.load()
   },
 

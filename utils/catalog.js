@@ -163,12 +163,92 @@ function remainText(end) {
   return `${h}:${m}:${s}`
 }
 
+let remoteDoc = null
+
+function applyRemote(doc) {
+  if (!doc || !Array.isArray(doc.goods) || !doc.goods.length) return
+  remoteDoc = doc
+}
+
+function goodsList() {
+  return remoteDoc && remoteDoc.goods && remoteDoc.goods.length ? remoteDoc.goods : GOODS
+}
+
+function couponList() {
+  return remoteDoc && remoteDoc.coupons && remoteDoc.coupons.length ? remoteDoc.coupons : COUPONS
+}
+
+function gainList() {
+  return remoteDoc && remoteDoc.checkinGains && remoteDoc.checkinGains.length ? remoteDoc.checkinGains : CHECKIN_GAINS
+}
+
+function lotteryConfig() {
+  return remoteDoc && remoteDoc.lottery ? remoteDoc.lottery : null
+}
+
+const BANNERS = [
+  { id: 'b1', kicker: '每日签到', title: '连续签到领乐豆', sub: '第 7 天加得最多', theme: 'gold', url: '/pages/checkin/checkin' },
+  { id: 'b2', kicker: '消费领券', title: '日用券可以减乐豆', sub: '纸巾、湿巾、毛巾都能用', theme: 'red', url: '/pages/coupon/coupon' },
+  { id: 'b3', kicker: '限时兑换', title: '家用小物正在换', sub: '乐豆够了就能填地址', theme: 'ink', url: '/pages/exchange/exchange' }
+]
+
+const STEPS = [
+  { steps: 3000, gain: 5 },
+  { steps: 6000, gain: 10 },
+  { steps: 10000, gain: 20 }
+]
+
+const HOME = {
+  searchPlaceholder: '搜索纸巾、湿巾、毛巾',
+  brandMark: '乐',
+  pointsName: '乐豆',
+  welcomePoints: 100,
+  couponEntry: '消费领券',
+  couponEntryDesc: '兑换可减乐豆',
+  checkinEntry: '签到领豆',
+  exchangeEntry: '限时兑换',
+  lotteryEntry: '抽奖',
+  lotteryEntryDesc: '花乐豆转一次',
+  couponTitle: '可领的券',
+  stepsTitle: '步数兑换',
+  stepsHint: '授权微信运动后，按档位兑换乐豆',
+  checkinTitle: '签到领乐豆',
+  checkinSub: '连续签到奖励会变多，断了就从第一档重新算',
+  saleTitle: '限时兑换',
+  couponIntro: '券只在限时兑换里抵乐豆，不能换成现金。同一张券用过之后可以再领。',
+  checkinCardTitle: '连续奖励',
+  checkinRule: '断签后从第 1 天重新计算。乐豆只用于本机兑换，不能提现。',
+  mineNote: '照片、便签和心情都保存在这台手机。换手机或清缓存会丢失。这里还没有接入真实发货，兑换单会停在「待发货」。',
+  ordersEmpty: '还没有兑换。乐豆够了可以去首页换纸巾或毛巾。',
+  exchangeMenu: '纸巾湿巾毛巾'
+}
+
+function bannerList() {
+  return remoteDoc && remoteDoc.banners && remoteDoc.banners.length ? remoteDoc.banners : BANNERS
+}
+
+function blessingList() {
+  return remoteDoc && remoteDoc.blessings && remoteDoc.blessings.length ? remoteDoc.blessings : BLESSINGS
+}
+
+function moodList() {
+  return remoteDoc && remoteDoc.moods && remoteDoc.moods.length ? remoteDoc.moods : MOODS
+}
+
+function stepTiers() {
+  return remoteDoc && remoteDoc.steps && remoteDoc.steps.length ? remoteDoc.steps : STEPS
+}
+
+function homeCopy() {
+  return Object.assign({}, HOME, remoteDoc && remoteDoc.home)
+}
+
 function findGoods(id) {
-  return GOODS.find((item) => item.id === id)
+  return goodsList().find((item) => item.id === id)
 }
 
 function findCoupon(id) {
-  return COUPONS.find((item) => item.id === id)
+  return couponList().find((item) => item.id === id)
 }
 
 function couponFits(coupon, goods) {
@@ -188,5 +268,15 @@ module.exports = {
   remainText,
   findGoods,
   findCoupon,
-  couponFits
+  couponFits,
+  applyRemote,
+  goodsList,
+  couponList,
+  gainList,
+  lotteryConfig,
+  bannerList,
+  blessingList,
+  moodList,
+  stepTiers,
+  homeCopy
 }

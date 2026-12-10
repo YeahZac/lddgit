@@ -1,14 +1,17 @@
 <view class="page">
   <view class="card order" wx:for="{{orders}}" wx:key="id">
-    <view class="cover"><view class="sku sku-{{item.cover}}"><view class="sku-sheet"></view></view></view>
+    <view class="cover">
+      <image wx:if="{{item.image}}" class="cover-img" src="{{item.image}}" mode="aspectFill" />
+      <view wx:else class="sku sku-{{item.cover}}"><view class="sku-sheet"></view></view>
+    </view>
     <view class="info">
       <view class="between"><text class="name">{{item.name}}</text><text class="status">{{item.status}}</text></view>
       <text class="muted">{{item.spec}}</text>
       <text class="muted">{{item.address.name}} {{item.address.phone}}</text>
       <text class="muted">{{item.address.detail}}</text>
-      <text class="price">{{item.pay}} 乐豆{{item.off ? ' · 已减 ' + item.off : ''}}</text>
+      <text class="price">{{item.pay}} {{pointsName}}{{item.off ? ' · 已减 ' + item.off : ''}}</text>
       <text class="muted">{{item.timeText}}</text>
     </view>
   </view>
-  <view class="empty" wx:if="{{!orders.length}}">还没有兑换。乐豆够了可以去首页换纸巾或毛巾。</view>
+  <view class="empty" wx:if="{{!orders.length}}">{{emptyText}}</view>
 </view>

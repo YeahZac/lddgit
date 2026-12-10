@@ -2,7 +2,9 @@ const catalog = require('./catalog.js')
 const remote = require('./remote')
 
 const KEY = 'ldd_v1'
-const GAINS = catalog.CHECKIN_GAINS
+function gains() {
+  return catalog.gainList()
+}
 
 function ymd(date) {
   const d = date instanceof Date ? date : new Date(date)
@@ -29,12 +31,13 @@ function blank() {
       avatar: '',
       phone: ''
     },
-    points: 100,
+    points: catalog.homeCopy().welcomePoints,
     checkin: { last: '', streak: 0 },
     coupons: [],
     orders: [],
     address: null,
     notes: [],
+    steps: { date: '', count: 0, claimed: [] },
     countdowns: [],
     posts: [],
     stock: {},
@@ -42,7 +45,7 @@ function blank() {
       {
         id: 'welcome',
         title: '新用户见面礼',
-        delta: 100,
+        delta: catalog.homeCopy().welcomePoints,
         time: Date.now()
       }
     ]
@@ -59,10 +62,38 @@ function readStored() {
     data = null
   }
   if (!data || !data.profile) data = blank()
-  catalog.GOODS.forEach((goods) => {
+  catalog.goodsList().forEach((goods) => {
     if (typeof data.stock[goods.id] !== 'number') data.stock[goods.id] = goods.stock
   })
+  if (!data.clientId) data.clientId = uid('u')
+  if (!Array.isArray(data.lotteryApplied)) data.lotteryApplied = []
+  data.notes = (data.notes || []).map(normalizeNote)
+  if (!data.steps) data.steps = { date: '', count: 0, claimed: [] }
   return data
+}
+
+function normalizeNote(item) {
+  const lines = String(item.content || '').split('\n').map((text) => text.trim()).filter(Boolean)
+  const own = Array.isArray(item.items) && item.items.some((row) => row.remindAt)
+  const fallback = !own && (item.remindDate || item.remind)
+    ? `${item.remindDate || item.remind} ${item.remindTime || '09:00'}`.trim()
+    : ''
+  const items = Array.isArray(item.items) && item.items.length
+    ? item.items.map((row, index) => ({
+      id: row.id || `${item.id}_${index}`,
+      text: row.text || '',
+      done: !!row.done,
+      countOff: !!row.countOff,
+      remindAt: row.remindAt || fallback
+    }))
+    : lines.map((text, index) => ({ id: `${item.id}_${index}`, text, done: false, remindAt: fallback }))
+  const firstRemind = items.map((row) => row.remindAt).filter(Boolean).sort()[0] || ''
+  return Object.assign({}, item, {
+    items,
+    remindDate: firstRemind.slice(0, 10),
+    remindTime: firstRemind.slice(11, 16),
+    createdAt: item.createdAt || item.updatedAt || Date.now()
+  })
 }
 
 function write(data) {
@@ -119,15 +150,16 @@ function checkinView(data) {
   const checked = data.checkin.last === today
   const streak = data.checkin.streak || 0
   const continued = data.checkin.last === yesterday()
-  const slot = checked ? (streak - 1) % GAINS.length : (continued ? streak % GAINS.length : 0)
-  const doneUntil = checked ? slot : (continued ? streak % GAINS.length : 0)
-  const week = GAINS.map((value, index) => ({
+  const table = gains()
+  const slot = checked ? (streak - 1) % table.length : (continued ? streak % table.length : 0)
+  const doneUntil = checked ? slot : (continued ? streak % table.length : 0)
+  const week = table.map((value, index) => ({
     dayNo: index + 1,
     gain: value,
     done: index < doneUntil || (checked && index === slot),
     current: index === slot
   }))
-  return { checked, streak: checked || continued ? streak : 0, gain: GAINS[slot], week }
+  return { checked, streak: checked || continued ? streak : 0, gain: table[slot], week }
 }
 
 async function doCheckin() {
@@ -144,7 +176,7 @@ async function doCheckin() {
 }
 
 function couponCards(data) {
-  return catalog.COUPONS.map((coupon) => {
+  return catalog.couponList().map((coupon) => {
     const owned = data.coupons.find((item) => item.id === coupon.id && !item.used)
     const used = data.coupons.find((item) => item.id === coupon.id && item.used)
     return Object.assign({}, coupon, {
@@ -213,6 +245,7 @@ async function exchange(payload) {
     name: priced.goods.name,
     spec: priced.goods.spec,
     cover: priced.goods.cover,
+    image: priced.goods.image || '',
     pay: priced.pay,
     off: priced.off,
     address,
@@ -282,19 +315,138 @@ async function removeCountdown(id) {
 async function saveNote(input) {
   if (remote.enabled()) return commit('/api/notes/save', input)
   const data = read()
+  const previous = data.notes.find((row) => row.id === input.id)
+  const items = (input.items || [])
+    .map((row) => ({
+      id: row.id || uid('ti'),
+      text: String(row.text || '').replace(/^\s+|\s+$/g, ''),
+      done: !!row.done,
+      countOff: !!row.countOff,
+      remindAt: row.remindAt || ''
+    }))
+    .filter((row) => row.text)
+  const firstRemind = items.map((row) => row.remindAt).filter(Boolean).sort()[0] || ''
   const item = {
     id: input.id || uid('nt'),
-    title: (input.title || '').trim() || '未命名便签',
-    content: (input.content || '').trim(),
+    title: (input.title || '').trim() || '未命名备忘',
+    content: items.map((row) => row.text).join('\n'),
+    items,
     image: input.image || '',
-    remind: input.remind || '',
+    remind: firstRemind.slice(0, 10),
+    remindDate: firstRemind.slice(0, 10),
+    remindTime: firstRemind.slice(11, 16),
+    createdAt: previous ? previous.createdAt : Date.now(),
     updatedAt: Date.now()
   }
+  if (!item.title && !items.length) return { ok: false, message: '写一个标题，或加一条待办' }
   const index = data.notes.findIndex((row) => row.id === item.id)
   if (index >= 0) data.notes.splice(index, 1, item)
   else data.notes.unshift(item)
   write(data)
   return { ok: true, item }
+}
+
+function findMemoItem(noteId, itemId) {
+  const data = read()
+  const note = (data.notes || []).find((row) => row.id === noteId)
+  if (!note) return null
+  const row = (note.items || []).find((item) => item.id === itemId)
+  if (!row) return null
+  return { data, note, row }
+}
+
+function syncNoteRemind(note) {
+  const firstRemind = (note.items || []).map((row) => row.remindAt).filter(Boolean).sort()[0] || ''
+  note.content = (note.items || []).map((row) => row.text).join('\n')
+  note.remind = firstRemind.slice(0, 10)
+  note.remindDate = firstRemind.slice(0, 10)
+  note.remindTime = firstRemind.slice(11, 16)
+  note.updatedAt = Date.now()
+}
+
+function toggleMemoItem(noteId, itemId) {
+  const found = findMemoItem(noteId, itemId)
+  if (!found) return
+  found.row.done = !found.row.done
+  syncNoteRemind(found.note)
+  write(found.data)
+}
+
+function finishMemoItem(noteId, itemId) {
+  const found = findMemoItem(noteId, itemId)
+  if (!found) return
+  found.row.done = true
+  syncNoteRemind(found.note)
+  write(found.data)
+}
+
+function hideMemoCountdown(noteId, itemId) {
+  const found = findMemoItem(noteId, itemId)
+  if (!found) return
+  found.row.countOff = true
+  syncNoteRemind(found.note)
+  write(found.data)
+}
+
+function removeMemoItem(noteId, itemId) {
+  const data = read()
+  const note = (data.notes || []).find((row) => row.id === noteId)
+  if (!note) return
+  note.items = (note.items || []).filter((item) => item.id !== itemId)
+  if (!note.items.length) data.notes = data.notes.filter((row) => row.id !== noteId)
+  else syncNoteRemind(note)
+  write(data)
+}
+
+function stepTiers() {
+  return catalog.stepTiers()
+}
+
+function todaySteps(data) {
+  const today = ymd(new Date())
+  const raw = data.steps || {}
+  if (raw.date !== today) return { date: today, count: 0, claimed: [] }
+  return { date: today, count: raw.count || 0, claimed: raw.claimed || [] }
+}
+
+function stepsView(data) {
+  const state = todaySteps(data)
+  const tiers = stepTiers()
+  const next = tiers.find((tier) => state.claimed.indexOf(tier.steps) < 0)
+  const target = next ? next.steps : tiers[tiers.length - 1].steps
+  const ready = !!(next && state.count >= next.steps)
+  return {
+    count: state.count,
+    target,
+    pct: Math.max(0, Math.min(100, Math.round((state.count / target) * 100))),
+    gain: next ? next.gain : 0,
+    ready,
+    done: !next,
+    cta: !next ? '今日已兑完' : (ready ? `兑换 ${next.gain} ${catalog.homeCopy().pointsName}` : `还差 ${target - state.count} 步`)
+  }
+}
+
+function setSteps(count, source) {
+  const data = read()
+  const state = todaySteps(data)
+  state.count = Math.max(0, Number(count) || 0)
+  state.source = source || ''
+  data.steps = state
+  write(data)
+  return stepsView(data)
+}
+
+function claimSteps() {
+  const data = read()
+  const state = todaySteps(data)
+  const next = stepTiers().find((tier) => state.claimed.indexOf(tier.steps) < 0)
+  if (!next) return { ok: false, message: '今日档位已兑完' }
+  if (state.count < next.steps) return { ok: false, message: `还差 ${next.steps - state.count} 步` }
+  state.claimed = state.claimed.concat(next.steps)
+  data.steps = state
+  addLedger(data, `步数兑换 ${next.steps} 步`, next.gain)
+  write(data)
+  return { ok: true, message: `+${next.gain} ${catalog.homeCopy().pointsName}`, gain: next.gain }
 }
 
 async function removeNote(id) {
@@ -307,7 +459,8 @@ async function removeNote(id) {
 async function savePost(input) {
   if (remote.enabled()) return commit('/api/posts/save', input)
   const data = read()
-  const mood = catalog.MOODS.find((item) => item.id === input.mood) || catalog.MOODS[0]
+  const moods = catalog.moodList()
+  const mood = moods.find((item) => item.id === input.mood) || moods[0]
   if (!(input.text || '').trim() && !input.image) return { ok: false, message: '写一句，或放一张图' }
   const item = {
     id: uid('md'),
@@ -365,10 +518,44 @@ function nearestCountdown() {
   return list[0] || null
 }
 
+function settleLottery(result) {
+  const data = read()
+  const actionId = result && result.actionId
+  const prize = result && result.prize
+  if (!actionId || !prize) return { ok: false, message: '抽奖结果不完整' }
+  if (!Array.isArray(data.lotteryApplied)) data.lotteryApplied = []
+  if (data.lotteryApplied.indexOf(actionId) >= 0) return { ok: true, duplicate: true, message: '这次已经记过了' }
+  const cost = Math.max(0, Number(result.cost) || 0)
+  if (data.points < cost) return { ok: false, message: '乐豆不够' }
+  if (cost) addLedger(data, '抽奖', -cost)
+  if (prize.type === 'points' && Number(prize.value) > 0) addLedger(data, `抽中${prize.name}`, Number(prize.value))
+  if (prize.type === 'goods') {
+    const goods = catalog.findGoods(prize.goodsId)
+    data.orders.unshift({
+      id: uid('od'),
+      goodsId: prize.goodsId || '',
+      name: prize.name,
+      spec: goods ? goods.spec : '抽奖获得',
+      cover: goods ? goods.cover : 'paper',
+      image: goods ? (goods.image || '') : '',
+      pay: 0,
+      off: 0,
+      address: data.address || { name: '待补充', phone: '', detail: '抽中的实物，请到地址页补全' },
+      status: '待发货',
+      time: Date.now()
+    })
+  }
+  data.lotteryApplied.unshift(actionId)
+  data.lotteryApplied = data.lotteryApplied.slice(0, 40)
+  write(data)
+  const message = prize.type === 'empty' ? '谢谢参与' : `抽中${prize.name}`
+  return { ok: true, message }
+}
+
 function goodsView(keyword) {
   const data = read()
   const text = (keyword || '').trim()
-  return catalog.GOODS.filter((goods) => !text || `${goods.name}${goods.spec}`.indexOf(text) >= 0).map((goods) => {
+  return catalog.goodsList().filter((goods) => !text || `${goods.name}${goods.spec}`.indexOf(text) >= 0).map((goods) => {
     const end = catalog.saleEnd(goods.cycleHours)
     return Object.assign({}, goods, {
       left: data.stock[goods.id],
@@ -393,7 +580,14 @@ module.exports = {
   saveCountdown,
   removeCountdown,
   saveNote,
+  toggleMemoItem,
+  finishMemoItem,
+  hideMemoCountdown,
+  removeMemoItem,
   removeNote,
+  stepsView,
+  setSteps,
+  claimSteps,
   savePost,
   toggleLike,
   removePost,
@@ -401,5 +595,6 @@ module.exports = {
   saveAddress,
   nearestCountdown,
   goodsView,
+  settleLottery,
   ymd
 }

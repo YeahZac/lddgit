@@ -29,7 +29,17 @@
   flex-direction: column;
   justify-content: flex-end;
   color: #fff;
+  position: relative;
+  overflow: hidden;
 }
+.slide-img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.slide-mask {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.45));
+}
+.slide .kicker,
+.slide .slide-title,
+.slide .slide-sub { position: relative; z-index: 1; }
 .theme-gold { background: linear-gradient(135deg, #f0b35a, #e07a32); }
 .theme-red { background: linear-gradient(135deg, #f07a72, #d4332a); }
 .theme-ink { background: linear-gradient(135deg, #3d4a5c, #1d2430); }
@@ -72,8 +82,9 @@
 .coupon { background: #e23b32; }
 .check { background: #d97706; }
 .flash { background: #be123c; }
-.entry-name { margin-top: 12rpx; font-weight: 650; font-size: 28rpx; }
-.entry-desc { color: #8a8f99; font-size: 22rpx; margin-top: 4rpx; }
+.lot { background: #c9862a; }
+.entry-name { margin-top: 12rpx; font-weight: 650; font-size: 26rpx; }
+.entry-desc { color: #8a8f99; font-size: 20rpx; margin-top: 4rpx; }
 
 .more { color: #e23b32; font-size: 26rpx; }
 .ticket-row { white-space: nowrap; margin-top: 16rpx; }
@@ -109,6 +120,10 @@
   font-size: 24rpx;
 }
 .ticket-btn.off { background: #f0d2cf; }
+.steps { margin-top: 20rpx; }
+.track { height: 16rpx; background: #f3e6df; border-radius: 999rpx; margin: 20rpx 0 16rpx; overflow: hidden; }
+.fill { height: 100%; background: #e23b32; border-radius: 999rpx; }
+.steps-foot { align-items: center; }
 
 .checkin { display: flex; align-items: center; justify-content: space-between; }
 .check-pill {
@@ -141,7 +156,8 @@
   overflow: hidden;
   padding-bottom: 16rpx;
 }
-.cover { height: 280rpx; position: relative; }
+.cover { height: 280rpx; position: relative; overflow: hidden; border-radius: 20rpx 20rpx 0 0; }
+.cover-img { width: 100%; height: 100%; display: block; }
 .left-tag {
   position: absolute; left: 12rpx; top: 12rpx;
   background: rgba(0,0,0,.55); color: #fff;

@@ -1,0 +1,9 @@
+<view class="page">
+  <countdown-list
+    list="{{list}}"
+    bind:finish="finishCount"
+    bind:cancel="cancelCount"
+    bind:remove="removeCount"
+  />
+  <view class="empty" wx:if="{{!list.length}}">还没有倒计时。</view>
+</view>

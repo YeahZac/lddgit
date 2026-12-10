@@ -1,75 +1,152 @@
 const store = require('../../utils/store')
-const media = require('../../utils/media')
+const calendar = require('../../utils/calendar')
+
+function blankItem(remindAt) {
+  return {
+    id: `new_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    text: '',
+    done: false,
+    remindAt: remindAt || ''
+  }
+}
+
+function pad(n) {
+  return String(n).padStart(2, '0')
+}
+
+function daysInMonth(year, month) {
+  return new Date(year, month, 0).getDate()
+}
 
 Page({
   data: {
-    type: 'note',
     id: '',
-    title: '',
-    content: '',
-    note: '',
-    date: '',
-    remind: '',
-    repeat: false,
-    image: ''
+    title: '今日待办',
+    items: [],
+    showRemind: false,
+    remindItemId: '',
+    years: [],
+    months: [],
+    days: [],
+    hours: [],
+    minutes: [],
+    pickerValue: [0, 0, 0, 9, 0]
   },
 
   async onLoad(query) {
     await store.ready()
-    const type = query.type === 'count' ? 'count' : 'note'
-    const data = store.read()
-    let found = null
-    if (query.id) {
-      const list = type === 'count' ? data.countdowns : data.notes
-      found = list.find((item) => item.id === query.id)
-    }
-    wx.setNavigationBarTitle({ title: type === 'count' ? '倒计时' : '便签' })
+    wx.setNavigationBarTitle({ title: query.id ? '编辑备忘' : '新建备忘' })
+    const found = query.id ? store.read().notes.find((item) => item.id === query.id) : null
+    const preset = query.date ? `${query.date} 09:00` : ''
+    const items = found && found.items.length
+      ? found.items.map((row) => Object.assign({}, row))
+      : [blankItem(preset), blankItem(preset), blankItem(preset)]
+    this.fromDay = !!query.date
+    this.defaultDate = query.date || calendar.ymd(new Date())
     this.setData({
-      type,
       id: found ? found.id : '',
-      title: found ? found.title : '',
-      content: found && found.content ? found.content : '',
-      note: found && found.note ? found.note : '',
-      date: found ? found.date : (query.date || store.ymd(new Date())),
-      remind: found && found.remind ? found.remind : '',
-      repeat: !!(found && found.repeat),
-      image: found && found.image ? found.image : ''
+      title: found ? found.title : '今日待办',
+      items
     })
   },
 
-  onInput(event) {
-    this.setData({ [event.currentTarget.dataset.key]: event.detail.value })
+  onTitle(event) {
+    this.setData({ title: event.detail.value })
   },
 
-  onDate(event) {
-    this.setData({ date: event.detail.value })
+  onItem(event) {
+    const items = this.data.items.map((row) => {
+      if (row.id !== event.currentTarget.dataset.id) return row
+      return Object.assign({}, row, { text: event.detail.value })
+    })
+    this.setData({ items })
   },
 
-  onRemind(event) {
-    this.setData({ remind: event.detail.value })
+  toggle(event) {
+    const items = this.data.items.map((row) => {
+      if (row.id !== event.currentTarget.dataset.id) return row
+      return Object.assign({}, row, { done: !row.done })
+    })
+    this.setData({ items })
   },
 
-  onRepeat(event) {
-    this.setData({ repeat: event.detail.value })
+  addItem() {
+    const preset = this.fromDay ? `${this.defaultDate} 09:00` : ''
+    this.setData({ items: this.data.items.concat(blankItem(preset)) })
   },
 
-  async addImage() {
-    try {
-      const image = await media.chooseImage()
-      this.setData({ image })
-    } catch (err) {
-      /* 用户取消时不提示 */
-    }
+  openRemind(event) {
+    const id = event.currentTarget.dataset.id
+    const row = this.data.items.find((item) => item.id === id)
+    const now = new Date()
+    const source = row && row.remindAt ? new Date(row.remindAt.replace(/-/g, '/')) : new Date(`${this.defaultDate.replace(/-/g, '/')} 09:00`)
+    const year = source.getFullYear()
+    const month = source.getMonth() + 1
+    const startYear = now.getFullYear()
+    const years = []
+    for (let i = 0; i < 4; i += 1) years.push(String(startYear + i))
+    const months = Array.from({ length: 12 }, (_, index) => pad(index + 1))
+    const days = Array.from({ length: daysInMonth(year, month) }, (_, index) => pad(index + 1))
+    const hours = Array.from({ length: 24 }, (_, index) => pad(index))
+    const minutes = Array.from({ length: 60 }, (_, index) => pad(index))
+    this.setData({
+      showRemind: true,
+      remindItemId: id,
+      years,
+      months,
+      days,
+      hours,
+      minutes,
+      pickerValue: [
+        Math.max(0, years.indexOf(String(year))),
+        month - 1,
+        source.getDate() - 1,
+        source.getHours(),
+        source.getMinutes()
+      ]
+    })
   },
 
-  clearImage() {
-    this.setData({ image: '' })
+  onPicker(event) {
+    const value = event.detail.value
+    const year = Number(this.data.years[value[0]])
+    const month = Number(this.data.months[value[1]])
+    const days = Array.from({ length: daysInMonth(year, month) }, (_, index) => pad(index + 1))
+    if (value[2] > days.length - 1) value[2] = days.length - 1
+    this.setData({ days, pickerValue: value })
+  },
+
+  closeRemind() {
+    this.setData({ showRemind: false, remindItemId: '' })
+  },
+
+  noop() {},
+
+  confirmRemind() {
+    const value = this.data.pickerValue
+    const remindAt = `${this.data.years[value[0]]}-${this.data.months[value[1]]}-${this.data.days[value[2]]} ${this.data.hours[value[3]]}:${this.data.minutes[value[4]]}`
+    const items = this.data.items.map((row) => {
+      if (row.id !== this.data.remindItemId) return row
+      const same = row.remindAt === remindAt
+      return Object.assign({}, row, { remindAt, countOff: same ? !!row.countOff : false })
+    })
+    this.setData({ items, showRemind: false, remindItemId: '' })
+  },
+
+  clearItemRemind() {
+    const items = this.data.items.map((row) => {
+      if (row.id !== this.data.remindItemId) return row
+      return Object.assign({}, row, { remindAt: '', countOff: false })
+    })
+    this.setData({ items, showRemind: false, remindItemId: '' })
   },
 
   async save() {
-    const result = this.data.type === 'count'
-      ? await store.saveCountdown(this.data)
-      : await store.saveNote(this.data)
+    const result = await store.saveNote({
+      id: this.data.id,
+      title: this.data.title,
+      items: this.data.items
+    })
     if (!result.ok) {
       wx.showToast({ title: result.message, icon: 'none' })
       return
@@ -83,11 +160,10 @@ Page({
       return
     }
     wx.showModal({
-      title: '删除这条记录？',
+      title: '删除这条备忘？',
       success: async (res) => {
         if (!res.confirm) return
-        if (this.data.type === 'count') await store.removeCountdown(this.data.id)
-        else await store.removeNote(this.data.id)
+        await store.removeNote(this.data.id)
         wx.navigateBack()
       }
     })

@@ -1,34 +1,45 @@
 <view class="page edit">
-  <view class="card">
-    <text class="label">{{type === 'count' ? '事情' : '标题'}}</text>
-    <view class="field"><input data-key="title" value="{{title}}" placeholder="{{type === 'count' ? '例如妈妈生日' : '例如今日待办'}}" bindinput="onInput" /></view>
-    <block wx:if="{{type === 'count'}}">
-      <text class="label">日期</text>
-      <picker mode="date" value="{{date}}" bindchange="onDate">
-        <view class="field">{{date}}</view>
-      </picker>
-      <view class="between repeat">
-        <text>每年重复</text>
-        <switch checked="{{repeat}}" color="#E23B32" bindchange="onRepeat" />
+  <view class="sheet">
+    <input class="sheet-title" value="{{title}}" placeholder="今日待办" bindinput="onTitle" />
+    <view class="row-line" wx:for="{{items}}" wx:key="id">
+      <text class="box {{item.done ? 'on' : ''}}" data-id="{{item.id}}" catchtap="toggle">{{item.done ? '✓' : ''}}</text>
+      <view class="item-main">
+        <textarea class="item-text" value="{{item.text}}" data-id="{{item.id}}" placeholder="写一件事，可以换行" auto-height maxlength="300" bindinput="onItem" />
+        <text class="item-time" wx:if="{{item.remindAt}}">{{item.remindAt}}</text>
       </view>
-      <text class="label">补充</text>
-      <view class="field"><input data-key="note" value="{{note}}" placeholder="可选，例如农历生日" bindinput="onInput" /></view>
-    </block>
-    <block wx:else>
-      <text class="label">内容</text>
-      <view class="field"><textarea data-key="content" value="{{content}}" placeholder="写下来就不会忘" auto-height bindinput="onInput" /></view>
-      <text class="label">提醒日</text>
-      <picker mode="date" value="{{remind}}" bindchange="onRemind">
-        <view class="field">{{remind || '不提醒，点这里选择'}}</view>
-      </picker>
-      <text class="label">图片</text>
-      <view class="photo" bindtap="addImage">
-        <image wx:if="{{image}}" src="{{image}}" mode="aspectFill" />
-        <text wx:else>添加一张图片</text>
-      </view>
-      <text class="muted link" wx:if="{{image}}" bindtap="clearImage">去掉图片</text>
-    </block>
+      <text class="bell" data-id="{{item.id}}" catchtap="openRemind">闹钟</text>
+    </view>
+    <view class="add" bindtap="addItem">加一条</view>
   </view>
+
+  <view class="mask" wx:if="{{showRemind}}" bindtap="closeRemind">
+    <view class="remind" catchtap="noop">
+      <view class="between remind-head">
+        <text bindtap="closeRemind">取消</text>
+        <text>提醒时间</text>
+        <text class="ok" bindtap="confirmRemind">确定</text>
+      </view>
+      <picker-view class="wheels" indicator-style="height: 44px;" value="{{pickerValue}}" bindchange="onPicker">
+        <picker-view-column>
+          <view wx:for="{{years}}" wx:key="*this">{{item}}年</view>
+        </picker-view-column>
+        <picker-view-column>
+          <view wx:for="{{months}}" wx:key="*this">{{item}}月</view>
+        </picker-view-column>
+        <picker-view-column>
+          <view wx:for="{{days}}" wx:key="*this">{{item}}日</view>
+        </picker-view-column>
+        <picker-view-column>
+          <view wx:for="{{hours}}" wx:key="*this">{{item}}时</view>
+        </picker-view-column>
+        <picker-view-column>
+          <view wx:for="{{minutes}}" wx:key="*this">{{item}}分</view>
+        </picker-view-column>
+      </picker-view>
+      <view class="clear" bindtap="clearItemRemind">清除这条提醒</view>
+    </view>
+  </view>
+
   <view class="bar">
     <view class="btn btn-line" bindtap="remove">{{id ? '删除' : '取消'}}</view>
     <view class="btn btn-red" bindtap="save">保存</view>

@@ -6,4 +6,17 @@
 
 记录、乐豆、优惠券和兑换单都写在本机存储里，键名 `ldd_v1`。换手机或清除缓存后会丢失。兑换单状态固定为「待发货」，还没有仓库和物流。
 
-微信云托管从仓库根目录的 `Dockerfile` 构建，服务名填 `leduo`，端口 `80`。数据库在云托管控制台新建 MySQL，库名 `leduo`。开通后会注入 `MYSQL_ADDRESS`、`MYSQL_USERNAME`、`MYSQL_PASSWORD`，再加一条 `MYSQL_DATABASE=leduo`。服务启动时会自己建表。小程序要接上这套服务时，把 `utils/config.js` 里的 `env` 写成云环境 ID。没填之前，数据仍在本机。
+微信云托管从仓库根目录的 `Dockerfile` 构建，服务名填 `ldd`，端口 `80`。数据库在云托管控制台新建 MySQL，库名 `leduo`。开通后会注入 `MYSQL_ADDRESS`、`MYSQL_USERNAME`、`MYSQL_PASSWORD`，再加一条 `MYSQL_DATABASE=leduo`。服务启动时会自己建表。小程序要接上这套服务时，把 `utils/config.js` 里的 `env` 写成云环境 ID。没填之前，数据仍在本机。
+
+图片存在对象存储，前缀 `ldd/`。服务设置里再加：
+
+```json
+{
+  "COS_MODE": "tencent",
+  "COS_BUCKET": "你的桶名",
+  "COS_REGION": "ap-shanghai",
+  "COS_PUBLIC_BASE": "https://你的CDN或桶域名"
+}
+```
+
+云托管开启开放接口后，可用临时密钥上传；也可再配 `COS_SECRET_ID`、`COS_SECRET_KEY`。没配 COS 时默认 `COS_MODE=local`，图片写在容器内 `uploads/ldd/`，只适合调试。

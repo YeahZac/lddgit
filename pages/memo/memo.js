@@ -3,14 +3,11 @@ const calendar = require('../../utils/calendar')
 
 Page({
   data: {
-    tab: 'cal',
     year: 2026,
     month: 12,
     cells: [],
-    selected: '',
-    selectedInfo: null,
-    dayItems: [],
     countdowns: [],
+    countdownMore: false,
     notes: [],
     weekNames: ['日', '一', '二', '三', '四', '五', '六']
   },
@@ -21,38 +18,43 @@ Page({
     }
     await store.ready()
     const now = new Date()
-    const selected = this.data.selected || calendar.ymd(now)
-    this.setData({
-      year: this.data.selected ? this.data.year : now.getFullYear(),
-      month: this.data.selected ? this.data.month : now.getMonth() + 1,
-      selected
-    })
-    this.render()
+    if (!this._monthReady) {
+      this._monthReady = true
+      this.setData({ year: now.getFullYear(), month: now.getMonth() + 1 }, () => this.render())
+    } else {
+      this.render()
+    }
+    this.timer = setInterval(() => this.render(), 30000)
+  },
+
+  onHide() {
+    clearInterval(this.timer)
+  },
+
+  onUnload() {
+    clearInterval(this.timer)
   },
 
   render() {
-    const cells = calendar.monthGrid(this.data.year, this.data.month).map((cell) => {
-      return Object.assign({}, cell, { isToday: cell.key === calendar.ymd(new Date()), isSelected: cell.key === this.data.selected })
+    const notes = store.read().notes.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    const marked = {}
+    notes.forEach((note) => {
+      ;(note.items || []).forEach((row) => {
+        if (row.remindAt) marked[row.remindAt.slice(0, 10)] = true
+      })
     })
-    const countdowns = store.listCountdowns()
-    const notes = store.read().notes
-    const selectedInfo = calendar.describe(this.data.selected)
-    const dayItems = []
-    countdowns.forEach((item) => {
-      if (item.when === this.data.selected || item.date === this.data.selected) {
-        dayItems.push({ kind: '倒计时', title: item.title, id: item.id, type: 'count' })
-      }
+    const todayKey = calendar.ymd(new Date())
+    const cells = calendar.monthGrid(this.data.year, this.data.month).map((cell) => Object.assign({}, cell, {
+      isToday: cell.key === todayKey,
+      hasMemo: !!marked[cell.key]
+    }))
+    const all = calendar.memoCountdowns(notes)
+    this.setData({
+      cells,
+      notes,
+      countdowns: all.slice(0, 5),
+      countdownMore: all.length > 5
     })
-    notes.forEach((item) => {
-      if (item.remind === this.data.selected) {
-        dayItems.push({ kind: '便签', title: item.title, id: item.id, type: 'note' })
-      }
-    })
-    this.setData({ cells, countdowns, notes, selectedInfo, dayItems })
-  },
-
-  switchTab(event) {
-    this.setData({ tab: event.currentTarget.dataset.tab })
   },
 
   changeMonth(event) {
@@ -64,22 +66,39 @@ Page({
   pickDay(event) {
     const key = event.currentTarget.dataset.key
     const cell = this.data.cells.find((item) => item.key === key)
-    this.setData({
-      selected: key,
-      year: cell ? cell.year : this.data.year,
-      month: cell ? cell.month : this.data.month
-    })
+    if (!cell || !cell.inMonth) return
+    wx.navigateTo({ url: `/pages/memo-day/memo-day?date=${key}` })
+  },
+
+  openCounts() {
+    wx.navigateTo({ url: '/pages/memo-counts/memo-counts' })
+  },
+
+  create() {
+    wx.navigateTo({ url: '/pages/memo-edit/memo-edit?type=note' })
+  },
+
+  openNote(event) {
+    wx.navigateTo({ url: `/pages/memo-edit/memo-edit?type=note&id=${event.currentTarget.dataset.id}` })
+  },
+
+  toggle(event) {
+    store.toggleMemoItem(event.currentTarget.dataset.note, event.currentTarget.dataset.item)
     this.render()
   },
 
-  create(event) {
-    const type = event.currentTarget.dataset.type
-    const date = this.data.selected || calendar.ymd(new Date())
-    wx.navigateTo({ url: `/pages/memo-edit/memo-edit?type=${type}&date=${date}` })
+  finishCount(event) {
+    store.finishMemoItem(event.detail.noteId, event.detail.itemId)
+    this.render()
   },
 
-  openItem(event) {
-    const { type, id } = event.currentTarget.dataset
-    wx.navigateTo({ url: `/pages/memo-edit/memo-edit?type=${type}&id=${id}` })
+  cancelCount(event) {
+    store.hideMemoCountdown(event.detail.noteId, event.detail.itemId)
+    this.render()
+  },
+
+  removeCount(event) {
+    store.removeMemoItem(event.detail.noteId, event.detail.itemId)
+    this.render()
   }
 })

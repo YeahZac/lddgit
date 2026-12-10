@@ -1,15 +1,20 @@
 const store = require('../../utils/store')
+const catalog = require('../../utils/catalog')
+const remote = require('../../utils/lddRemote')
 
 Page({
-  data: { profile: {}, points: 0, couponCount: 0, orderCount: 0, postCount: 0, noteCount: 0 },
+  data: { profile: {}, points: 0, couponCount: 0, orderCount: 0, postCount: 0, noteCount: 0, copy: catalog.homeCopy() },
 
   async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 4 })
     }
     await store.ready()
+    await remote.pull()
     const data = store.read()
+    const copy = catalog.homeCopy()
     this.setData({
+      copy,
       profile: data.profile,
       points: data.points,
       couponCount: data.coupons.filter((item) => !item.used).length,

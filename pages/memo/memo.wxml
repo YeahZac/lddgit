@@ -1,78 +1,54 @@
 <view class="page">
-  <view class="seg">
-    <view class="{{tab === 'cal' ? 'on' : ''}}" data-tab="cal" bindtap="switchTab">日历</view>
-    <view class="{{tab === 'count' ? 'on' : ''}}" data-tab="count" bindtap="switchTab">倒计时</view>
-    <view class="{{tab === 'note' ? 'on' : ''}}" data-tab="note" bindtap="switchTab">便签</view>
+  <view class="card cal">
+    <view class="between month">
+      <text class="arrow" data-delta="-1" bindtap="changeMonth">上个月</text>
+      <text class="h1">{{year}}年{{month}}月</text>
+      <text class="arrow" data-delta="1" bindtap="changeMonth">下个月</text>
+    </view>
+    <view class="week">
+      <text wx:for="{{weekNames}}" wx:key="*this">{{item}}</text>
+    </view>
+    <view class="grid">
+      <view
+        class="cell {{item.inMonth ? '' : 'out'}} {{item.isToday ? 'today' : ''}}"
+        wx:for="{{cells}}"
+        wx:key="key"
+        data-key="{{item.key}}"
+        bindtap="pickDay"
+      >
+        <text class="mark" wx:if="{{item.mark}}">{{item.mark}}</text>
+        <text class="num {{item.week === '周六' || item.week === '周日' ? 'weekend' : ''}}">{{item.day}}</text>
+        <text class="sub sub-{{item.subKind}}">{{item.sub}}</text>
+        <view class="alarm" wx:if="{{item.hasMemo}}"></view>
+      </view>
+    </view>
   </view>
 
-  <block wx:if="{{tab === 'cal'}}">
-    <view class="card cal">
-      <view class="between month">
-        <text class="arrow" data-delta="-1" bindtap="changeMonth">上个月</text>
-        <text class="h1">{{year}}年{{month}}月</text>
-        <text class="arrow" data-delta="1" bindtap="changeMonth">下个月</text>
-      </view>
-      <view class="week">
-        <text wx:for="{{weekNames}}" wx:key="*this">{{item}}</text>
-      </view>
-      <view class="grid">
-        <view
-          class="cell {{item.inMonth ? '' : 'out'}} {{item.isToday ? 'today' : ''}} {{item.isSelected ? 'picked' : ''}}"
-          wx:for="{{cells}}"
-          wx:key="key"
-          data-key="{{item.key}}"
-          bindtap="pickDay"
-        >
-          <text class="mark" wx:if="{{item.mark}}">{{item.mark}}</text>
-          <text class="num {{item.week === '周六' || item.week === '周日' ? 'weekend' : ''}}">{{item.day}}</text>
-          <text class="sub sub-{{item.subKind}}">{{item.sub}}</text>
-        </view>
-      </view>
-    </view>
-    <view class="card" wx:if="{{selectedInfo}}">
-      <view class="between">
-        <view>
-          <text class="h1">{{selectedInfo.month}}月{{selectedInfo.day}}日 {{selectedInfo.week}}</text>
-          <view class="muted">{{selectedInfo.lunarText}} {{selectedInfo.jieqi}}</view>
-        </view>
-      </view>
-      <view class="day-item" wx:for="{{dayItems}}" wx:key="id" data-type="{{item.type}}" data-id="{{item.id}}" bindtap="openItem">
-        <text class="kind">{{item.kind}}</text>
-        <text>{{item.title}}</text>
-      </view>
-      <view class="muted" wx:if="{{!dayItems.length}}">这一天还没有倒计时或提醒</view>
-    </view>
-  </block>
+  <view class="between block-head">
+    <text class="block-title">倒计时</text>
+    <text class="more" bindtap="openCounts">更多</text>
+  </view>
+  <countdown-list
+    list="{{countdowns}}"
+    bind:finish="finishCount"
+    bind:cancel="cancelCount"
+    bind:remove="removeCount"
+  />
 
-  <block wx:if="{{tab === 'count'}}">
-    <view class="card count" wx:for="{{countdowns}}" wx:key="id" data-type="count" data-id="{{item.id}}" bindtap="openItem">
-      <view>
-        <text class="h1">{{item.title}}</text>
-        <view class="muted">{{item.when}} {{item.repeat ? '每年' : ''}} {{item.note}}</view>
+  <view class="block-title">备忘录</view>
+  <view class="board" wx:if="{{notes.length}}">
+    <view class="sticky" wx:for="{{notes}}" wx:key="id" data-id="{{item.id}}" bindtap="openNote">
+      <text class="sticky-title">{{item.title}}</text>
+      <view class="todo" wx:for="{{item.items}}" wx:for-item="row" wx:key="id">
+        <text class="box {{row.done ? 'on' : ''}}" data-note="{{item.id}}" data-item="{{row.id}}" catchtap="toggle">{{row.done ? '✓' : ''}}</text>
+        <text class="todo-text {{row.done ? 'done' : ''}}">{{row.text}}</text>
       </view>
-      <view class="days {{item.days < 0 ? 'past' : ''}}">
-        <text class="label">{{item.label}}</text>
-        <text class="num">{{item.abs}}</text>
-        <text class="label">天</text>
-      </view>
+      <text class="edit">编辑</text>
     </view>
-    <view class="empty" wx:if="{{!countdowns.length}}">还没有倒计时。生日、复诊、节日都可以记在这里。</view>
-  </block>
+  </view>
+  <view class="empty" wx:else>还没有备忘。点下面新建一条待办。</view>
 
-  <block wx:if="{{tab === 'note'}}">
-    <view class="notes">
-      <view class="note" wx:for="{{notes}}" wx:key="id" data-type="note" data-id="{{item.id}}" bindtap="openItem">
-        <text class="note-title">{{item.title}}</text>
-        <text class="note-body">{{item.content || '暂无正文'}}</text>
-        <image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFill" />
-        <text class="muted" wx:if="{{item.remind}}">提醒 {{item.remind}}</text>
-      </view>
-    </view>
-    <view class="empty" wx:if="{{!notes.length}}">便签适合记短事，比如明天要买的东西。</view>
-  </block>
-
-  <view class="actions">
-    <view class="act" data-type="note" bindtap="create">写便签</view>
-    <view class="act solid" data-type="count" bindtap="create">记倒计时</view>
+  <view class="add-bar">
+    <view class="add-btn" bindtap="create">＋ 添加新事件</view>
   </view>
 </view>
