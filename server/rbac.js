@@ -11,19 +11,22 @@ const OPS_ORG_CODE = 'leduo'
 const OPS_ORG_NAME = '乐多多'
 
 const MODULES = [
-  { key: 'home', group: '首页', label: '文案与入口' },
-  { key: 'banners', group: '首页', label: '轮播' },
-  { key: 'coupons', group: '首页', label: '消费领券' },
-  { key: 'checkin', group: '首页', label: '签到领豆' },
-  { key: 'steps', group: '首页', label: '步数兑换' },
-  { key: 'goods', group: '首页', label: '限时兑换' },
-  { key: 'lottery', group: '首页', label: '抽奖' },
-  { key: 'draws', group: '首页', label: '中奖记录' },
-  { key: 'blessings', group: '祝福', label: '祝福模板' },
-  { key: 'moods', group: '心情', label: '心情标签' },
+  { key: 'overview', group: '概览', label: '数据概览' },
+  { key: 'home', group: '内容', label: '文案与入口' },
+  { key: 'banners', group: '内容', label: '轮播' },
+  { key: 'coupons', group: '内容', label: '消费领券' },
+  { key: 'checkin', group: '内容', label: '签到领豆' },
+  { key: 'steps', group: '内容', label: '步数兑换' },
+  { key: 'goods', group: '内容', label: '限时兑换' },
+  { key: 'lottery', group: '内容', label: '抽奖' },
+  { key: 'draws', group: '内容', label: '中奖记录' },
+  { key: 'memo', group: '内容', label: '备忘规则' },
+  { key: 'blessings', group: '内容', label: '祝福模板' },
+  { key: 'moods', group: '内容', label: '心情标签' },
+  { key: 'mine', group: '内容', label: '我的页文案' },
   { key: 'users', group: '用户', label: '小程序用户' },
   { key: 'bendCoupons', group: 'B端', label: '领券管理' },
-  { key: 'bendUsers', group: '账号', label: 'B端公司' },
+  { key: 'bendUsers', group: 'B端', label: 'B端公司' },
   { key: 'bendStaff', group: '账号', label: 'B端账号' },
   { key: 'staff', group: '账号', label: '账号与权限' }
 ]
@@ -40,7 +43,7 @@ const BUILTIN_ROLES = {
   },
   company: {
     name: '公司管理员',
-    modules: ['bendUsers', 'bendStaff', 'bendCoupons', 'users']
+    modules: ['overview', 'bendUsers', 'bendStaff', 'bendCoupons', 'users']
   }
 }
 
@@ -599,6 +602,9 @@ function guard(method, url, admin) {
     if (!admin.isSuper && !(admin.permissions || []).includes('bendUsers') && !(admin.permissions || []).includes('staff')) {
       throw fail('无权限访问该模块', 403)
     }
+    return
+  }
+  if (url === '/api/admin/overview') {
     return
   }
   if (url.startsWith('/api/admin/users')) {

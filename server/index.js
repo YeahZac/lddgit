@@ -8,6 +8,7 @@ const rbac = require('./rbac')
 const cos = require('./cos')
 const users = require('./users')
 const bendCoupons = require('./bendCoupons')
+const overview = require('./overview')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -79,6 +80,14 @@ function sendFile(res, filePath, type) {
 async function handleConsole(req, res, url) {
   if (req.method === 'GET' && (url === '/admin' || url === '/admin/')) {
     sendFile(res, path.join(__dirname, 'public/admin/index.html'), 'text/html; charset=utf-8')
+    return true
+  }
+  if (req.method === 'GET' && url === '/admin/admin.css') {
+    sendFile(res, path.join(__dirname, 'public/admin/admin.css'), 'text/css; charset=utf-8')
+    return true
+  }
+  if (req.method === 'GET' && url === '/admin/app.js') {
+    sendFile(res, path.join(__dirname, 'public/admin/app.js'), 'application/javascript; charset=utf-8')
     return true
   }
   if (req.method === 'GET' && url === '/api/catalog') {
@@ -196,6 +205,10 @@ async function handleConsole(req, res, url) {
     }
     await cos.deleteObject(key)
     send(res, 200, { code: 0, data: { ok: true } })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/overview') {
+    send(res, 200, { code: 0, data: await overview.overview(admin) })
     return true
   }
   if (req.method === 'GET' && url === '/api/admin/users') {

@@ -1,0 +1,904 @@
+
+(() => {
+  const TOKEN_KEY = 'ldd_admin_token'
+  const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
+  const titles = {
+    overview: '数据概览', home: '文案与入口', banners: '轮播', coupons: '消费领券', checkin: '签到领豆',
+    steps: '步数兑换', goods: '限时兑换', lottery: '抽奖', draws: '中奖记录', memo: '备忘规则',
+    blessings: '祝福模板', moods: '心情标签', mine: '我的页文案', users: '小程序用户',
+    bendCoupons: '领券管理', bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
+  }
+  const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'blessings', 'moods', 'mine']
+  const NAV_TREE = [
+    { key: 'overview', label: '概览', solo: true },
+    {
+      key: 'content', label: '内容运营', children: [
+        'home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'memo', 'blessings', 'moods', 'mine'
+      ]
+    },
+    { key: 'usersGroup', label: '用户', children: ['users'] },
+    { key: 'bend', label: 'B端业务', children: ['bendCoupons', 'bendUsers'] },
+    { key: 'account', label: '账号权限', children: ['bendStaff', 'staff'] }
+  ]
+
+  let meAdmin = null
+  let moduleCatalog = []
+  let doc = null
+  let view = 'overview'
+  let openGroups = { content: true, usersGroup: true, bend: true, account: true }
+  let userQuery = { q: '', channel: '', status: '', page: 1 }
+  let bendCouponCache = []
+
+  function token() { return localStorage.getItem(TOKEN_KEY) || '' }
+  async function api(path, method, body) {
+    const res = await fetch(BASE + path, {
+      method: method || 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+      body: body ? JSON.stringify(body) : undefined
+    })
+    const json = await res.json().catch(() => ({}))
+    if (res.status === 401) {
+      localStorage.removeItem(TOKEN_KEY)
+      showLogin()
+      throw new Error(json.msg || '请重新登录')
+    }
+    if (!res.ok || json.code) throw new Error(json.msg || '请求失败')
+    return json.data
+  }
+
+  function showLogin() {
+    document.getElementById('loginView').hidden = false
+    document.getElementById('app').hidden = true
+  }
+  function showApp() {
+    document.getElementById('loginView').hidden = true
+    document.getElementById('app').hidden = false
+  }
+
+  function field(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+  }
+
+  function displayImage(value) {
+    const src = String(value || '').trim()
+    if (!src) return ''
+    if (/^https?:\/\//i.test(src) || src.indexOf('data:') === 0) return src
+    if (src.indexOf('/api/media') === 0) return BASE + src
+    const key = src.replace(/^\/uploads\//, '')
+    return `${BASE}/api/media?key=${encodeURIComponent(key)}`
+  }
+
+  function imgCell(value, attrs, wide) {
+    const stored = String(value || '')
+    const src = displayImage(stored)
+    const preview = src
+      ? `<img class="thumb ${wide ? 'wide' : ''}" src="${field(src)}" />`
+      : `<div class="img-empty">无图</div>`
+    return `<div class="img-cell">${preview}<div class="img-actions">
+      <button class="ghost" type="button" data-upload ${attrs}>上传</button>
+      <button class="danger" type="button" data-clear-img ${attrs} ${stored ? '' : 'disabled'}>清除</button>
+    </div><input type="hidden" ${attrs} data-k="image" value="${field(stored)}" /></div>`
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = reject
+      reader.readAsDataURL(file)
+    })
+  }
+
+  async function uploadImage(folder) {
+    return new Promise((resolve, reject) => {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.accept = 'image/*'
+      input.onchange = async () => {
+        const file = input.files && input.files[0]
+        if (!file) return reject(new Error('没有选择图片'))
+        try {
+          const dataUrl = await readFileAsDataUrl(file)
+          resolve(await api('/api/admin/upload', 'POST', {
+            folder, filename: file.name, mime: file.type || 'image/jpeg', data: dataUrl
+          }))
+        } catch (err) { reject(err) }
+      }
+      input.click()
+    })
+  }
+
+  function canSee(name) {
+    if (!meAdmin) return false
+    if (name === 'overview') return true
+    const key = name
+    const perms = meAdmin.permissions || []
+    if (!meAdmin.isSuper && perms.indexOf(key) < 0) return false
+    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo') return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+    if (name === 'users' || name === 'bendCoupons') return meAdmin.isSuper || perms.indexOf(name) >= 0
+    return true
+  }
+
+  function host() { return document.getElementById('viewHost') }
+
+  function openModal(html) {
+    const el = document.getElementById('modalHost')
+    el.innerHTML = html
+    el.hidden = false
+  }
+  function closeModal() {
+    const el = document.getElementById('modalHost')
+    el.hidden = true
+    el.innerHTML = ''
+  }
+  function openDrawer(html) {
+    const el = document.getElementById('drawerHost')
+    el.innerHTML = html
+    el.hidden = false
+  }
+  function closeDrawer() {
+    const el = document.getElementById('drawerHost')
+    el.hidden = true
+    el.innerHTML = ''
+  }
+
+  function renderNav() {
+    const nav = document.getElementById('sideNav')
+    nav.innerHTML = NAV_TREE.map((group) => {
+      if (group.solo) {
+        if (!canSee(group.key)) return ''
+        return `<button class="nav-solo ${view === group.key ? 'on' : ''}" type="button" data-view="${group.key}">${group.label}</button>`
+      }
+      const kids = group.children.filter(canSee)
+      if (!kids.length) return ''
+      const open = openGroups[group.key]
+      return `<div class="nav-group ${open ? 'open' : ''}" data-group="${group.key}">
+        <button class="nav-l1 ${open ? 'open' : ''}" type="button" data-toggle="${group.key}">
+          <span>${group.label}</span><span class="chev">▾</span>
+        </button>
+        <div class="nav-l2">
+          ${kids.map((key) => `<button type="button" data-view="${key}" class="${view === key ? 'on' : ''}">${titles[key]}</button>`).join('')}
+        </div>
+      </div>`
+    }).join('')
+  }
+
+  function checks(name, selected, only) {
+    const source = only
+      ? moduleCatalog.filter((item) => only.indexOf(item.key) >= 0)
+      : moduleCatalog.filter((item) => item.key !== 'staff' && item.key !== 'overview')
+    const groups = []
+    source.forEach((item) => {
+      let group = groups.find((row) => row.name === item.group)
+      if (!group) { group = { name: item.group, items: [] }; groups.push(group) }
+      group.items.push(item)
+    })
+    return groups.map((group) => `
+      <div style="margin-bottom:8px">
+        <div class="hint">${group.name}</div>
+        ${group.items.map((item) => `
+          <label style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 6px 0;font-size:13px">
+            <input type="checkbox" data-${name}="${item.key}" ${selected.indexOf(item.key) >= 0 ? 'checked' : ''} style="width:auto;height:auto" />
+            ${item.label}
+          </label>`).join('')}
+      </div>`).join('')
+  }
+
+  async function renderOverview() {
+    const data = await api('/api/admin/overview')
+    const metrics = (data.metrics || []).map((item) => `
+      <div class="metric"><div class="label">${field(item.label)}</div><div class="value">${item.value}</div></div>`).join('')
+    const shortcuts = (data.shortcuts || []).filter((item) => canSee(item.view)).map((item) => `
+      <button class="shortcut" type="button" data-view="${item.view}">${field(item.label)}</button>`).join('')
+    const todos = (data.todos || []).map((item) => `
+      <div class="todo-row">
+        <span>${field(item.label)}</span>
+        <button class="ghost" type="button" data-view="${item.view}">${item.value}</button>
+      </div>`).join('')
+    host().innerHTML = `
+      <div class="crumb">${data.scope === 'ops' ? '全站' : field(data.organizationName || '本公司')} · 真实统计</div>
+      <div class="grid-metrics">${metrics}</div>
+      <div class="layout-2">
+        <div class="panel">
+          <h2 style="margin:0 0 12px;font-size:16px">常用功能</h2>
+          <div class="shortcut-grid">${shortcuts || '<div class="hint">暂无快捷入口</div>'}</div>
+        </div>
+        <div class="panel">
+          <h2 style="margin:0 0 12px;font-size:16px">待办</h2>
+          ${todos || '<div class="hint">暂无待办</div>'}
+        </div>
+      </div>`
+  }
+
+  function renderHome() {
+    const home = doc.home
+    host().innerHTML = `
+      <p class="hint">这些文案会出现在小程序对应位置。改完点右上角保存。</p>
+      <div class="grid-2">
+        ${Object.keys(home).map((key) => `
+          <div><label>${key}</label><input data-home="${key}" value="${field(home[key])}" /></div>`).join('')}
+      </div>`
+  }
+  function renderMemo() {
+    host().innerHTML = `<div class="panel"><p class="hint">备忘目前保存在用户本机。后台只说明规则：事项可勾选完成；倒数日可取消提醒；删除前请确认。</p></div>`
+  }
+  function renderMine() {
+    const home = doc.home
+    const keys = ['mineTitle', 'ordersEntry', 'addressEntry', 'ledgerEntry', 'ordersEmpty']
+    host().innerHTML = `<div class="grid-2">${keys.map((key) => `
+      <div><label>${key}</label><input data-home="${key}" value="${field(home[key] || '')}" /></div>`).join('')}</div>`
+  }
+  function renderBanners() {
+    const rows = doc.banners.map((item, index) => `
+      <tr>
+        <td>${imgCell(item.image, `data-b="${index}"`, true)}</td>
+        <td><input data-b="${index}" data-k="kicker" value="${field(item.kicker)}" /></td>
+        <td><input data-b="${index}" data-k="title" value="${field(item.title)}" /></td>
+        <td><input data-b="${index}" data-k="sub" value="${field(item.sub)}" /></td>
+        <td><select data-b="${index}" data-k="theme">${['gold','red','ink'].map((t)=>`<option ${item.theme===t?'selected':''}>${t}</option>`).join('')}</select></td>
+        <td><input data-b="${index}" data-k="url" value="${field(item.url)}" /></td>
+        <td><button class="danger" type="button" data-del-b="${index}">删除</button></td>
+      </tr>`).join('')
+    host().innerHTML = `<p class="hint">有图显示图片轮播；没图用配色底。</p>
+      <table><thead><tr><th>图片</th><th>角标</th><th>标题</th><th>副标题</th><th>颜色</th><th>跳转</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tools"><button class="ghost" type="button" id="addBanner">加一条轮播</button></div>`
+  }
+  function renderSteps() {
+    const rows = doc.steps.map((item, index) => `
+      <tr>
+        <td><input data-s="${index}" data-k="steps" type="number" value="${item.steps}" /></td>
+        <td><input data-s="${index}" data-k="gain" type="number" value="${item.gain}" /></td>
+        <td><button class="danger" type="button" data-del-s="${index}">删除</button></td>
+      </tr>`).join('')
+    host().innerHTML = `<table><thead><tr><th>步数</th><th>乐豆</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tools"><button class="ghost" type="button" id="addStep">加一档</button></div>`
+  }
+  function renderBlessings() {
+    const themes = ['dawn','sun','night','rose','term','fest','birth','gift']
+    const rows = doc.blessings.map((item, index) => `
+      <tr>
+        <td>${imgCell(item.image, `data-bl="${index}"`)}</td>
+        <td><input data-bl="${index}" data-k="cat" value="${field(item.cat)}" /></td>
+        <td><input data-bl="${index}" data-k="kicker" value="${field(item.kicker)}" /></td>
+        <td><input data-bl="${index}" data-k="title" value="${field(item.title)}" /></td>
+        <td><select data-bl="${index}" data-k="theme">${themes.map((t)=>`<option ${item.theme===t?'selected':''}>${t}</option>`).join('')}</select></td>
+        <td><textarea data-bl="${index}" data-k="lines">${field(item.lines.join('\n'))}</textarea></td>
+        <td><button class="danger" type="button" data-del-bl="${index}">删除</button></td>
+      </tr>`).join('')
+    host().innerHTML = `<table><thead><tr><th>图片</th><th>分类</th><th>角标</th><th>标题</th><th>配色</th><th>句子</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tools"><button class="ghost" type="button" id="addBless">加一条祝福</button></div>`
+  }
+  function renderMoods() {
+    const rows = doc.moods.map((item, index) => `
+      <tr>
+        <td><input data-m="${index}" data-k="name" value="${field(item.name)}" /></td>
+        <td><input data-m="${index}" data-k="color" value="${field(item.color)}" /></td>
+        <td><button class="danger" type="button" data-del-m="${index}">删除</button></td>
+      </tr>`).join('')
+    host().innerHTML = `<table><thead><tr><th>名称</th><th>颜色</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tools"><button class="ghost" type="button" id="addMood">加一个心情</button></div>`
+  }
+  function renderGoods() {
+    const rows = doc.goods.map((item, index) => `
+      <tr>
+        <td>${imgCell(item.image, `data-g="${index}"`)}</td>
+        <td><input data-g="${index}" data-k="id" value="${field(item.id)}" /></td>
+        <td><input data-g="${index}" data-k="name" value="${field(item.name)}" /></td>
+        <td><input data-g="${index}" data-k="spec" value="${field(item.spec)}" /></td>
+        <td><input data-g="${index}" data-k="points" type="number" value="${item.points}" /></td>
+        <td><input data-g="${index}" data-k="listPoints" type="number" value="${item.listPoints}" /></td>
+        <td><input data-g="${index}" data-k="stock" type="number" value="${item.stock}" /></td>
+        <td><input data-g="${index}" data-k="cycleHours" type="number" value="${item.cycleHours}" /></td>
+        <td><select data-g="${index}" data-k="cover">${['paper','wipe','towel','kitchen'].map((c)=>`<option ${item.cover===c?'selected':''}>${c}</option>`).join('')}</select></td>
+        <td><select data-g="${index}" data-k="scope"><option value="paper" ${item.scope==='towel'?'':'selected'}>纸品</option><option value="towel" ${item.scope==='towel'?'selected':''}>毛巾</option></select></td>
+        <td><button class="danger" type="button" data-del-g="${index}">删除</button></td>
+      </tr>`).join('')
+    host().innerHTML = `<table><thead><tr><th>图片</th><th>编号</th><th>名称</th><th>规格</th><th>乐豆</th><th>原价</th><th>库存</th><th>周期</th><th>封面</th><th>范围</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tools"><button class="ghost" type="button" id="addGoods">加一件商品</button></div>`
+  }
+  function renderCoupons() {
+    const rows = doc.coupons.map((item, index) => `
+      <tr>
+        <td><input data-c="${index}" data-k="name" value="${field(item.name)}" /></td>
+        <td><input data-c="${index}" data-k="off" type="number" value="${item.off}" /></td>
+        <td><input data-c="${index}" data-k="min" type="number" value="${item.min}" /></td>
+        <td><input data-c="${index}" data-k="scopeText" value="${field(item.scopeText)}" /></td>
+        <td><input data-c="${index}" data-k="goods" value="${field((item.goods||[]).join(','))}" /></td>
+        <td><button class="danger" type="button" data-del-c="${index}">删除</button></td>
+      </tr>`).join('')
+    host().innerHTML = `<p class="hint">这是首页「消费领券」平台券。门店/渠道券请到 B端业务 · 领券管理。</p>
+      <table><thead><tr><th>名称</th><th>减免</th><th>门槛</th><th>范围文案</th><th>商品编号</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tools"><button class="ghost" type="button" id="addCoupon">加一张券</button></div>`
+  }
+  function renderCheckin() {
+    host().innerHTML = `<div class="panel"><label>连续签到乐豆（逗号分隔）</label>
+      <input id="checkinGains" value="${field(doc.checkinGains.join(','))}" /></div>`
+  }
+  function renderLottery() {
+    const lottery = doc.lottery
+    const rows = lottery.prizes.map((item, index) => `
+      <tr>
+        <td>${imgCell(item.image, `data-p="${index}"`)}</td>
+        <td><input data-p="${index}" data-k="name" value="${field(item.name)}" /></td>
+        <td><select data-p="${index}" data-k="type">
+          <option value="points" ${item.type==='points'?'selected':''}>乐豆</option>
+          <option value="goods" ${item.type==='goods'?'selected':''}>实物</option>
+          <option value="empty" ${item.type==='empty'?'selected':''}>谢谢参与</option>
+        </select></td>
+        <td><input data-p="${index}" data-k="value" type="number" value="${item.value}" /></td>
+        <td><input data-p="${index}" data-k="goodsId" value="${field(item.goodsId||'')}" /></td>
+        <td><input data-p="${index}" data-k="weight" type="number" value="${item.weight}" /></td>
+        <td><input data-p="${index}" data-k="stock" type="number" value="${item.stock}" /></td>
+        <td><select data-p="${index}" data-k="status"><option value="on" ${item.status!=='off'?'selected':''}>上架</option><option value="off" ${item.status==='off'?'selected':''}>下架</option></select></td>
+        <td><button class="danger" type="button" data-del-p="${index}">删除</button></td>
+      </tr>`).join('')
+    host().innerHTML = `<div class="grid-2">
+        <div><label>每次消耗乐豆</label><input id="lotteryCost" type="number" value="${lottery.cost}" /></div>
+        <div><label>每日次数</label><input id="lotteryLimit" type="number" value="${lottery.dailyLimit}" /></div>
+        <div><label>标题</label><input id="lotteryTitle" value="${field(lottery.title)}" /></div>
+      </div>
+      <table><thead><tr><th>图片</th><th>名称</th><th>类型</th><th>面值</th><th>商品编号</th><th>权重</th><th>库存</th><th>状态</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tools"><button class="ghost" type="button" id="addPrize">加一个奖</button></div>`
+  }
+  async function renderDraws() {
+    const data = await api('/api/admin/draws?limit=50')
+    const rows = (data.list || []).map((item) => `
+      <tr><td>${field(item.createdAt||item.created_at||'')}</td><td>${field(item.clientId||'')}</td>
+      <td>${field(item.prizeName||'')}</td><td>${field(item.prizeType||'')}</td><td>${item.prizeValue||0}</td></tr>`).join('')
+    host().innerHTML = `<table><thead><tr><th>时间</th><th>用户</th><th>奖品</th><th>类型</th><th>面值</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5">还没有人抽过</td></tr>'}</tbody></table>`
+  }
+
+  async function renderUsers() {
+    const qs = new URLSearchParams({
+      q: userQuery.q || '', channel: userQuery.channel || '', status: userQuery.status || '',
+      page: String(userQuery.page || 1), pageSize: '20'
+    })
+    const data = await api('/api/admin/users?' + qs.toString())
+    const rows = (data.list || []).map((item) => `
+      <tr>
+        <td>${item.avatar ? `<img class="thumb" src="${field(item.avatar)}" />` : '<div class="img-empty">无</div>'}</td>
+        <td>${field(item.nickName)}<div class="hint">${field(item.profileHint)}</div></td>
+        <td style="max-width:140px;word-break:break-all">${field(item.openid)}</td>
+        <td>${field(item.phone || '—')}</td>
+        <td>${item.points}</td>
+        <td>${field(item.organizationName || item.channel || '未归因')}</td>
+        <td>${item.orderCount} / ${item.couponCount}</td>
+        <td>${field(item.lastActiveAt)}</td>
+        <td>${item.status === 'disabled' ? '停用' : '正常'}</td>
+        <td>
+          <button class="ghost" type="button" data-user-detail="${encodeURIComponent(JSON.stringify(item))}">详情</button>
+          <button class="ghost" type="button" data-user-status="${field(item.openid)}" data-status="${item.status === 'disabled' ? 'active' : 'disabled'}">${item.status === 'disabled' ? '启用' : '停用'}</button>
+        </td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px">
+        <input id="userQ" placeholder="搜昵称/openid/手机/渠道" value="${field(userQuery.q)}" style="min-width:220px" />
+        <input id="userChannel" placeholder="渠道名称" value="${field(userQuery.channel)}" />
+        <select id="userStatus">
+          <option value="">全部状态</option>
+          <option value="active" ${userQuery.status==='active'?'selected':''}>正常</option>
+          <option value="disabled" ${userQuery.status==='disabled'?'selected':''}>停用</option>
+        </select>
+        <button class="ghost" type="button" id="userSearch">查询</button>
+      </div>
+      <div class="panel" style="padding:0;overflow:auto">
+        <table>
+          <thead><tr><th>头像</th><th>昵称</th><th>openid</th><th>手机</th><th>乐豆</th><th>渠道</th><th>订单/券</th><th>最近活跃</th><th>状态</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="10">暂无用户</td></tr>'}</tbody>
+        </table>
+      </div>
+      <div class="tools">
+        <span class="hint">共 ${data.total || 0} 人 · 第 ${data.page || 1} 页</span>
+        <button class="ghost" type="button" id="userPrev" ${Number(data.page)<=1?'disabled':''}>上一页</button>
+        <button class="ghost" type="button" id="userNext" ${(Number(data.page)*Number(data.pageSize))>=Number(data.total||0)?'disabled':''}>下一页</button>
+      </div>`
+  }
+
+  async function renderBendCoupons() {
+    const data = await api('/api/admin/bend-coupons')
+    bendCouponCache = data.list || []
+    let orgOptions = ''
+    if (meAdmin && (meAdmin.isSuper || meAdmin.isOpsOrg)) {
+      const orgs = await api('/api/admin/organizations')
+      orgOptions = (orgs.list || []).filter((item) => !item.isOps)
+        .map((item) => `<option value="${item.id}">${field(item.name)}</option>`).join('')
+    }
+    const rows = bendCouponCache.map((item) => `
+      <tr>
+        <td>${item.qrPath ? `<img class="thumb" src="${field(item.qrPath)}" />` : '<div class="img-empty">码</div>'}</td>
+        <td>${field(item.name)}<div class="hint">${field(item.organizationName)}</div></td>
+        <td>减 ${item.off}<div class="hint">满 ${item.min}</div></td>
+        <td>${item.expireHours}h</td>
+        <td>${item.claimMode === 'random' ? `随机 ${item.randomRate}%` : '直接领取'}</td>
+        <td>${item.stock < 0 ? '不限' : item.stock} / ${item.claimedCount}</td>
+        <td>${item.status === 'off' ? '下架' : '上架'}</td>
+        <td>
+          <button class="ghost" type="button" data-coupon-qr="${field(item.id)}">小程序码</button>
+          <button class="ghost" type="button" data-coupon-off="${field(item.id)}" data-status="${item.status==='off'?'on':'off'}">${item.status==='off'?'上架':'下架'}</button>
+          <button class="danger" type="button" data-coupon-del="${field(item.id)}">删除</button>
+        </td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px">
+        <button class="primary" type="button" id="openCreateCoupon">创建优惠券</button>
+      </div>
+      <div class="panel" style="padding:0;overflow:auto">
+        <table>
+          <thead><tr><th>码</th><th>名称</th><th>减免/门槛</th><th>失效</th><th>领取</th><th>库存</th><th>状态</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="8">还没有券</td></tr>'}</tbody>
+        </table>
+      </div>
+      <template id="couponOrgOptions">${orgOptions}</template>`
+  }
+
+  async function renderBendUsers() {
+    const data = await api('/api/admin/bend-users')
+    const rows = (data.list || []).map((item) => `
+      <tr>
+        <td>${field(item.organization.name)}</td>
+        <td>${field(item.organization.channelCode || item.organization.code)}</td>
+        <td>${field(item.organization.status === 'active' ? '正常' : '停用')}</td>
+        <td>${(item.staff || []).map((user) => field(user.username)).join('、') || '—'}</td>
+        <td>
+          ${item.organization.isOps ? '' : `<button class="ghost" type="button" data-org-qr="${item.organization.id}">渠道码</button>`}
+          ${item.organization.isOps ? '' : `<button class="danger" type="button" data-del-org="${item.organization.id}">删除</button>`}
+        </td>
+      </tr>`).join('')
+    host().innerHTML = `
+      ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openCreateBend">开通公司</button></div>` : ''}
+      <div class="panel" style="padding:0;overflow:auto">
+        <table><thead><tr><th>公司</th><th>渠道码</th><th>状态</th><th>账号</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5">还没有公司</td></tr>'}</tbody></table>
+      </div>`
+  }
+
+  async function renderBendStaff() {
+    const [staff, orgs, roles] = await Promise.all([
+      api('/api/admin/staff?kind=bend'), api('/api/admin/organizations'), api('/api/admin/roles')
+    ])
+    const rows = (staff.list || []).map((user) => `
+      <tr>
+        <td>${field(user.username)}</td><td>${field(user.displayName)}</td><td>${field(user.organizationName)}</td>
+        <td>${field(user.roleName)}</td><td>${user.status === 'active' ? '正常' : '停用'}</td>
+        <td>
+          <button class="ghost" type="button" data-off-user="${user.id}" data-status="${user.status==='active'?'disabled':'active'}">${user.status==='active'?'停用':'启用'}</button>
+          <button class="danger" type="button" data-del-user="${user.id}">删除</button>
+        </td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openCreateStaff">添加账号</button></div>
+      <div class="panel" style="padding:0;overflow:auto">
+        <table><thead><tr><th>账号</th><th>姓名</th><th>公司</th><th>角色</th><th>状态</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6">还没有 B 端账号</td></tr>'}</tbody></table>
+      </div>
+      <template id="staffMeta">${field(JSON.stringify({
+        orgs: (orgs.list || []).filter((org) => !org.isOps),
+        roles: (roles.list || []).filter((role) => role.code !== 'super_admin')
+      }))}</template>`
+  }
+
+  async function renderStaff() {
+    const [roles, staff] = await Promise.all([api('/api/admin/roles'), api('/api/admin/staff?kind=ops')])
+    const roleRows = (roles.list || []).map((role) => `
+      <tr>
+        <td>${field(role.name)}${role.builtin ? '（内置）' : ''}</td>
+        <td>${(role.modules || []).map((key) => { const hit = moduleCatalog.find((item) => item.key === key); return hit ? hit.label : key }).join('、')}</td>
+        <td>${role.builtin ? '' : `<button class="danger" type="button" data-del-role="${role.id}">删除</button>`}</td>
+      </tr>`).join('')
+    const userRows = (staff.list || []).map((user) => `
+      <tr><td>${field(user.username)}</td><td>${field(user.displayName)}</td><td>${field(user.roleName)}</td><td>${user.isSuper ? '是' : ''}</td></tr>`).join('')
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openCreateRole">添加角色</button></div>
+      <div class="panel" style="padding:0;overflow:auto;margin-bottom:16px">
+        <table><thead><tr><th>角色</th><th>权限</th><th></th></tr></thead><tbody>${roleRows}</tbody></table>
+      </div>
+      <div class="panel" style="padding:0;overflow:auto">
+        <table><thead><tr><th>账号</th><th>姓名</th><th>角色</th><th>超管</th></tr></thead>
+        <tbody>${userRows || '<tr><td colspan="4">还没有运营账号</td></tr>'}</tbody></table>
+      </div>`
+  }
+
+  function readTable() {
+    if (!doc) return
+    document.querySelectorAll('[data-home]').forEach((input) => { doc.home[input.dataset.home] = input.value })
+    document.querySelectorAll('[data-b][data-k]').forEach((input) => { doc.banners[Number(input.dataset.b)][input.dataset.k] = input.value })
+    document.querySelectorAll('[data-s][data-k]').forEach((input) => { doc.steps[Number(input.dataset.s)][input.dataset.k] = input.value })
+    document.querySelectorAll('[data-bl][data-k]').forEach((input) => {
+      const item = doc.blessings[Number(input.dataset.bl)]
+      if (input.dataset.k === 'lines') item.lines = input.value.split('\n')
+      else item[input.dataset.k] = input.value
+    })
+    document.querySelectorAll('[data-m][data-k]').forEach((input) => { doc.moods[Number(input.dataset.m)][input.dataset.k] = input.value })
+    document.querySelectorAll('[data-g][data-k]').forEach((input) => { doc.goods[Number(input.dataset.g)][input.dataset.k] = input.value })
+    document.querySelectorAll('[data-c][data-k]').forEach((input) => {
+      const item = doc.coupons[Number(input.dataset.c)]
+      if (input.dataset.k === 'goods') item.goods = input.value.split(',').map((s) => s.trim()).filter(Boolean)
+      else item[input.dataset.k] = input.value
+    })
+    const gains = document.getElementById('checkinGains')
+    if (gains) doc.checkinGains = gains.value.split(',').map((s) => Number(s.trim())).filter((n) => n > 0)
+    const cost = document.getElementById('lotteryCost')
+    if (cost) {
+      doc.lottery.cost = Number(cost.value)
+      doc.lottery.dailyLimit = Number(document.getElementById('lotteryLimit').value)
+      doc.lottery.title = document.getElementById('lotteryTitle').value
+    }
+    document.querySelectorAll('[data-p][data-k]').forEach((input) => {
+      doc.lottery.prizes[Number(input.dataset.p)][input.dataset.k] = input.value
+    })
+  }
+
+  async function render() {
+    document.getElementById('title').textContent = titles[view] || view
+    document.getElementById('saveBtn').hidden = SAVE_VIEWS.indexOf(view) < 0
+    renderNav()
+    document.getElementById('appErr').textContent = ''
+    try {
+      if (view === 'overview') await renderOverview()
+      else if (view === 'home') renderHome()
+      else if (view === 'memo') renderMemo()
+      else if (view === 'mine') renderMine()
+      else if (view === 'banners') renderBanners()
+      else if (view === 'steps') renderSteps()
+      else if (view === 'blessings') renderBlessings()
+      else if (view === 'moods') renderMoods()
+      else if (view === 'goods') renderGoods()
+      else if (view === 'coupons') renderCoupons()
+      else if (view === 'checkin') renderCheckin()
+      else if (view === 'lottery') renderLottery()
+      else if (view === 'draws') await renderDraws()
+      else if (view === 'users') await renderUsers()
+      else if (view === 'bendCoupons') await renderBendCoupons()
+      else if (view === 'bendUsers') await renderBendUsers()
+      else if (view === 'bendStaff') await renderBendStaff()
+      else if (view === 'staff') await renderStaff()
+    } catch (err) {
+      host().innerHTML = `<div class="panel"><div class="err">${field(err.message)}</div></div>`
+    }
+  }
+
+  function go(name) {
+    if (!canSee(name)) return
+    if (SAVE_VIEWS.indexOf(view) >= 0) readTable()
+    view = name
+    render()
+  }
+
+  document.getElementById('loginForm').addEventListener('submit', async (event) => {
+    event.preventDefault()
+    document.getElementById('loginErr').textContent = ''
+    try {
+      const res = await fetch(BASE + '/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: document.getElementById('username').value,
+          password: document.getElementById('password').value
+        })
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok || json.code) throw new Error(json.msg || '登录失败')
+      localStorage.setItem(TOKEN_KEY, json.data.token)
+      meAdmin = json.data.admin
+      await boot()
+    } catch (err) {
+      document.getElementById('loginErr').textContent = err.message
+    }
+  })
+
+  document.body.addEventListener('click', async (event) => {
+    const t = event.target
+    if (t.closest && t.closest('[data-close-modal]')) { closeModal(); return }
+    if (t.closest && t.closest('[data-close-drawer]')) { closeDrawer(); return }
+    if (t.id === 'modalHost' || t.id === 'drawerHost') {
+      if (t.id === 'modalHost') closeModal()
+      if (t.id === 'drawerHost') closeDrawer()
+      return
+    }
+
+    const toggle = t.closest && t.closest('[data-toggle]')
+    if (toggle) {
+      const key = toggle.dataset.toggle
+      openGroups[key] = !openGroups[key]
+      renderNav()
+      return
+    }
+    const navBtn = t.closest && t.closest('[data-view]')
+    if (navBtn && (navBtn.closest('.nav') || navBtn.classList.contains('shortcut') || navBtn.closest('.todo-row') || navBtn.classList.contains('nav-solo'))) {
+      go(navBtn.dataset.view)
+      return
+    }
+
+    if (t.dataset.upload != null || t.hasAttribute('data-upload')) {
+      const btn = t.closest('[data-upload]')
+      if (!btn) return
+      readTable()
+      const folder = btn.hasAttribute('data-b') ? 'banners' : btn.hasAttribute('data-g') ? 'goods' : btn.hasAttribute('data-p') ? 'prizes' : 'blessings'
+      try {
+        const data = await uploadImage(folder)
+        const saved = data.path || data.url || ''
+        if (btn.hasAttribute('data-b')) doc.banners[Number(btn.dataset.b)].image = saved
+        if (btn.hasAttribute('data-g')) doc.goods[Number(btn.dataset.g)].image = saved
+        if (btn.hasAttribute('data-p')) doc.lottery.prizes[Number(btn.dataset.p)].image = saved
+        if (btn.hasAttribute('data-bl')) doc.blessings[Number(btn.dataset.bl)].image = saved
+        render()
+      } catch (err) { document.getElementById('appErr').textContent = err.message }
+      return
+    }
+    if (t.dataset.clearImg != null || t.hasAttribute('data-clear-img')) {
+      const btn = t.closest('[data-clear-img]')
+      if (!btn) return
+      readTable()
+      let current = ''
+      if (btn.hasAttribute('data-b')) current = doc.banners[Number(btn.dataset.b)].image
+      if (btn.hasAttribute('data-g')) current = doc.goods[Number(btn.dataset.g)].image
+      if (btn.hasAttribute('data-p')) current = doc.lottery.prizes[Number(btn.dataset.p)].image
+      if (btn.hasAttribute('data-bl')) current = doc.blessings[Number(btn.dataset.bl)].image
+      const clearLocal = () => {
+        if (btn.hasAttribute('data-b')) doc.banners[Number(btn.dataset.b)].image = ''
+        if (btn.hasAttribute('data-g')) doc.goods[Number(btn.dataset.g)].image = ''
+        if (btn.hasAttribute('data-p')) doc.lottery.prizes[Number(btn.dataset.p)].image = ''
+        if (btn.hasAttribute('data-bl')) doc.blessings[Number(btn.dataset.bl)].image = ''
+        render()
+      }
+      if (current) api('/api/admin/media/remove', 'POST', { path: current }).then(clearLocal).catch(clearLocal)
+      else clearLocal()
+      return
+    }
+
+    if (t.id === 'addBanner') { readTable(); doc.banners.push({ id: 'b'+Date.now().toString(36), kicker:'新', title:'新轮播', sub:'', theme:'red', image:'', url:'/pages/home/home' }); render(); return }
+    if (t.id === 'addStep') { readTable(); doc.steps.push({ steps:1000, gain:5 }); render(); return }
+    if (t.id === 'addBless') { readTable(); doc.blessings.push({ id:'bl'+Date.now().toString(36), cat:'节日', kicker:'问候', title:'新祝福', theme:'dawn', image:'', lines:['写一句祝福。'] }); render(); return }
+    if (t.id === 'addMood') { readTable(); doc.moods.push({ id:'m'+Date.now().toString(36), name:'新心情', color:'#F5F6F8' }); render(); return }
+    if (t.id === 'addGoods') { readTable(); doc.goods.push({ id:'g'+Date.now().toString(36), name:'新商品', spec:'', points:100, listPoints:120, cover:'paper', image:'', stock:10, cycleHours:24, scope:'paper' }); render(); return }
+    if (t.id === 'addCoupon') { readTable(); doc.coupons.push({ id:'c'+Date.now().toString(36), name:'新券', off:10, min:100, scopeText:'全场日用品', goods:[] }); render(); return }
+    if (t.id === 'addPrize') { readTable(); doc.lottery.prizes.push({ id:'lp'+Date.now().toString(36), name:'新奖品', type:'points', value:5, goodsId:'', image:'', weight:10, stock:-1, status:'on' }); render(); return }
+    if (t.dataset.delB != null) { readTable(); doc.banners.splice(Number(t.dataset.delB),1); render(); return }
+    if (t.dataset.delS != null) { readTable(); doc.steps.splice(Number(t.dataset.delS),1); render(); return }
+    if (t.dataset.delBl != null) { readTable(); doc.blessings.splice(Number(t.dataset.delBl),1); render(); return }
+    if (t.dataset.delM != null) { readTable(); doc.moods.splice(Number(t.dataset.delM),1); render(); return }
+    if (t.dataset.delG != null) { readTable(); doc.goods.splice(Number(t.dataset.delG),1); render(); return }
+    if (t.dataset.delC != null) { readTable(); doc.coupons.splice(Number(t.dataset.delC),1); render(); return }
+    if (t.dataset.delP != null) { readTable(); doc.lottery.prizes.splice(Number(t.dataset.delP),1); render(); return }
+
+    if (t.id === 'userSearch') {
+      userQuery.q = (document.getElementById('userQ')||{}).value || ''
+      userQuery.channel = (document.getElementById('userChannel')||{}).value || ''
+      userQuery.status = (document.getElementById('userStatus')||{}).value || ''
+      userQuery.page = 1
+      renderUsers().catch((err) => { document.getElementById('appErr').textContent = err.message })
+      return
+    }
+    if (t.id === 'userPrev') { userQuery.page = Math.max(1, Number(userQuery.page||1)-1); renderUsers().catch((e)=>{document.getElementById('appErr').textContent=e.message}); return }
+    if (t.id === 'userNext') { userQuery.page = Number(userQuery.page||1)+1; renderUsers().catch((e)=>{document.getElementById('appErr').textContent=e.message}); return }
+    if (t.dataset.userStatus) {
+      api('/api/admin/users/update', 'POST', { openid: t.dataset.userStatus, status: t.dataset.status })
+        .then(() => renderUsers()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.userDetail) {
+      try {
+        const item = JSON.parse(decodeURIComponent(t.getAttribute('data-user-detail')))
+        openDrawer(`<div class="drawer"><header><h2>用户详情</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+          <div class="body">
+            <div class="hint">二级界面 · 只读资料</div>
+            ${item.avatar ? `<img class="thumb wide" src="${field(item.avatar)}" />` : ''}
+            <p><strong>${field(item.nickName)}</strong></p>
+            <p class="hint">${field(item.openid)}</p>
+            <p>渠道：${field(item.organizationName || item.channel || '未归因')}</p>
+            <p>乐豆：${item.points}</p>
+            <p>手机：${field(item.phone || '—')}</p>
+            <p>注册：${field(item.registeredAt)}</p>
+            <p>最近活跃：${field(item.lastActiveAt)}</p>
+            <p>订单 / 券：${item.orderCount} / ${item.couponCount}</p>
+            <p>状态：${item.status === 'disabled' ? '停用' : '正常'}</p>
+          </div></div>`)
+      } catch (_) {}
+      return
+    }
+
+    if (t.id === 'openCreateCoupon') {
+      const orgTpl = document.getElementById('couponOrgOptions')
+      const orgSelect = (meAdmin.isSuper || meAdmin.isOpsOrg)
+        ? `<label>公司</label><select id="bcOrg" class="field">${(orgTpl && orgTpl.innerHTML) || '<option value=\"\">先建公司</option>'}</select>`
+        : ''
+      openModal(`<div class="modal"><header><h2>创建优惠券</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          ${orgSelect}
+          <label>券名称</label><input id="bcName" class="field" placeholder="门店满减券" />
+          <div class="grid-2" style="margin-top:12px">
+            <div><label>减免乐豆</label><input id="bcOff" class="field" type="number" value="20" /></div>
+            <div><label>使用门槛</label><input id="bcMin" class="field" type="number" value="100" /></div>
+            <div><label>失效小时</label><input id="bcExpire" class="field" type="number" value="72" /></div>
+            <div><label>分配机制</label><select id="bcMode" class="field"><option value="direct">直接领取</option><option value="random">随机领取</option></select></div>
+            <div><label>随机成功率%</label><input id="bcRate" class="field" type="number" value="50" /></div>
+            <div><label>库存(-1不限)</label><input id="bcStock" class="field" type="number" value="-1" /></div>
+          </div>
+          <label>适用范围文案</label><input id="bcScope" class="field" placeholder="全场日用品" />
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCoupon">创建</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitCoupon') {
+      api('/api/admin/bend-coupons', 'POST', {
+        organizationId: Number((document.getElementById('bcOrg')||{}).value || meAdmin.organizationId || 0),
+        name: document.getElementById('bcName').value,
+        off: Number(document.getElementById('bcOff').value),
+        min: Number(document.getElementById('bcMin').value),
+        expireHours: Number(document.getElementById('bcExpire').value),
+        claimMode: document.getElementById('bcMode').value,
+        randomRate: Number(document.getElementById('bcRate').value),
+        stock: Number(document.getElementById('bcStock').value),
+        scopeText: document.getElementById('bcScope').value
+      }).then(() => { closeModal(); return renderBendCoupons() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.couponQr) {
+      api('/api/admin/bend-coupons/qrcode', 'POST', { id: t.dataset.couponQr })
+        .then((data) => {
+          openDrawer(`<div class="drawer"><header><h2>优惠券小程序码</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+            <div class="body">
+              ${data.qrPath ? `<img class="thumb wide" style="width:220px;height:220px" src="${field(data.qrPath)}" />` : ''}
+              <p class="hint">页面 ${field(data.page)}</p>
+              <p class="hint">scene ${field(data.scene)}</p>
+              ${data.warning ? `<div class="err">${field(data.warning)}</div>` : '<p>已生成。用户扫码进入券详情。</p>'}
+            </div></div>`)
+          return renderBendCoupons()
+        }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.couponOff) {
+      api('/api/admin/bend-coupons/update', 'POST', { id: t.dataset.couponOff, status: t.dataset.status })
+        .then(() => renderBendCoupons()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.couponDel) {
+      if (!confirm('确认删除这张券？')) return
+      api('/api/admin/bend-coupons/remove', 'POST', { id: t.dataset.couponDel })
+        .then(() => renderBendCoupons()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+
+    if (t.id === 'openCreateBend') {
+      openModal(`<div class="modal"><header><h2>开通 B 端公司</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <label>公司名称</label><input id="bendOrgName" class="field" />
+          <label>登录账号</label><input id="bendUser" class="field" />
+          <label>初始密码</label><input id="bendPass" class="field" type="password" />
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBend">开通</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitBend') {
+      api('/api/admin/bend-users', 'POST', {
+        organizationName: document.getElementById('bendOrgName').value,
+        username: document.getElementById('bendUser').value,
+        password: document.getElementById('bendPass').value
+      }).then(() => { closeModal(); return renderBendUsers() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.orgQr) {
+      api('/api/admin/org-qrcode', 'POST', { organizationId: Number(t.dataset.orgQr) })
+        .then((data) => {
+          openDrawer(`<div class="drawer"><header><h2>渠道小程序码</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+            <div class="body">
+              ${data.qrPath ? `<img class="thumb wide" style="width:220px;height:220px" src="${field(data.qrPath)}" />` : ''}
+              <p><strong>${field(data.organizationName)}</strong></p>
+              <p class="hint">渠道码 ${field(data.channelCode)}</p>
+              <p class="hint">scene ${field(data.scene)}</p>
+              ${data.warning ? `<div class="err">${field(data.warning)}</div>` : '<p>用户扫码进入小程序后，渠道记为该公司名称。</p>'}
+            </div></div>`)
+        }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.delOrg) {
+      if (!confirm('确认删除该公司？')) return
+      api('/api/admin/organizations/remove', 'POST', { id: Number(t.dataset.delOrg) })
+        .then(() => renderBendUsers()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+
+    if (t.id === 'openCreateStaff') {
+      let meta = { orgs: [], roles: [] }
+      try { meta = JSON.parse(document.getElementById('staffMeta').innerHTML) } catch (_) {}
+      openModal(`<div class="modal wide"><header><h2>添加 B 端账号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <label>公司</label><select id="staffOrg" class="field">${meta.orgs.map((org)=>`<option value="${org.id}">${field(org.name)}</option>`).join('')}</select>
+          <label>角色</label><select id="staffRole" class="field">${meta.roles.map((role)=>`<option value="${role.id}">${field(role.name)}</option>`).join('')}</select>
+          <label>姓名</label><input id="staffName" class="field" />
+          <label>账号</label><input id="staffUser" class="field" />
+          <label>密码</label><input id="staffPass" class="field" type="password" />
+          <label>公司数据权限</label>
+          <div>${checks('bend', [], ['goods','coupons','lottery','draws','bendCoupons','users'])}</div>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitStaff">添加</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitStaff') {
+      const modules = [...document.querySelectorAll('[data-bend]:checked')].map((input) => input.dataset.bend)
+      api('/api/admin/staff', 'POST', {
+        organizationId: Number(document.getElementById('staffOrg').value),
+        roleId: Number(document.getElementById('staffRole').value),
+        displayName: document.getElementById('staffName').value,
+        username: document.getElementById('staffUser').value,
+        password: document.getElementById('staffPass').value,
+        bendDataScope: modules.length ? 'company' : 'self',
+        bendCompanyModules: modules
+      }).then(() => { closeModal(); return renderBendStaff() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.offUser) {
+      api('/api/admin/staff/update', 'POST', { id: Number(t.dataset.offUser), status: t.dataset.status })
+        .then(() => renderBendStaff()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.delUser) {
+      api('/api/admin/staff/remove', 'POST', { id: Number(t.dataset.delUser) })
+        .then(() => renderBendStaff()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+
+    if (t.id === 'openCreateRole') {
+      openModal(`<div class="modal wide"><header><h2>添加角色</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <label>角色名称</label><input id="roleName" class="field" />
+          <div style="margin-top:12px">${checks('role', [])}</div>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitRole">添加</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitRole') {
+      api('/api/admin/roles', 'POST', {
+        name: document.getElementById('roleName').value,
+        modules: [...document.querySelectorAll('[data-role]:checked')].map((input) => input.dataset.role)
+      }).then(() => { closeModal(); return renderStaff() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.delRole) {
+      api('/api/admin/roles/remove', 'POST', { id: Number(t.dataset.delRole) })
+        .then(() => renderStaff()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+  })
+
+  document.getElementById('saveBtn').addEventListener('click', async () => {
+    readTable()
+    document.getElementById('appErr').textContent = ''
+    try {
+      const data = await api('/api/admin/catalog', 'PUT', doc)
+      doc = data.doc
+      document.getElementById('appErr').textContent = '已保存'
+      render()
+    } catch (err) {
+      document.getElementById('appErr').textContent = err.message
+    }
+  })
+
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    try { await api('/api/admin/logout', 'POST', {}) } catch (_) {}
+    localStorage.removeItem(TOKEN_KEY)
+    showLogin()
+  })
+
+  async function boot() {
+    const session = await api('/api/admin/me')
+    meAdmin = session.admin
+    moduleCatalog = session.modules || []
+    document.getElementById('who').textContent = `${meAdmin.displayName || meAdmin.username} · ${meAdmin.roleName || ''} · ${meAdmin.organizationName || ''}`
+    if (meAdmin.isSuper || meAdmin.isOpsOrg) {
+      const data = await api('/api/admin/catalog')
+      doc = data.doc
+    }
+    showApp()
+    if (!canSee(view)) view = 'overview'
+    render()
+  }
+
+  if (token()) boot().catch(() => showLogin())
+})()
