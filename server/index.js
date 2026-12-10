@@ -100,6 +100,10 @@ async function handleConsole(req, res, url) {
     sendFile(res, path.join(__dirname, 'public/admin/app.js'), 'application/javascript; charset=utf-8')
     return true
   }
+  if (req.method === 'GET' && url === '/admin/rich-editor.js') {
+    sendFile(res, path.join(__dirname, 'public/admin/rich-editor.js'), 'application/javascript; charset=utf-8')
+    return true
+  }
   if (req.method === 'GET' && url === '/api/catalog') {
     send(res, 200, { code: 0, data: await content.publicDoc(await content.readDoc(), requestOrigin(req)) })
     return true
@@ -255,7 +259,11 @@ async function handleConsole(req, res, url) {
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/articles') {
-    send(res, 200, { code: 0, data: { article: await articles.saveArticle(await readBody(req), requestOrigin(req)) } })
+    // 文章 HTML 可能较大（完整 H5）
+    send(res, 200, {
+      code: 0,
+      data: { article: await articles.saveArticle(await readBody(req, 2 * 1024 * 1024), requestOrigin(req)) }
+    })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/articles/remove') {

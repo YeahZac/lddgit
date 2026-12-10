@@ -188,9 +188,19 @@
     el.hidden = false
   }
   function closeModal() {
+    if (window.LddRichEditor && window.LddRichEditor.destroy) {
+      try { window.LddRichEditor.destroy('artRichHost') } catch (_) {}
+    }
     const el = document.getElementById('modalHost')
     el.hidden = true
     el.innerHTML = ''
+  }
+
+  // 供 rich-editor 插图
+  window.lddAdminApi = {
+    uploadImage,
+    displayImage,
+    toStoragePath
   }
   function openDrawer(html) {
     const el = document.getElementById('drawerHost')
@@ -844,25 +854,36 @@
     if (t.id === 'addArticle' || t.dataset.editArticle) {
       const cache = window.__articleCache || []
       const cur = t.dataset.editArticle ? cache.find((x) => x.id === t.dataset.editArticle) : null
+      const initialHtml = cur && cur.bodyHtml ? String(cur.bodyHtml) : ''
       openModal(`<div class="modal wide"><header><h2>${cur ? '编辑文章' : '新建文章'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <input type="hidden" id="artId" value="${field(cur && cur.id || '')}" />
           <label>标题</label><input id="artTitle" class="field" value="${field(cur && cur.title || '')}" />
           <label>封面路径</label><input id="artCover" class="field" value="${field(cur && (cur.coverRaw || cur.cover) || '')}" placeholder="可先上传后粘贴路径" />
-          <label>外链 URL（填写则优先跳外链）</label><input id="artExt" class="field" value="${field(cur && cur.externalUrl || '')}" />
-          <label>正文 HTML</label><textarea id="artBody" class="field" style="min-height:180px">${field(cur && cur.bodyHtml || '')}</textarea>
+          <label>外链 URL（填写则优先跳外链，可不写正文）</label><input id="artExt" class="field" value="${field(cur && cur.externalUrl || '')}" />
+          <div class="article-editor-label">正文（可视化 / HTML 源码，对齐星河文章编辑）</div>
+          <div id="artRichHost"></div>
+          <p class="hint" style="margin-top:8px">可粘贴完整 H5；源码模式原样保存，小程序 web-view 按 UTF-8 渲染，不会二次转义成乱码。</p>
           <label>状态</label><select id="artStatus" class="field"><option value="on" ${(cur&&cur.status)==='off'?'':'selected'}>发布</option><option value="off" ${(cur&&cur.status)==='off'?'selected':''}>下架</option></select>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitArticle">保存文章</button></footer></div>`)
+      setTimeout(() => {
+        if (window.LddRichEditor && window.LddRichEditor.init) {
+          window.LddRichEditor.init('artRichHost', initialHtml)
+        }
+      }, 0)
       return
     }
     if (t.id === 'submitArticle') {
+      const bodyHtml = (window.LddRichEditor && window.LddRichEditor.getHtml)
+        ? window.LddRichEditor.getHtml('artRichHost')
+        : ''
       api('/api/admin/articles', 'POST', {
         id: document.getElementById('artId').value,
         title: document.getElementById('artTitle').value,
         cover: document.getElementById('artCover').value,
         externalUrl: document.getElementById('artExt').value,
-        bodyHtml: document.getElementById('artBody').value,
+        bodyHtml,
         status: document.getElementById('artStatus').value
       }).then(() => { closeModal(); return renderArticles() }).catch((e) => { document.getElementById('appErr').textContent = e.message })
       return

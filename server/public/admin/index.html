@@ -9,6 +9,8 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <!-- 绝对路径：避免访问 /admin 无尾斜杠时样式丢失 -->
   <link rel="stylesheet" href="/admin/admin.css" />
+  <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
 </head>
 <body>
   <div class="login" id="loginView">
@@ -50,6 +52,7 @@
 
   <div class="overlay" id="modalHost" hidden></div>
   <div class="drawer-wrap" id="drawerHost" hidden></div>
+  <script src="/admin/rich-editor.js"></script>
   <script src="/admin/app.js"></script>
 </body>
 </html>
