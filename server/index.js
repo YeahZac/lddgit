@@ -4,7 +4,7 @@ const http = require('http')
 const db = require('./db')
 const logic = require('./logic')
 const content = require('./content')
-const qmyxProxy = require('./qmyxProxy')
+const rbac = require('./rbac')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -81,22 +81,24 @@ async function handleConsole(req, res, url) {
   }
   if (req.method === 'POST' && url === '/api/admin/login') {
     const body = await readBody(req)
-    const result = await content.login(body.username, body.password)
+    const result = await rbac.login(body.username, body.password)
     if (!result.ok) send(res, 401, { code: 401, msg: result.msg })
     else send(res, 200, { code: 0, data: { token: result.token, admin: result.admin } })
     return true
   }
   if (!url.startsWith('/api/admin/')) return false
   if (req.method === 'POST' && url === '/api/admin/logout') {
-    await content.logout(bearer(req))
+    await rbac.logout(bearer(req))
     send(res, 200, { code: 0, data: { ok: true } })
     return true
   }
-  const admin = await content.requireAdmin(bearer(req))
+  const admin = await rbac.me(bearer(req))
   if (!admin) {
     send(res, 401, { code: 401, msg: '未登录或登录已过期' })
     return true
   }
+  rbac.guard(req.method, url, admin)
+  if (await handleAccounts(req, res, url, admin)) return true
   if (req.method === 'GET' && url === '/api/admin/catalog') {
     send(res, 200, { code: 0, data: { doc: await content.readDoc() } })
     return true
@@ -115,12 +117,89 @@ async function handleConsole(req, res, url) {
   return false
 }
 
+async function handleAccounts(req, res, url, admin) {
+  const sendOk = (data) => send(res, 200, { code: 0, data })
+  if (req.method === 'GET' && url === '/api/admin/me') {
+    sendOk({ admin, modules: rbac.MODULES })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/modules') {
+    sendOk({ modules: rbac.MODULES, bendModules: rbac.BEND_DATA_MODULE_KEYS })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/organizations') {
+    sendOk({ list: await rbac.listOrganizations(admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/organizations') {
+    sendOk({ organization: await rbac.createOrganization(await readBody(req), admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/organizations/update') {
+    const body = await readBody(req)
+    sendOk({ organization: await rbac.updateOrganization(body.id, body, admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/organizations/remove') {
+    const body = await readBody(req)
+    sendOk(await rbac.deleteOrganization(body.id, admin))
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/roles') {
+    sendOk({ list: await rbac.listRoles(admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/roles') {
+    sendOk({ role: await rbac.createRole(await readBody(req), admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/roles/update') {
+    const body = await readBody(req)
+    sendOk({ role: await rbac.updateRole(body.id, body, admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/roles/remove') {
+    const body = await readBody(req)
+    sendOk(await rbac.deleteRole(body.id, admin))
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/staff') {
+    const kind = new URL(req.url, 'http://local').searchParams.get('kind')
+    sendOk({ list: await rbac.listAdmins(admin, kind) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/staff') {
+    sendOk({ admin: await rbac.createAdmin(await readBody(req), admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/staff/update') {
+    const body = await readBody(req)
+    sendOk({ admin: await rbac.updateAdmin(body.id, body, admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/staff/remove') {
+    const body = await readBody(req)
+    sendOk(await rbac.deleteAdmin(body.id, admin))
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/password') {
+    const result = await rbac.changePassword(admin, await readBody(req))
+    sendOk(result)
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/bend-users') {
+    sendOk({ list: await rbac.listBendUsers(admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/bend-users') {
+    sendOk(await rbac.createBendUser(await readBody(req), admin))
+    return true
+  }
+  return false
+}
+
 const server = http.createServer(async (req, res) => {
   let url = (req.url || '/').split('?')[0]
-  if (qmyxProxy.shouldProxy(url)) {
-    qmyxProxy.proxy(req, res)
-    return
-  }
   if (url === '/ldd' || url === '/ldd/') url = '/admin/'
   else if (url.startsWith('/ldd/')) url = url.slice(4)
   if (req.method === 'GET' && (url === '/' || url === '/health')) {
@@ -132,7 +211,8 @@ const server = http.createServer(async (req, res) => {
     if (await handleConsole(req, res, url)) return
   } catch (err) {
     const status = err.status || 500
-    send(res, status, { code: status, msg: status === 503 ? (err.message || '数据库还没连上') : '服务暂时不可用' })
+    const msg = status >= 500 && status !== 503 ? '服务暂时不可用' : (err.message || '服务暂时不可用')
+    send(res, status, { code: status, msg })
     console.error(err)
     return
   }
@@ -152,7 +232,8 @@ const server = http.createServer(async (req, res) => {
     send(res, 200, result)
   } catch (err) {
     const status = err.status || 500
-    send(res, status, { ok: false, message: status === 503 ? (err.message || '数据库还没连上') : '服务暂时不可用' })
+    const msg = status >= 500 && status !== 503 ? '服务暂时不可用' : (err.message || '服务暂时不可用')
+    send(res, status, { ok: false, message: msg })
     console.error(err)
   }
 })

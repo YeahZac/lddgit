@@ -38,7 +38,6 @@
     .ghost { background: #fff; border: 1px solid var(--line); }
     .danger { background: #fff; color: var(--red); border: 1px solid #f3c7c4; }
     .err { color: var(--red); min-height: 20px; font-size: 13px; margin: 8px 0; }
-    .qmyx-link { display: block; margin-top: 14px; color: var(--muted); font-size: 13px; text-align: center; }
     .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
     aside { background: #fff; border-right: 1px solid var(--line); padding: 20px 14px; }
     .brand { font-weight: 700; font-size: 18px; }
@@ -48,10 +47,7 @@
       text-align: left; border: 0; background: transparent; border-radius: 10px; padding: 10px 12px; cursor: pointer;
     }
     nav button.on { background: #fff1f0; color: var(--red); font-weight: 650; }
-    .qmyx-nav {
-      display: block; margin-top: 16px; padding: 10px 12px; border-radius: 10px;
-      color: var(--ink); text-decoration: none; background: #f7f8fa;
-    }
+    nav button[hidden] { display: none; }
     main { padding: 22px 24px 48px; }
     .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
     table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; }
@@ -75,7 +71,6 @@
       <input id="password" type="password" autocomplete="current-password" />
       <div class="err" id="loginErr"></div>
       <button class="primary" type="submit" style="width:100%">登录</button>
-      <a class="qmyx-link" href="/qmyx/">全民优享运营台</a>
     </form>
   </div>
 
@@ -93,7 +88,9 @@
         <button type="button" data-view="checkin">签到乐豆</button>
         <button type="button" data-view="lottery">抽奖</button>
         <button type="button" data-view="draws">中奖记录</button>
-        <a class="qmyx-nav" href="/qmyx/">全民优享运营台</a>
+        <button type="button" data-view="bendUsers">B端公司</button>
+        <button type="button" data-view="bendStaff">B端账号</button>
+        <button type="button" data-view="staff">账号与权限</button>
       </nav>
     </aside>
     <main>
@@ -118,6 +115,9 @@
       <section id="view-checkin" hidden></section>
       <section id="view-lottery" hidden></section>
       <section id="view-draws" hidden></section>
+      <section id="view-bendUsers" hidden></section>
+      <section id="view-bendStaff" hidden></section>
+      <section id="view-staff" hidden></section>
     </main>
   </div>
   <script>
@@ -125,8 +125,13 @@
     const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
     const titles = {
       home: '首页文案', banners: '轮播', steps: '步数兑换', blessings: '祝福模板', moods: '心情标签',
-      goods: '限时兑换', coupons: '优惠券', checkin: '签到乐豆', lottery: '抽奖', draws: '中奖记录'
+      goods: '限时兑换', coupons: '优惠券', checkin: '签到乐豆', lottery: '抽奖', draws: '中奖记录',
+      bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
     }
+    const CONTENT_VIEWS = ['home', 'banners', 'steps', 'blessings', 'moods', 'goods', 'coupons', 'checkin', 'lottery', 'draws']
+    const VIEWS = CONTENT_VIEWS.concat(['bendUsers', 'bendStaff', 'staff'])
+    let meAdmin = null
+    let moduleCatalog = []
     const homeFields = [
       ['brandMark', '搜索旁的字'],
       ['pointsName', '积分名称'],
@@ -369,15 +374,111 @@
         </table>`
     }
 
+    function canSee(name) {
+      if (!meAdmin) return false
+      const perms = meAdmin.permissions || []
+      if (!meAdmin.isSuper && perms.indexOf(name) < 0) return false
+      if (CONTENT_VIEWS.indexOf(name) >= 0) return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+      return true
+    }
+    function applyNav() {
+      document.querySelectorAll('nav button').forEach((btn) => {
+        btn.hidden = !canSee(btn.dataset.view)
+      })
+    }
+    function checks(name, selected) {
+      return moduleCatalog.map((item) => `
+        <label style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 6px 0;font-size:13px">
+          <input type="checkbox" data-${name}="${item.key}" ${selected.indexOf(item.key) >= 0 ? 'checked' : ''} style="width:auto;height:auto" />
+          ${item.label}
+        </label>`).join('')
+    }
+    async function renderBendUsers() {
+      const data = await api('/api/admin/bend-users')
+      const rows = (data.list || []).map((item) => `
+        <tr>
+          <td>${field(item.organization.name)}</td>
+          <td>${field(item.organization.status === 'active' ? '正常' : '停用')}</td>
+          <td>${(item.staff || []).map((user) => field(user.username)).join('、') || '还没有账号'}</td>
+          <td>${item.organization.isOps ? '' : `<button class="danger" type="button" data-del-org="${item.organization.id}">删除</button>`}</td>
+        </tr>`).join('')
+      const form = (meAdmin.isSuper || meAdmin.isOpsOrg) ? `
+        <div class="card" style="margin-bottom:14px">
+          <p class="hint">新建一家公司，并同时开通该公司的第一个登录账号。公司只能看自己的账号，不能改全站内容。</p>
+          <label>公司名称</label><input id="bendOrgName" />
+          <label>登录账号</label><input id="bendUser" />
+          <label>初始密码</label><input id="bendPass" type="password" />
+          <div class="tools"><button class="primary" type="button" id="addBend">开通公司</button></div>
+        </div>` : ''
+      document.getElementById('view-bendUsers').innerHTML = `${form}
+        <table><thead><tr><th>公司</th><th>状态</th><th>账号</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="4">还没有公司</td></tr>'}</tbody></table>`
+    }
+    async function renderBendStaff() {
+      const [staff, orgs, roles] = await Promise.all([
+        api('/api/admin/staff?kind=bend'),
+        api('/api/admin/organizations'),
+        api('/api/admin/roles')
+      ])
+      const rows = (staff.list || []).map((user) => `
+        <tr>
+          <td>${field(user.username)}</td>
+          <td>${field(user.displayName)}</td>
+          <td>${field(user.organizationName)}</td>
+          <td>${field(user.roleName)}</td>
+          <td>${user.bendDataScope === 'company' ? '公司栏目' : '仅自己'}</td>
+          <td>${user.status === 'active' ? '正常' : '停用'}</td>
+          <td>
+            <button class="ghost" type="button" data-off-user="${user.id}" data-status="${user.status === 'active' ? 'disabled' : 'active'}">${user.status === 'active' ? '停用' : '启用'}</button>
+            <button class="danger" type="button" data-del-user="${user.id}">删除</button>
+          </td>
+        </tr>`).join('')
+      document.getElementById('view-bendStaff').innerHTML = `
+        <div class="card" style="margin-bottom:14px">
+          <label>公司</label>
+          <select id="staffOrg">${(orgs.list || []).filter((org) => !org.isOps).map((org) => `<option value="${org.id}">${field(org.name)}</option>`).join('')}</select>
+          <label>角色</label>
+          <select id="staffRole">${(roles.list || []).filter((role) => role.code !== 'super_admin').map((role) => `<option value="${role.id}">${field(role.name)}</option>`).join('')}</select>
+          <label>姓名</label><input id="staffName" />
+          <label>账号</label><input id="staffUser" />
+          <label>密码</label><input id="staffPass" type="password" />
+          <label>公司数据权限</label>
+          <div>${checks('bend', [])}</div>
+          <div class="tools"><button class="primary" type="button" id="addStaff">添加账号</button></div>
+        </div>
+        <table><thead><tr><th>账号</th><th>姓名</th><th>公司</th><th>角色</th><th>数据</th><th>状态</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7">还没有 B 端账号</td></tr>'}</tbody></table>`
+    }
+    async function renderStaff() {
+      const [roles, staff] = await Promise.all([api('/api/admin/roles'), api('/api/admin/staff?kind=ops')])
+      const roleRows = (roles.list || []).map((role) => `
+        <tr>
+          <td>${field(role.name)}${role.builtin ? '（内置）' : ''}</td>
+          <td>${(role.modules || []).map((key) => { const hit = moduleCatalog.find((item) => item.key === key); return hit ? hit.label : key }).join('、')}</td>
+          <td>${role.builtin ? '' : `<button class="danger" type="button" data-del-role="${role.id}">删除</button>`}</td>
+        </tr>`).join('')
+      const userRows = (staff.list || []).map((user) => `
+        <tr><td>${field(user.username)}</td><td>${field(user.displayName)}</td><td>${field(user.roleName)}</td><td>${user.isSuper ? '是' : ''}</td></tr>`).join('')
+      document.getElementById('view-staff').innerHTML = `
+        <div class="card" style="margin-bottom:14px">
+          <p class="hint">新角色的权限必须比你自己的更小，并且不能包含「账号与权限」。</p>
+          <label>角色名称</label><input id="roleName" />
+          <div>${checks('role', [])}</div>
+          <div class="tools"><button class="primary" type="button" id="addRole">添加角色</button></div>
+        </div>
+        <table><thead><tr><th>角色</th><th>权限</th><th></th></tr></thead><tbody>${roleRows}</tbody></table>
+        <h2 style="margin:18px 0 8px;font-size:16px">运营账号</h2>
+        <table><thead><tr><th>账号</th><th>姓名</th><th>角色</th><th>超管</th></tr></thead><tbody>${userRows}</tbody></table>`
+    }
+
     function render() {
       document.getElementById('title').textContent = titles[view]
+      applyNav()
       document.querySelectorAll('nav button').forEach((btn) => {
         btn.classList.toggle('on', btn.dataset.view === view)
       })
-      ;['home', 'banners', 'steps', 'blessings', 'moods', 'goods', 'coupons', 'checkin', 'lottery', 'draws'].forEach((name) => {
+      VIEWS.forEach((name) => {
         document.getElementById('view-' + name).hidden = name !== view
       })
-      document.getElementById('saveBtn').hidden = view === 'draws'
+      document.getElementById('saveBtn').hidden = CONTENT_VIEWS.indexOf(view) < 0 || view === 'draws' || !canSee(view)
       if (view === 'home') renderHome()
       if (view === 'banners') renderBanners()
       if (view === 'steps') renderSteps()
@@ -388,9 +489,13 @@
       if (view === 'checkin') renderCheckin()
       if (view === 'lottery') renderLottery()
       if (view === 'draws') renderDraws().catch((err) => { document.getElementById('appErr').textContent = err.message })
+      if (view === 'bendUsers') renderBendUsers().catch((err) => { document.getElementById('appErr').textContent = err.message })
+      if (view === 'bendStaff') renderBendStaff().catch((err) => { document.getElementById('appErr').textContent = err.message })
+      if (view === 'staff') renderStaff().catch((err) => { document.getElementById('appErr').textContent = err.message })
     }
 
     function readTable() {
+      if (!doc) return
       document.querySelectorAll('[data-home]').forEach((input) => {
         doc.home[input.dataset.home] = input.value
       })
@@ -446,7 +551,7 @@
         const json = await res.json()
         if (!res.ok || json.code) throw new Error(json.msg || '登录失败')
         localStorage.setItem(TOKEN_KEY, json.data.token)
-        document.getElementById('who').textContent = (json.data.admin && json.data.admin.username) || ''
+        meAdmin = json.data.admin
         await boot()
       } catch (err) {
         document.getElementById('loginErr').textContent = err.message
@@ -457,6 +562,7 @@
       const nav = event.target.closest('nav button')
       if (nav) {
         readTable()
+        if (!canSee(nav.dataset.view)) return
         view = nav.dataset.view
         document.getElementById('appErr').textContent = ''
         render()
@@ -516,6 +622,47 @@
         doc.lottery.prizes.splice(Number(event.target.dataset.delP), 1)
         render()
       }
+      if (event.target.id === 'addBend') {
+        api('/api/admin/bend-users', 'POST', {
+          organizationName: document.getElementById('bendOrgName').value,
+          username: document.getElementById('bendUser').value,
+          password: document.getElementById('bendPass').value
+        }).then(() => render()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+      }
+      if (event.target.id === 'addStaff') {
+        const modules = [...document.querySelectorAll('[data-bend]:checked')].map((input) => input.dataset.bend)
+        api('/api/admin/staff', 'POST', {
+          organizationId: Number(document.getElementById('staffOrg').value),
+          roleId: Number(document.getElementById('staffRole').value),
+          displayName: document.getElementById('staffName').value,
+          username: document.getElementById('staffUser').value,
+          password: document.getElementById('staffPass').value,
+          bendDataScope: modules.length ? 'company' : 'self',
+          bendCompanyModules: modules
+        }).then(() => render()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+      }
+      if (event.target.id === 'addRole') {
+        api('/api/admin/roles', 'POST', {
+          name: document.getElementById('roleName').value,
+          modules: [...document.querySelectorAll('[data-role]:checked')].map((input) => input.dataset.role)
+        }).then(() => render()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+      }
+      if (event.target.dataset.delOrg) {
+        api('/api/admin/organizations/remove', 'POST', { id: Number(event.target.dataset.delOrg) })
+          .then(() => render()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+      }
+      if (event.target.dataset.delUser) {
+        api('/api/admin/staff/remove', 'POST', { id: Number(event.target.dataset.delUser) })
+          .then(() => render()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+      }
+      if (event.target.dataset.offUser) {
+        api('/api/admin/staff/update', 'POST', { id: Number(event.target.dataset.offUser), status: event.target.dataset.status })
+          .then(() => render()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+      }
+      if (event.target.dataset.delRole) {
+        api('/api/admin/roles/remove', 'POST', { id: Number(event.target.dataset.delRole) })
+          .then(() => render()).catch((err) => { document.getElementById('appErr').textContent = err.message })
+      }
     })
 
     document.getElementById('saveBtn').addEventListener('click', async () => {
@@ -538,9 +685,16 @@
     })
 
     async function boot() {
-      const data = await api('/api/admin/catalog')
-      doc = data.doc
+      const session = await api('/api/admin/me')
+      meAdmin = session.admin
+      moduleCatalog = session.modules || []
+      document.getElementById('who').textContent = `${meAdmin.displayName || meAdmin.username} · ${meAdmin.roleName || ''} · ${meAdmin.organizationName || ''}`
+      if (meAdmin.isSuper || meAdmin.isOpsOrg) {
+        const data = await api('/api/admin/catalog')
+        doc = data.doc
+      }
       showApp()
+      if (!canSee(view)) view = VIEWS.find((name) => canSee(name)) || view
       render()
     }
 

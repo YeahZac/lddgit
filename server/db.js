@@ -126,6 +126,7 @@ async function init() {
     await migrate(pool)
     await seedStock(pool)
     ready = true
+    await require('./rbac').ensure()
     console.log('database ready: ' + cfg.database)
   } catch (err) {
     ready = false
