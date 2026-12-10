@@ -23,6 +23,11 @@
   </view>
 
   <view class="entries">
+    <view class="entry" data-url="/pages/wx-coupon/wx-coupon" bindtap="open">
+      <view class="entry-icon coupon">惠</view>
+      <text class="entry-name">今日券</text>
+      <text class="entry-desc">扫码结账抵现</text>
+    </view>
     <view class="entry" data-url="/pages/coupon/coupon" bindtap="open">
       <view class="entry-icon coupon">券</view>
       <text class="entry-name">{{copy.couponEntry}}</text>

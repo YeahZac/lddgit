@@ -1,0 +1,59 @@
+<view class="page wx-coupon">
+  <view class="hero">
+    <text class="hero-title">{{title}}</text>
+    <text class="hero-hint">{{hint}}</text>
+    <text class="hero-day">{{ymd}}</text>
+  </view>
+
+  <view class="card" wx:if="{{!pluginReady}}">
+    <text class="warn">发券插件尚未就绪：{{payHint}}</text>
+    <text class="muted">需在云托管配置商户号与 APIv2 密钥，并在公众平台添加「微信支付券」插件。</text>
+  </view>
+
+  <view class="card tiers" wx:if="{{tiers.length}}">
+    <view class="tier" wx:for="{{tiers}}" wx:key="id">
+      <view class="tier-val"><text>{{item.faceYuan}}</text>元</view>
+      <view class="tier-body">
+        <text class="tier-name">{{item.displayTitle || item.name}}</text>
+        <text class="muted">满 {{item.thresholdYuan}} 可用 · 权重 {{item.probabilityWeight}}</text>
+        <text class="muted" wx:if="{{item.reason}}">{{item.reason}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="card action" wx:if="{{canShowPlugin}}">
+    <text class="action-tip">点击下方按钮，弹出微信官方领券窗（请勿遮挡）</text>
+    <send-coupon
+      wx:if="{{readyToSend}}"
+      bind:sendcoupon="onSendCoupon"
+      bind:userconfirm="onUserConfirm"
+      send_coupon_params="{{send_coupon_params}}"
+      sign="{{sign}}"
+      send_coupon_merchant="{{send_coupon_merchant}}"
+      suggest_immediate_use="{{false}}"
+    >
+      <view class="claim-btn">领取今日券 · {{pickedFace}}元</view>
+    </send-coupon>
+    <view class="claim-btn ghost" wx:else bindtap="prepare">先抽今日面额</view>
+  </view>
+
+  <view class="card" wx:elif="{{open === false}}">
+    <text class="muted">{{closedReason || '今日暂不可领'}}</text>
+    <view class="claim-btn ghost" bindtap="reload">刷新</view>
+  </view>
+
+  <view class="card" wx:if="{{mine.length}}">
+    <text class="h1">我领到的</text>
+    <view class="mine-row" wx:for="{{mine}}" wx:key="id">
+      <text>{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
+      <text class="muted">{{item.receiveText}}</text>
+    </view>
+  </view>
+
+  <view class="card how">
+    <text class="h1">怎么用</text>
+    <text class="muted">1. 在本页领取（金额领取时锁定）</text>
+    <text class="muted">2. 到摊位扫商家收款码，自己输入金额</text>
+    <text class="muted">3. 微信支付收银台会自动带上这张券</text>
+  </view>
+</view>

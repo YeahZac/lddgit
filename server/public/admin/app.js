@@ -4,7 +4,7 @@
   const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
   const titles = {
     overview: '数据概览', home: '文案与入口', banners: '轮播', articles: '文章', materials: '物料中心',
-    coupons: '消费领券', checkin: '签到领豆', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖',
+    coupons: '消费领券', wxCoupons: '营销代金券', checkin: '签到领豆', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖',
     draws: '中奖记录', memo: '备忘说明', blessings: '祝福模板', moods: '心情标签', mine: '我的页文案',
     users: '小程序用户', bendCoupons: '领券管理', bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
   }
@@ -16,6 +16,7 @@
         'home', 'banners', 'articles', 'materials', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'mine'
       ]
     },
+    { key: 'market', label: '支付营销', children: ['wxCoupons'] },
     { key: 'usersGroup', label: '用户运营', children: ['users', 'blessings', 'moods', 'memo'] },
     { key: 'bend', label: 'B端业务', children: ['bendCoupons', 'bendUsers'] },
     { key: 'account', label: '账号权限', children: ['bendStaff', 'staff'] }
@@ -25,12 +26,13 @@
   let moduleCatalog = []
   let doc = null
   let view = 'overview'
-  let openGroups = { content: true, usersGroup: true, bend: true, account: true }
+  let openGroups = { content: true, market: true, usersGroup: true, bend: true, account: true }
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
   let articleQuery = { q: '', status: '' }
   let materialQuery = { q: '', status: '' }
   let blessQuery = { cat: '' }
+  let wxCouponTab = 'board'
 
   function token() { return localStorage.getItem(TOKEN_KEY) || '' }
   async function api(path, method, body) {
@@ -143,7 +145,7 @@
     const key = name
     const perms = meAdmin.permissions || []
     if (!meAdmin.isSuper && perms.indexOf(key) < 0) return false
-    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo' || name === 'articles' || name === 'materials' || name === 'blessings') {
+    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo' || name === 'articles' || name === 'materials' || name === 'blessings' || name === 'wxCoupons') {
       return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
     }
     if (name === 'users' || name === 'bendCoupons') return meAdmin.isSuper || perms.indexOf(name) >= 0
@@ -557,6 +559,126 @@
       </div>`
   }
 
+  async function renderWxCoupons() {
+    const [board, acts, merchs] = await Promise.all([
+      api('/api/admin/wx-coupons/dashboard'),
+      api('/api/admin/wx-coupons/activities'),
+      api('/api/admin/wx-coupons/merchants')
+    ])
+    const pay = board.pay || acts.pay || {}
+    const sum = board.summary || {}
+    const checklist = (board.setupChecklist || []).map((item) => `
+      <li class="${item.done ? 'ok' : 'todo'}">
+        <strong>${item.done ? '✓' : '○'}</strong>
+        ${field(item.label)}
+        <span class="hint">— ${field(item.owner)}</span>
+      </li>`).join('')
+    const stockRows = (board.byStock || []).map((item) => `
+      <tr>
+        <td>${field(item.name)}<div class="hint">${field(item.stockId)}</div></td>
+        <td>${item.faceYuan} 元</td>
+        <td>${item.receiveCnt} / ${item.receiveUsers} 人</td>
+        <td>${item.redeemCnt} / ${item.redeemUsers} 人</td>
+        <td>${(item.redeemRate * 100).toFixed(1)}%</td>
+        <td>¥ ${Number(item.subsidyYuan || 0).toFixed(2)}</td>
+      </tr>`).join('')
+    const actRows = (acts.list || []).map((item) => `
+      <tr>
+        <td>${field(item.displayTitle || item.name)}<div class="hint">stock ${field(item.stockId)}</div></td>
+        <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
+        <td>权重 ${item.probabilityWeight}</td>
+        <td>${field(item.openBeginHm)}–${field(item.openEndHm)}</td>
+        <td>${item.status === 'off' ? '下架' : '上架'} / ${field(item.wxStatus)}</td>
+        <td>
+          <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
+          <button class="danger" type="button" data-wx-act-del="${field(item.id)}">删除</button>
+        </td>
+      </tr>`).join('')
+    const mchRows = (merchs.list || []).map((item) => `
+      <tr>
+        <td>${field(item.subMchid)}</td>
+        <td>${field(item.stallName || item.name)}</td>
+        <td>${item.status === 'off' ? '停用' : '启用'}</td>
+        <td>${field(item.note)}</td>
+        <td><button class="danger" type="button" data-wx-mch-del="${field(item.subMchid)}">删除</button></td>
+      </tr>`).join('')
+    const recvRows = (board.recentReceives || []).slice(0, 12).map((item) => `
+      <tr>
+        <td>${field(item.name || item.stockId)}</td>
+        <td>${item.faceYuan} 元</td>
+        <td class="mono">${field((item.openid || '').slice(0, 12))}…</td>
+        <td>${item.receiveTime ? new Date(item.receiveTime).toLocaleString() : ''}</td>
+      </tr>`).join('')
+    const redeemRows = (board.recentRedeems || []).slice(0, 12).map((item) => `
+      <tr>
+        <td class="mono">${field((item.couponId || '').slice(0, 14))}</td>
+        <td>${field(item.subMchid)}</td>
+        <td>补贴 ¥ ${Number(item.otherContributeYuan || 0).toFixed(2)}</td>
+        <td>${item.redeemTime ? new Date(item.redeemTime).toLocaleString() : ''}</td>
+        <td>${field(item.source)}</td>
+      </tr>`).join('')
+
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px;gap:8px;display:flex;flex-wrap:wrap">
+        <button class="ghost ${wxCouponTab==='board'?'primary':''}" type="button" data-wx-tab="board">看板</button>
+        <button class="ghost ${wxCouponTab==='acts'?'primary':''}" type="button" data-wx-tab="acts">档位/批次</button>
+        <button class="ghost ${wxCouponTab==='mch'?'primary':''}" type="button" data-wx-tab="mch">可用摊位</button>
+        <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
+      </div>
+      <div class="panel" style="margin-bottom:12px">
+        <div class="hint">微信支付是真值源：过期与额度在批次里判定。本后台只做「映射 stock_id + 概率 + 看板」。补贴结算用 <code>other_contribute</code>，实时回调仅展示，对账以 T+1 明细为准。</div>
+        <div class="hint" style="margin-top:6px">发券签名：${pay.pluginReady ? '已就绪' : '未就绪'}（${field(pay.hint || '')}）· 商户号 ${field(pay.mchId || '未配')}</div>
+      </div>
+      ${wxCouponTab === 'board' ? `
+        <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px">
+          <div class="panel"><div class="hint">领取张数</div><div class="h1">${sum.receiveCnt || 0}</div></div>
+          <div class="panel"><div class="hint">领取人数</div><div class="h1">${sum.receiveUsers || 0}</div></div>
+          <div class="panel"><div class="hint">核销人数</div><div class="h1">${sum.redeemUsers || 0}</div></div>
+          <div class="panel"><div class="hint">核销率</div><div class="h1">${((sum.redeemRate || 0) * 100).toFixed(1)}%</div></div>
+          <div class="panel"><div class="hint">今日补贴</div><div class="h1">¥ ${Number(sum.subsidyYuan || 0).toFixed(2)}</div></div>
+        </div>
+        <div class="panel" style="margin-bottom:12px">
+          <h3 style="margin:0 0 8px">你需要配置的事项</h3>
+          <ol class="setup-list" style="margin:0;padding-left:0;list-style:none">${checklist || '<li>无</li>'}</ol>
+        </div>
+        <div class="panel" style="padding:0;overflow:auto;margin-bottom:12px">
+          <table>
+            <thead><tr><th>批次</th><th>面额</th><th>领取</th><th>核销</th><th>核销率</th><th>补贴</th></tr></thead>
+            <tbody>${stockRows || '<tr><td colspan="6">今日暂无数据</td></tr>'}</tbody>
+          </table>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="panel" style="padding:0;overflow:auto">
+            <table><thead><tr><th colspan="4">最近领取</th></tr><tr><th>活动</th><th>面额</th><th>用户</th><th>时间</th></tr></thead>
+            <tbody>${recvRows || '<tr><td colspan="4">暂无</td></tr>'}</tbody></table>
+          </div>
+          <div class="panel" style="padding:0;overflow:auto">
+            <table><thead><tr><th colspan="5">最近核销（other_contribute）</th></tr><tr><th>券</th><th>摊位</th><th>补贴</th><th>时间</th><th>来源</th></tr></thead>
+            <tbody>${redeemRows || '<tr><td colspan="5">暂无</td></tr>'}</tbody></table>
+          </div>
+        </div>
+      ` : ''}
+      ${wxCouponTab === 'acts' ? `
+        <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openWxAct">新增档位映射</button></div>
+        <div class="panel" style="padding:0;overflow:auto">
+          <table>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>概率</th><th>开放时段</th><th>状态</th><th></th></tr></thead>
+            <tbody>${actRows || '<tr><td colspan="6">请先在微信商户平台建批次，再把 stock_id 填到这里</td></tr>'}</tbody>
+          </table>
+        </div>
+        <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
+      ` : ''}
+      ${wxCouponTab === 'mch' ? `
+        <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openWxMch">登记摊位商户号</button></div>
+        <div class="panel" style="padding:0;overflow:auto">
+          <table>
+            <thead><tr><th>sub_mchid</th><th>摊位</th><th>状态</th><th>备注</th><th></th></tr></thead>
+            <tbody>${mchRows || '<tr><td colspan="5">进件后把特约商户号登记在此，便于看板过滤</td></tr>'}</tbody>
+          </table>
+        </div>
+      ` : ''}`
+  }
+
   async function renderBendCoupons() {
     const data = await api('/api/admin/bend-coupons')
     bendCouponCache = data.list || []
@@ -716,6 +838,7 @@
       else if (view === 'moods') renderMoods()
       else if (view === 'goods') renderGoods()
       else if (view === 'coupons') renderCoupons()
+      else if (view === 'wxCoupons') await renderWxCoupons()
       else if (view === 'checkin') renderCheckin()
       else if (view === 'lottery') renderLottery()
       else if (view === 'draws') await renderDraws()
@@ -1074,6 +1197,110 @@
       return
     }
 
+    if (t.dataset.wxTab) {
+      wxCouponTab = t.dataset.wxTab
+      renderWxCoupons().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.id === 'wxRefreshStat') {
+      api('/api/admin/wx-coupons/refresh-stat', 'POST', {})
+        .then(() => renderWxCoupons())
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.id === 'openWxAct' || t.dataset.wxActEdit) {
+      let cur = {
+        id: '', name: '', stockId: '', faceYuan: 3, thresholdYuan: 0, probabilityWeight: 100,
+        openBeginHm: '00:00', openEndHm: '23:59', perUserLimit: 1, budgetFuseCent: 0,
+        displayTitle: '', displayHint: '', status: 'on', wxStatus: 'running', stallMchids: ''
+      }
+      if (t.dataset.wxActEdit) {
+        try {
+          const list = JSON.parse((document.getElementById('wxActCache') || {}).textContent || '[]')
+          const hit = (list || []).find((item) => item.id === t.dataset.wxActEdit)
+          if (hit) {
+            cur = Object.assign({}, cur, hit, {
+              stallMchids: (hit.stallMchids || []).join(',')
+            })
+          }
+        } catch (_) {}
+      }
+      openModal(`<div class="modal"><header><h2>${cur.id ? '编辑档位' : '新增档位映射'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <input type="hidden" id="waId" value="${field(cur.id)}" />
+          <label>活动名</label><input id="waName" class="field" value="${field(cur.name)}" placeholder="今日 3 元券" />
+          <label>微信批次 stock_id</label><input id="waStock" class="field" value="${field(cur.stockId)}" placeholder="商户平台建批后回填" />
+          <div class="grid-2" style="margin-top:12px">
+            <div><label>面额（元）</label><input id="waFace" class="field" type="number" step="0.1" value="${field(cur.faceYuan)}" /></div>
+            <div><label>门槛（元）</label><input id="waTh" class="field" type="number" step="0.1" value="${field(cur.thresholdYuan)}" /></div>
+            <div><label>抽奖权重</label><input id="waWeight" class="field" type="number" value="${field(cur.probabilityWeight)}" /></div>
+            <div><label>每人每日限领</label><input id="waLimit" class="field" type="number" value="${field(cur.perUserLimit)}" /></div>
+            <div><label>开放起</label><input id="waBegin" class="field" value="${field(cur.openBeginHm)}" placeholder="00:00" /></div>
+            <div><label>开放止</label><input id="waEnd" class="field" value="${field(cur.openEndHm)}" placeholder="23:59" /></div>
+            <div><label>预算熔断（分）</label><input id="waFuse" class="field" type="number" value="${field(cur.budgetFuseCent)}" /></div>
+            <div><label>状态</label><select id="waStatus" class="field"><option value="on" ${cur.status!=='off'?'selected':''}>上架</option><option value="off" ${cur.status==='off'?'selected':''}>下架</option></select></div>
+          </div>
+          <label>展示标题</label><input id="waTitle" class="field" value="${field(cur.displayTitle)}" />
+          <label>展示说明</label><input id="waHint" class="field" value="${field(cur.displayHint)}" placeholder="扫摊位收款码自动抵扣" />
+          <label>可用摊位商户号（逗号分隔，可选）</label><textarea id="waStalls" class="field" rows="2">${field(cur.stallMchids)}</textarea>
+          <p class="hint">过期日、总预算、单日预算请在微信批次里设；这里的熔断只用于我方暂停抽档展示。</p>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitWxAct">保存</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitWxAct') {
+      api('/api/admin/wx-coupons/activities', 'POST', {
+        id: document.getElementById('waId').value,
+        name: document.getElementById('waName').value,
+        stockId: document.getElementById('waStock').value,
+        faceYuan: Number(document.getElementById('waFace').value),
+        thresholdYuan: Number(document.getElementById('waTh').value),
+        probabilityWeight: Number(document.getElementById('waWeight').value),
+        perUserLimit: Number(document.getElementById('waLimit').value),
+        openBeginHm: document.getElementById('waBegin').value,
+        openEndHm: document.getElementById('waEnd').value,
+        budgetFuseCent: Number(document.getElementById('waFuse').value),
+        status: document.getElementById('waStatus').value,
+        displayTitle: document.getElementById('waTitle').value,
+        displayHint: document.getElementById('waHint').value,
+        stallMchids: document.getElementById('waStalls').value
+      }).then(() => { closeModal(); wxCouponTab = 'acts'; return renderWxCoupons() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.wxActDel) {
+      if (!confirm('删除该档位映射？不会删除微信侧批次。')) return
+      api('/api/admin/wx-coupons/activities/remove', 'POST', { id: t.dataset.wxActDel })
+        .then(() => { wxCouponTab = 'acts'; return renderWxCoupons() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.id === 'openWxMch') {
+      openModal(`<div class="modal"><header><h2>登记摊位商户号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <label>特约商户号 sub_mchid</label><input id="wmMch" class="field" placeholder="进件后的商户号" />
+          <label>摊位名</label><input id="wmStall" class="field" />
+          <label>备注</label><input id="wmNote" class="field" />
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitWxMch">保存</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitWxMch') {
+      api('/api/admin/wx-coupons/merchants', 'POST', {
+        subMchid: document.getElementById('wmMch').value,
+        stallName: document.getElementById('wmStall').value,
+        note: document.getElementById('wmNote').value
+      }).then(() => { closeModal(); wxCouponTab = 'mch'; return renderWxCoupons() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.wxMchDel) {
+      api('/api/admin/wx-coupons/merchants/remove', 'POST', { subMchid: t.dataset.wxMchDel })
+        .then(() => { wxCouponTab = 'mch'; return renderWxCoupons() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+
     if (t.id === 'openCreateCoupon') {
       const orgTpl = document.getElementById('couponOrgOptions')
       const orgSelect = (meAdmin.isSuper || meAdmin.isOpsOrg)
@@ -1188,7 +1415,7 @@
           <label>账号</label><input id="staffUser" class="field" />
           <label>密码</label><input id="staffPass" class="field" type="password" />
           <label>公司数据权限</label>
-          <div>${checks('bend', [], ['goods','coupons','lottery','draws','bendCoupons','users'])}</div>
+          <div>${checks('bend', [], ['goods','coupons','lottery','draws','bendCoupons','users','wxCoupons'])}</div>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitStaff">添加</button></footer></div>`)
       return

@@ -12,6 +12,8 @@ const overview = require('./overview')
 const articles = require('./articles')
 const materials = require('./materials')
 const blessings = require('./blessings')
+const wxCoupons = require('./wxCoupons')
+const wxpay = require('./wxpay')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -30,7 +32,11 @@ const routes = {
   'POST /api/channel/bind': (openid, body) => users.bindChannel(openid, body),
   'GET /api/bend-coupons/mine': (openid) => bendCoupons.myClaims(openid),
   'POST /api/bend-coupons/claim': (openid, body) => bendCoupons.claimCoupon(openid, body.id || body.couponId),
-  'POST /api/bless/track': (openid, body) => blessings.track(openid, body)
+  'POST /api/bless/track': (openid, body) => blessings.track(openid, body),
+  'GET /api/wx-coupons/today': (openid) => wxCoupons.todayOffer(openid),
+  'POST /api/wx-coupons/prepare': (openid, body) => wxCoupons.prepareClaim(openid, body),
+  'POST /api/wx-coupons/confirm': (openid, body) => wxCoupons.confirmClaim(openid, body),
+  'GET /api/wx-coupons/mine': (openid) => wxCoupons.myReceives(openid)
 }
 
 function send(res, status, body) {
@@ -330,6 +336,46 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: await bendCoupons.makeOrgQr(admin, body.organizationId || body.id, requestOrigin(req)) })
     return true
   }
+  if (req.method === 'GET' && url === '/api/admin/wx-coupons/dashboard') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await wxCoupons.dashboard(query) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/wx-coupons/activities') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await wxCoupons.listActivities(query) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/activities') {
+    send(res, 200, { code: 0, data: { activity: await wxCoupons.saveActivity(await readBody(req)) } })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/activities/remove') {
+    send(res, 200, { code: 0, data: await wxCoupons.removeActivity((await readBody(req)).id) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/wx-coupons/merchants') {
+    send(res, 200, { code: 0, data: await wxCoupons.listMerchants() })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/merchants') {
+    send(res, 200, { code: 0, data: { merchant: await wxCoupons.saveMerchant(await readBody(req)) } })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/merchants/remove') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: await wxCoupons.removeMerchant(body.subMchid || body.sub_mchid) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/reconcile') {
+    send(res, 200, { code: 0, data: await wxCoupons.reconcile(await readBody(req, 4 * 1024 * 1024)) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/refresh-stat') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: await wxCoupons.refreshDailyStat(body.date) })
+    return true
+  }
   return false
 }
 
@@ -420,7 +466,25 @@ const server = http.createServer(async (req, res) => {
   else if (url.startsWith('/ldd/')) url = url.slice(4)
   if (req.method === 'GET' && (url === '/' || url === '/health')) {
     const dbStatus = db.status()
-    send(res, 200, { ok: true, service: 'leduo', database: dbStatus.ready, db: dbStatus, cos: cos.status() })
+    send(res, 200, {
+      ok: true,
+      service: 'leduo',
+      database: dbStatus.ready,
+      db: dbStatus,
+      cos: cos.status(),
+      wxpay: wxpay.status()
+    })
+    return
+  }
+  if (req.method === 'POST' && (url === '/api/wxpay/notify' || url === '/api/wx-coupons/notify')) {
+    try {
+      const body = await readBody(req, 1024 * 1024)
+      const result = await wxCoupons.handlePayNotify(body)
+      send(res, 200, { code: 'SUCCESS', message: '成功', data: result })
+    } catch (err) {
+      console.error(err)
+      send(res, 500, { code: 'FAIL', message: err.message || '处理失败' })
+    }
     return
   }
   try {

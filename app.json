@@ -14,6 +14,7 @@
     "pages/profile/profile",
     "pages/coupon/coupon",
     "pages/coupon-detail/coupon-detail",
+    "pages/wx-coupon/wx-coupon",
     "pages/checkin/checkin",
     "pages/exchange/exchange",
     "pages/lottery/lottery",
@@ -68,5 +69,11 @@
     ]
   },
   "style": "v2",
-  "sitemapLocation": "sitemap.json"
+  "sitemapLocation": "sitemap.json",
+  "plugins": {
+    "sendCoupon": {
+      "version": "latest",
+      "provider": "wxf3f436ba9bd4be7b"
+    }
+  }
 }

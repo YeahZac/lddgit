@@ -290,3 +290,99 @@ CREATE TABLE IF NOT EXISTS ldd_blessing_event (
   KEY idx_ldd_bless_evt_user (openid, created_at),
   KEY idx_ldd_bless_evt_tpl (tpl_id, action, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 微信支付代金券活动（真值在微信批次，本表只做配置映射与看板）
+CREATE TABLE IF NOT EXISTS wx_coupon_activity (
+  id VARCHAR(40) NOT NULL PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  stock_id VARCHAR(32) NOT NULL,
+  face_amount INT NOT NULL DEFAULT 0,
+  threshold INT NOT NULL DEFAULT 0,
+  probability_weight INT NOT NULL DEFAULT 0,
+  available_begin_time BIGINT NOT NULL DEFAULT 0,
+  available_end_time BIGINT NOT NULL DEFAULT 0,
+  open_begin_hm VARCHAR(8) NOT NULL DEFAULT '00:00',
+  open_end_hm VARCHAR(8) NOT NULL DEFAULT '23:59',
+  max_coupons INT NOT NULL DEFAULT 0,
+  max_amount INT NOT NULL DEFAULT 0,
+  max_amount_by_day INT NOT NULL DEFAULT 0,
+  per_user_limit INT NOT NULL DEFAULT 1,
+  budget_fuse_cent INT NOT NULL DEFAULT 0,
+  stall_mchids MEDIUMTEXT NOT NULL,
+  display_title VARCHAR(80) NOT NULL DEFAULT '',
+  display_hint VARCHAR(160) NOT NULL DEFAULT '',
+  wx_status VARCHAR(24) NOT NULL DEFAULT 'running',
+  status VARCHAR(16) NOT NULL DEFAULT 'on',
+  sort_order INT NOT NULL DEFAULT 0,
+  meta_json MEDIUMTEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  UNIQUE KEY uk_wx_act_stock (stock_id),
+  KEY idx_wx_act_status (status, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS wx_coupon_receive (
+  id VARCHAR(40) NOT NULL PRIMARY KEY,
+  coupon_id VARCHAR(64) NULL,
+  openid VARCHAR(64) NOT NULL,
+  stock_id VARCHAR(32) NOT NULL,
+  activity_id VARCHAR(40) NOT NULL DEFAULT '',
+  face_amount INT NOT NULL DEFAULT 0,
+  out_request_no VARCHAR(64) NOT NULL,
+  receive_time BIGINT NOT NULL,
+  effective_time BIGINT NOT NULL DEFAULT 0,
+  expire_time BIGINT NOT NULL DEFAULT 0,
+  scene VARCHAR(32) NOT NULL DEFAULT 'today',
+  send_result VARCHAR(32) NOT NULL DEFAULT '',
+  raw_json MEDIUMTEXT NOT NULL,
+  UNIQUE KEY uk_wx_recv_out (out_request_no),
+  UNIQUE KEY uk_wx_recv_coupon (coupon_id),
+  KEY idx_wx_recv_user_day (openid, receive_time),
+  KEY idx_wx_recv_stock (stock_id, receive_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS wx_coupon_redeem (
+  id VARCHAR(40) NOT NULL PRIMARY KEY,
+  coupon_id VARCHAR(64) NOT NULL,
+  transaction_id VARCHAR(64) NOT NULL,
+  openid VARCHAR(64) NOT NULL DEFAULT '',
+  sub_mchid VARCHAR(32) NOT NULL DEFAULT '',
+  stock_id VARCHAR(32) NOT NULL DEFAULT '',
+  order_amount INT NOT NULL DEFAULT 0,
+  discount_amount INT NOT NULL DEFAULT 0,
+  other_contribute INT NOT NULL DEFAULT 0,
+  wxpay_contribute INT NOT NULL DEFAULT 0,
+  merchant_contribute INT NOT NULL DEFAULT 0,
+  payer_total INT NOT NULL DEFAULT 0,
+  redeem_time BIGINT NOT NULL,
+  source VARCHAR(24) NOT NULL DEFAULT 'notify',
+  raw_json MEDIUMTEXT NOT NULL,
+  UNIQUE KEY uk_wx_redeem_coupon_tx (coupon_id, transaction_id),
+  KEY idx_wx_redeem_stock (stock_id, redeem_time),
+  KEY idx_wx_redeem_mch (sub_mchid, redeem_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS wx_coupon_daily_stat (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  stat_date VARCHAR(10) NOT NULL,
+  stock_id VARCHAR(32) NOT NULL,
+  receive_cnt INT NOT NULL DEFAULT 0,
+  receive_users INT NOT NULL DEFAULT 0,
+  redeem_cnt INT NOT NULL DEFAULT 0,
+  redeem_users INT NOT NULL DEFAULT 0,
+  redeem_amount INT NOT NULL DEFAULT 0,
+  subsidy_amount INT NOT NULL DEFAULT 0,
+  redeem_rate DECIMAL(8,4) NOT NULL DEFAULT 0,
+  budget_used INT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL,
+  UNIQUE KEY uk_wx_stat_day_stock (stat_date, stock_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS wx_coupon_merchant (
+  sub_mchid VARCHAR(32) NOT NULL PRIMARY KEY,
+  name VARCHAR(80) NOT NULL DEFAULT '',
+  stall_name VARCHAR(80) NOT NULL DEFAULT '',
+  status VARCHAR(16) NOT NULL DEFAULT 'on',
+  note VARCHAR(160) NOT NULL DEFAULT '',
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

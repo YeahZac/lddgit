@@ -17,6 +17,7 @@ const MODULES = [
   { key: 'articles', group: '内容', label: '文章' },
   { key: 'materials', group: '内容', label: '物料中心' },
   { key: 'coupons', group: '内容', label: '消费领券' },
+  { key: 'wxCoupons', group: '营销', label: '营销代金券' },
   { key: 'checkin', group: '内容', label: '签到领豆' },
   { key: 'steps', group: '内容', label: '步数兑换' },
   { key: 'goods', group: '内容', label: '限时兑换' },
@@ -34,7 +35,7 @@ const MODULES = [
 ]
 
 const CONTENT_KEYS = ['home', 'banners', 'articles', 'materials', 'steps', 'goods', 'coupons', 'checkin', 'lottery', 'draws']
-const BEND_DATA_MODULE_KEYS = ['goods', 'coupons', 'lottery', 'draws', 'bendCoupons', 'users']
+const BEND_DATA_MODULE_KEYS = ['goods', 'coupons', 'lottery', 'draws', 'bendCoupons', 'users', 'wxCoupons']
 const ALL_MODULE_KEYS = MODULES.map((item) => item.key)
 
 const BUILTIN_ROLES = {
@@ -623,6 +624,10 @@ function guard(method, url, admin) {
   }
   if (url.startsWith('/api/admin/blessings')) {
     assertModule(admin, 'blessings')
+    return
+  }
+  if (url.startsWith('/api/admin/wx-coupons')) {
+    assertModule(admin, 'wxCoupons')
     return
   }
   if (url.startsWith('/api/admin/bend-coupons') || url.startsWith('/api/admin/org-qrcode')) {

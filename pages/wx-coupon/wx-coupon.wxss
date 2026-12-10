@@ -1,0 +1,68 @@
+.wx-coupon { padding-bottom: 48rpx; }
+.hero {
+  margin: 24rpx;
+  padding: 40rpx 36rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(145deg, #E23B32 0%, #c62828 55%, #8b1e1a 100%);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.hero-title { font-size: 44rpx; font-weight: 750; }
+.hero-hint { font-size: 26rpx; opacity: 0.92; line-height: 1.45; }
+.hero-day { font-size: 22rpx; opacity: 0.7; margin-top: 8rpx; }
+.card {
+  margin: 0 24rpx 20rpx;
+  padding: 28rpx;
+  background: #fff;
+  border-radius: 24rpx;
+  box-shadow: 0 8rpx 28rpx rgba(40, 20, 16, 0.04);
+}
+.tiers { padding: 12rpx 20rpx; }
+.tier {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 20rpx 8rpx;
+  border-bottom: 1rpx solid #f0f1f3;
+}
+.tier:last-child { border-bottom: none; }
+.tier-val {
+  width: 120rpx;
+  text-align: center;
+  color: #E23B32;
+  font-weight: 750;
+}
+.tier-val text { font-size: 44rpx; }
+.tier-body { flex: 1; display: flex; flex-direction: column; gap: 6rpx; }
+.tier-name { font-size: 30rpx; font-weight: 650; color: #222; }
+.muted { color: #8a8f99; font-size: 24rpx; line-height: 1.4; display: block; }
+.warn { color: #b54708; font-size: 28rpx; font-weight: 600; display: block; margin-bottom: 10rpx; }
+.h1 { font-size: 30rpx; font-weight: 700; display: block; margin-bottom: 12rpx; }
+.action-tip { display: block; margin-bottom: 20rpx; color: #666; font-size: 24rpx; }
+.claim-btn {
+  background: #E23B32;
+  color: #fff;
+  text-align: center;
+  border-radius: 999rpx;
+  padding: 26rpx 20rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+.claim-btn.ghost {
+  background: #fff;
+  color: #E23B32;
+  border: 2rpx solid #E23B32;
+  margin-top: 16rpx;
+}
+.mine-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid #f3f4f6;
+  font-size: 26rpx;
+}
+.mine-row:last-child { border-bottom: none; }
+.how .muted { margin-bottom: 8rpx; }

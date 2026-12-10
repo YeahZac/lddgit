@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "领取今日券",
+  "usingComponents": {
+    "send-coupon": "plugin://sendCoupon/send-coupon"
+  }
+}
