@@ -194,7 +194,8 @@ async function handleConsole(req, res, url) {
       admin.isSuper ||
       admin.isOpsOrg ||
       (admin.permissions || []).includes('wxWallet') ||
-      (admin.permissions || []).includes('wxCoupons') ||
+      (admin.permissions || []).includes('wxBoard') ||
+      (admin.permissions || []).includes('wxActs') ||
       (admin.permissions || []).includes('bendUsers')
     if (!canUpload) {
       send(res, 403, { code: 403, msg: '无权限上传' })
@@ -445,7 +446,7 @@ async function handleConsole(req, res, url) {
 async function handleAccounts(req, res, url, admin) {
   const sendOk = (data) => send(res, 200, { code: 0, data })
   if (req.method === 'GET' && url === '/api/admin/me') {
-    sendOk({ admin, modules: rbac.MODULES })
+    sendOk({ admin, modules: rbac.MODULES, bendModules: rbac.BEND_DATA_MODULE_KEYS })
     return true
   }
   if (req.method === 'GET' && url === '/api/admin/modules') {

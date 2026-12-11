@@ -8,13 +8,14 @@ const db = require('./db')
 
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const OPS_ORG_CODE = 'leduo'
-const OPS_ORG_NAME = '乐多多'
+const OPS_ORG_NAME = '海川众核'
 
 const MODULES = [
   { key: 'overview', group: '工作台', label: '工作台' },
-  { key: 'wxCoupons', group: '运营商管理', label: '发券统计 / 微信发券' },
+  { key: 'wxBoard', group: '运营商管理', label: '发券统计' },
+  { key: 'wxActs', group: '运营商管理', label: '微信发券' },
   { key: 'wxWallet', group: '运营商管理', label: '钱包与充值' },
-  { key: 'bendMerchants', group: '运营商管理', label: '摊位商户' },
+  { key: 'bendMerchants', group: '运营商管理', label: '市场经营商户' },
   { key: 'bendCoupons', group: '运营商管理', label: '门店发券' },
   { key: 'coupons', group: '乐豆', label: '首页消费券' },
   { key: 'checkin', group: '乐豆', label: '签到' },
@@ -33,24 +34,55 @@ const MODULES = [
   { key: 'users', group: '用户', label: '小程序用户' },
   { key: 'bendUsers', group: '系统设置', label: 'B端公司维护' },
   { key: 'bendStaff', group: '系统设置', label: 'B端账号与权限' },
+  { key: 'walletApprove', group: '系统设置', label: '充值审批' },
   { key: 'staff', group: '系统设置', label: '账号与权限' }
 ]
 
 const CONTENT_KEYS = ['home', 'banners', 'articles', 'materials', 'steps', 'goods', 'coupons', 'checkin', 'lottery', 'draws']
-/** 公司数据展示权限可选栏目（无投票/活动；对齐本后台实际模块） */
-const BEND_DATA_MODULE_KEYS = ['bendMerchants', 'bendCoupons', 'users', 'wxCoupons', 'wxWallet']
+/** @deprecated 已改为仅自己/整个公司单选；保留兼容旧库字段迁移 */
+const BEND_DATA_MODULE_KEYS = ['bendMerchants', 'bendCoupons', 'users', 'wxBoard', 'wxActs', 'wxWallet']
 const ALL_MODULE_KEYS = MODULES.map((item) => item.key)
+/** 旧角色曾把「发券统计+微信发券」合成一个 wxCoupons */
+const LEGACY_MODULE_EXPAND = {
+  wxCoupons: ['wxBoard', 'wxActs']
+}
 
 const BUILTIN_ROLES = {
   super_admin: { name: '超级管理员', modules: ALL_MODULE_KEYS },
   ops: {
     name: '运营',
-    modules: ALL_MODULE_KEYS.filter((key) => key !== 'staff') // 含 wxCoupons、wxWallet
+    modules: ALL_MODULE_KEYS.filter((key) => key !== 'staff')
   },
   company: {
     name: '公司管理员',
-    modules: ['overview', 'wxCoupons', 'wxWallet', 'bendMerchants', 'bendCoupons', 'users', 'bendUsers', 'bendStaff']
+    modules: ['overview', 'wxBoard', 'wxActs', 'wxWallet', 'bendMerchants', 'bendCoupons', 'users', 'bendUsers', 'bendStaff']
   }
+}
+
+function normalizeModuleKeys(keys) {
+  const out = []
+  const seen = new Set()
+  for (const raw of keys || []) {
+    const key = String(raw || '').trim()
+    if (!key) continue
+    const expanded = LEGACY_MODULE_EXPAND[key] || [key]
+    for (const item of expanded) {
+      if (!ALL_MODULE_KEYS.includes(item) || seen.has(item)) continue
+      seen.add(item)
+      out.push(item)
+    }
+  }
+  return out
+}
+
+function hasModule(admin, key) {
+  if (!admin) return false
+  if (admin.isSuper) return true
+  return (admin.permissions || []).includes(key)
+}
+
+function hasAnyModule(admin, keys) {
+  return (keys || []).some((key) => hasModule(admin, key))
 }
 
 function fail(message, status = 400) {
@@ -82,7 +114,9 @@ async function q(sql, params = []) {
 }
 
 function parseModules(raw) {
-  if (Array.isArray(raw)) return raw.map((item) => String(item || '').trim()).filter((key) => BEND_DATA_MODULE_KEYS.includes(key))
+  if (Array.isArray(raw)) {
+    return normalizeModuleKeys(raw).filter((key) => BEND_DATA_MODULE_KEYS.includes(key))
+  }
   try {
     const parsed = JSON.parse(String(raw || '[]'))
     return Array.isArray(parsed) ? parseModules(parsed) : []
@@ -93,6 +127,49 @@ function parseModules(raw) {
 
 function isOpsAdmin(admin) {
   return !!(admin && (admin.isSuper || admin.isOpsOrg))
+}
+
+/** B 端「整个公司」时可看/管本公司全部账号；「仅自己」只能管自己 */
+function canManageOrgStaff(admin) {
+  if (!admin) return false
+  if (admin.isSuper || admin.isOpsOrg) return true
+  return String(admin.bendDataScope || '') === 'company'
+}
+
+/**
+ * 业务数据范围（对齐全民优享）：
+ * - 超管/海川众核运营：全站
+ * - 整个公司：本公司全部
+ * - 仅自己：本公司且 created_by=本人（无创建人字段的资源另有规则）
+ */
+function resolveDataScope(admin) {
+  if (!admin) {
+    const err = fail('未登录', 401)
+    throw err
+  }
+  if (admin.isSuper || admin.isOpsOrg) {
+    return { all: true, organizationId: 0, createdBy: 0, companyWide: true }
+  }
+  const organizationId = Number(admin.organizationId) || 0
+  if (!organizationId) throw fail('账号未绑定公司', 403)
+  const companyWide = String(admin.bendDataScope || '') === 'company'
+  return {
+    all: false,
+    organizationId,
+    createdBy: companyWide ? 0 : Number(admin.id) || 0,
+    companyWide
+  }
+}
+
+function assertOwnedRow(admin, row, label = '数据') {
+  const scope = resolveDataScope(admin)
+  if (scope.all) return
+  const orgId = Number(row && (row.organization_id != null ? row.organization_id : row.organizationId)) || 0
+  if (orgId !== scope.organizationId) throw fail(`只能管理本公司${label}`, 403)
+  if (scope.createdBy) {
+    const owner = Number(row && (row.created_by != null ? row.created_by : row.createdBy)) || 0
+    if (owner !== scope.createdBy) throw fail(`仅可管理自己创建的${label}`, 403)
+  }
 }
 
 function actorPermissions(admin) {
@@ -128,17 +205,49 @@ function assertStaff(admin) {
 
 async function rolePerms(roleId) {
   const rows = await q('SELECT module_key FROM cms_role_perm WHERE role_id=?', [Number(roleId) || 0])
-  return rows.map((row) => row.module_key).filter((key) => ALL_MODULE_KEYS.includes(key))
+  return normalizeModuleKeys(rows.map((row) => row.module_key))
 }
 
 async function setRolePerms(roleId, modules) {
-  const keys = [...new Set(modules.filter((key) => ALL_MODULE_KEYS.includes(key)))]
+  const keys = normalizeModuleKeys(modules)
   await db.withConnection(async (conn) => {
     await conn.query('DELETE FROM cms_role_perm WHERE role_id=?', [roleId])
     for (const key of keys) {
       await conn.query('INSERT INTO cms_role_perm (role_id, module_key) VALUES (?,?)', [roleId, key])
     }
   })
+}
+
+async function migrateAllRoleModules() {
+  const roles = await q('SELECT id, code FROM cms_role')
+  for (const role of roles) {
+    const rows = await q('SELECT module_key FROM cms_role_perm WHERE role_id=?', [role.id])
+    const raw = rows.map((row) => row.module_key)
+    let next = normalizeModuleKeys(raw)
+    // 旧「发券」权迁到拆分菜单后：有摊位/门店的 B 端角色默认补上钱包，避免只见 2 项
+    if (role.code !== 'ops' && role.code !== 'super_admin') {
+      const hasCoupon = next.includes('wxBoard') || next.includes('wxActs') || raw.includes('wxCoupons')
+      const hasBend = next.includes('bendMerchants') || next.includes('bendCoupons')
+      if (hasCoupon && hasBend && !next.includes('wxWallet')) {
+        next = normalizeModuleKeys(next.concat(['wxWallet']))
+      }
+    }
+    const rawSet = new Set(raw)
+    const changed = next.length !== raw.length || next.some((key) => !rawSet.has(key)) || raw.some((key) => LEGACY_MODULE_EXPAND[key])
+    if (changed) await setRolePerms(role.id, next)
+  }
+  const admins = await q('SELECT id, bend_company_modules FROM cms_admin WHERE bend_company_modules IS NOT NULL AND bend_company_modules<>\'\' AND bend_company_modules<>\'[]\'')
+  for (const admin of admins) {
+    let parsed = []
+    try { parsed = JSON.parse(String(admin.bend_company_modules || '[]')) } catch (_) { parsed = [] }
+    if (!Array.isArray(parsed) || !parsed.length) continue
+    const next = parseModules(parsed)
+    const before = parsed.map((item) => String(item || '').trim()).filter(Boolean).sort().join(',')
+    const after = next.slice().sort().join(',')
+    if (before !== after) {
+      await q('UPDATE cms_admin SET bend_company_modules=?, updated_at=? WHERE id=?', [JSON.stringify(next), Date.now(), admin.id])
+    }
+  }
 }
 
 function orgLogoPath(value) {
@@ -193,8 +302,8 @@ async function mapAdmin(row, withPerms = true) {
   const role = roles[0]
   const org = await getOrganization(row.organization_id)
   const isSuper = !!Number(row.is_super) || !!(role && role.code === 'super_admin')
-  const modules = parseModules(row.bend_company_modules)
-  const scope = String(row.bend_data_scope || '') === 'company' && modules.length ? 'company' : 'self'
+  const legacyModules = parseModules(row.bend_company_modules)
+  const scope = String(row.bend_data_scope || '') === 'company' || legacyModules.length ? 'company' : 'self'
   return {
     id: Number(row.id),
     username: row.username,
@@ -206,7 +315,7 @@ async function mapAdmin(row, withPerms = true) {
     organizationName: (org && org.name) || '',
     isOpsOrg: !!(org && org.isOps) || isSuper,
     bendDataScope: scope,
-    bendCompanyModules: scope === 'company' ? modules : [],
+    bendCompanyModules: [],
     status: row.status || 'active',
     isSuper,
     permissions: isSuper ? ALL_MODULE_KEYS.slice() : (withPerms ? await rolePerms(row.role_id) : []),
@@ -216,8 +325,13 @@ async function mapAdmin(row, withPerms = true) {
 
 async function ensureOpsOrganization() {
   const rows = await q('SELECT * FROM cms_organization WHERE code=? LIMIT 1', [OPS_ORG_CODE])
-  if (rows[0]) return getOrganization(rows[0].id)
   const now = Date.now()
+  if (rows[0]) {
+    if (String(rows[0].name || '') !== OPS_ORG_NAME) {
+      await q('UPDATE cms_organization SET name=?, updated_at=? WHERE id=?', [OPS_ORG_NAME, now, rows[0].id])
+    }
+    return getOrganization(rows[0].id)
+  }
   await q(
     'INSERT INTO cms_organization (code, name, is_ops, status, created_at, updated_at) VALUES (?,?,1,?, ?,?)',
     [OPS_ORG_CODE, OPS_ORG_NAME, 'active', now, now]
@@ -246,6 +360,14 @@ async function ensure() {
       else if (code === 'company' || code === 'ops') await setRolePerms(roleId, meta.modules)
     }
   }
+  await migrateAllRoleModules()
+  // 旧「栏目勾选」迁成整个公司；清空 bend_company_modules
+  await q(
+    `UPDATE cms_admin SET bend_data_scope='company', bend_company_modules='[]', updated_at=?
+     WHERE bend_data_scope='company'
+        OR (bend_company_modules IS NOT NULL AND bend_company_modules<>'' AND bend_company_modules<>'[]')`,
+    [now]
+  )
   const superRole = await q('SELECT id FROM cms_role WHERE code=? LIMIT 1', ['super_admin'])
   const existing = await q('SELECT id FROM cms_admin WHERE username=? LIMIT 1', ['admin'])
   if (!existing[0]) {
@@ -322,7 +444,10 @@ async function listOrganizations(actor) {
     for (const row of rows) list.push(await getOrganization(row.id))
     return list
   }
-  assertModule(actor, 'bendUsers')
+  const perms = actor.permissions || []
+  if (!perms.includes('bendUsers') && !perms.includes('bendStaff') && !perms.includes('staff')) {
+    throw fail('无权限访问该模块', 403)
+  }
   const org = await getOrganization(actor.organizationId)
   return org ? [org] : []
 }
@@ -416,24 +541,31 @@ async function assertAssignableRole(actor, roleId) {
 }
 
 function normalizeBend(body, required) {
-  const explicitSelf = String(body.bendDataScope || '') === 'self' || body.bendDataSelf === true
-  let modules = parseModules(body.bendCompanyModules)
-  if (explicitSelf) modules = []
-  if (!explicitSelf && String(body.bendDataScope || '') === 'company' && !modules.length && required) {
-    throw fail('请勾选公司可看的栏目，或选择仅自己的数据')
+  const raw = String(body.bendDataScope || '').trim()
+  if (raw === 'company' || body.bendDataCompany === true) {
+    return { bendDataScope: 'company', bendCompanyModules: [] }
   }
-  return {
-    bendDataScope: modules.length ? 'company' : 'self',
-    bendCompanyModules: modules
+  if (raw === 'self' || body.bendDataSelf === true) {
+    return { bendDataScope: 'self', bendCompanyModules: [] }
   }
+  if (Array.isArray(body.bendCompanyModules) && body.bendCompanyModules.length) {
+    return { bendDataScope: 'company', bendCompanyModules: [] }
+  }
+  if (required) throw fail('请选择数据范围：仅自己创建的数据，或整个公司的数据')
+  return { bendDataScope: 'self', bendCompanyModules: [] }
 }
 
 async function listAdmins(actor, kind) {
   assertStaff(actor)
   const ops = await ensureOpsOrganization()
   let rows
-  if (!actor || isOpsAdmin(actor)) rows = await q('SELECT * FROM cms_admin ORDER BY id ASC')
-  else rows = await q('SELECT * FROM cms_admin WHERE organization_id=? ORDER BY id ASC', [actor.organizationId])
+  if (!actor || isOpsAdmin(actor)) {
+    rows = await q('SELECT * FROM cms_admin ORDER BY id ASC')
+  } else if (canManageOrgStaff(actor)) {
+    rows = await q('SELECT * FROM cms_admin WHERE organization_id=? ORDER BY id ASC', [actor.organizationId])
+  } else {
+    rows = await q('SELECT * FROM cms_admin WHERE id=? LIMIT 1', [actor.id])
+  }
   const list = []
   for (const row of rows) list.push({ row, admin: await mapAdmin(row, false) })
   const mode = String(kind || 'all')
@@ -446,6 +578,9 @@ async function listAdmins(actor, kind) {
 
 async function createAdmin(body, actor) {
   assertStaff(actor)
+  if (actor && !isOpsAdmin(actor) && !canManageOrgStaff(actor)) {
+    throw fail('当前账号仅可查看自己，不能新建本公司其它账号', 403)
+  }
   const username = String(body.username || '').trim()
   const password = String(body.password || '')
   if (!/^[a-zA-Z0-9_]{3,32}$/.test(username)) throw fail('用户名须为 3 到 32 位字母、数字或下划线')
@@ -484,17 +619,28 @@ async function updateAdmin(id, body, actor) {
   const rows = await q('SELECT * FROM cms_admin WHERE id=? LIMIT 1', [Number(id) || 0])
   const row = rows[0]
   if (!row) throw fail('账号不存在')
-  if (!isOpsAdmin(actor) && Number(row.organization_id) !== Number(actor.organizationId)) throw fail('只能管理本组织账号', 403)
+  if (!isOpsAdmin(actor)) {
+    if (Number(row.organization_id) !== Number(actor.organizationId)) throw fail('只能管理本组织账号', 403)
+    if (!canManageOrgStaff(actor) && Number(row.id) !== Number(actor.id)) {
+      throw fail('当前账号仅可管理自己', 403)
+    }
+  }
+  const selfOnly = !!(actor && !isOpsAdmin(actor) && !canManageOrgStaff(actor))
   let roleId = body.roleId != null ? Number(body.roleId) : Number(row.role_id)
   let status = body.status != null ? String(body.status) : row.status
   let organizationId = Number(row.organization_id)
+  if (selfOnly) {
+    roleId = Number(row.role_id)
+    status = row.status
+    organizationId = Number(row.organization_id)
+  }
   if (status !== 'active' && status !== 'disabled') throw fail('状态无效')
   if (Number(row.is_super)) {
     status = 'active'
     const superRole = await q('SELECT id FROM cms_role WHERE code=? LIMIT 1', ['super_admin'])
     roleId = superRole[0].id
     organizationId = (await ensureOpsOrganization()).id
-  } else if (roleId !== Number(row.role_id)) {
+  } else if (!selfOnly && roleId !== Number(row.role_id)) {
     await assertAssignableRole(actor, roleId)
   }
   if (!Number(row.is_super) && isOpsAdmin(actor) && body.organizationId != null) {
@@ -504,7 +650,7 @@ async function updateAdmin(id, body, actor) {
   }
   const org = await getOrganization(organizationId)
   let bend = { bendDataScope: row.bend_data_scope, bendCompanyModules: parseModules(row.bend_company_modules) }
-  if (!Number(row.is_super) && (body.bendDataScope != null || body.bendCompanyModules != null)) {
+  if (!selfOnly && !Number(row.is_super) && (body.bendDataScope != null || body.bendCompanyModules != null)) {
     bend = org && org.isOps ? { bendDataScope: 'self', bendCompanyModules: [] } : normalizeBend(body, false)
   }
   const now = Date.now()
@@ -530,14 +676,17 @@ async function deleteAdmin(id, actor) {
   if (!row) throw fail('账号不存在')
   if (Number(row.is_super)) throw fail('不可删除超级管理员')
   if (actor && Number(actor.id) === Number(row.id)) throw fail('不可删除自己')
-  if (!isOpsAdmin(actor) && Number(row.organization_id) !== Number(actor.organizationId)) throw fail('只能管理本组织账号', 403)
+  if (!isOpsAdmin(actor)) {
+    if (Number(row.organization_id) !== Number(actor.organizationId)) throw fail('只能管理本组织账号', 403)
+    if (!canManageOrgStaff(actor)) throw fail('当前账号仅可查看自己，不能删除其它账号', 403)
+  }
   await q('DELETE FROM cms_admin_token WHERE admin_id=?', [row.id])
   await q('DELETE FROM cms_admin WHERE id=?', [row.id])
   return { ok: true }
 }
 
 function sanitizeRoleModules(modules, actor) {
-  let cleaned = [...new Set((modules || []).map((key) => String(key || '').trim()))].filter((key) => ALL_MODULE_KEYS.includes(key) && key !== 'staff')
+  let cleaned = normalizeModuleKeys(modules).filter((key) => key !== 'staff')
   if (actor && !actor.isSuper) {
     const allowed = new Set(actorPermissions(actor).filter((key) => key !== 'staff'))
     cleaned = cleaned.filter((key) => allowed.has(key))
@@ -630,10 +779,8 @@ async function createBendUser(body, actor) {
     displayName: body.displayName || body.organizationName || org.name,
     roleId: Number(body.roleId || roleRows[0].id),
     organizationId: org.id,
-    bendDataScope: body.bendDataScope || 'company',
-    bendCompanyModules: Array.isArray(body.bendCompanyModules) && body.bendCompanyModules.length
-      ? body.bendCompanyModules
-      : BEND_DATA_MODULE_KEYS.slice()
+    bendDataScope: body.bendDataScope === 'self' ? 'self' : 'company',
+    bendCompanyModules: []
   }, actor)
   return { organization: org, admin }
 }
@@ -642,11 +789,19 @@ function guard(method, url, admin) {
   if (url === '/api/admin/me' || url === '/api/admin/modules') return
   if (url === '/api/admin/password' && method === 'POST') return
   if (url.startsWith('/api/admin/roles') || url === '/api/admin/staff' || url.startsWith('/api/admin/staff/')) {
-    if (url.startsWith('/api/admin/roles')) assertModule(admin, 'staff')
-    else assertStaff(admin)
+    if (url.startsWith('/api/admin/roles')) {
+      // B 端 bendStaff 可拉取可分配角色；改角色仍仅 staff
+      if (String(method || '').toUpperCase() === 'GET') assertStaff(admin)
+      else assertModule(admin, 'staff')
+    } else assertStaff(admin)
     return
   }
   if (url.startsWith('/api/admin/organizations')) {
+    if (String(method || '').toUpperCase() === 'GET') {
+      const perms = admin.permissions || []
+      if (admin.isSuper || admin.isOpsOrg || perms.includes('staff') || perms.includes('bendStaff') || perms.includes('bendUsers')) return
+      throw fail('无权限访问该模块', 403)
+    }
     assertStaff(admin)
     return
   }
@@ -681,12 +836,17 @@ function guard(method, url, admin) {
     return
   }
   if (url.startsWith('/api/admin/wx-coupons')) {
-    assertModule(admin, 'wxCoupons')
+    if (!hasAnyModule(admin, ['wxBoard', 'wxActs'])) throw fail('无权限访问该模块', 403)
     return
   }
   if (url.startsWith('/api/admin/wallet')) {
-    if (admin.isSuper || (admin.permissions || []).includes('wxWallet') || (admin.permissions || []).includes('wxCoupons')) return
-    throw fail('无权限访问该模块', 403)
+    if (url === '/api/admin/wallet/recharges/confirm' || url === '/api/admin/wallet/recharges/reject') {
+      assertModule(admin, 'walletApprove')
+      return
+    }
+    if (url.startsWith('/api/admin/wallet/recharges') && hasModule(admin, 'walletApprove')) return
+    assertModule(admin, 'wxWallet')
+    return
   }
   if (url.startsWith('/api/admin/bend-coupons') || url.startsWith('/api/admin/org-qrcode')) {
     assertModule(admin, 'bendCoupons')
@@ -698,8 +858,7 @@ function guard(method, url, admin) {
   }
   if (url === '/api/admin/upload' || url === '/api/admin/media/remove') {
     if (isOpsAdmin(admin)) return
-    const perms = admin.permissions || []
-    if (perms.includes('bendUsers') || perms.includes('staff') || perms.includes('bendStaff')) return
+    if (hasAnyModule(admin, ['wxWallet', 'wxBoard', 'wxActs', 'bendUsers', 'staff', 'bendStaff'])) return
     throw fail('无权限上传图片', 403)
   }
   if (url === '/api/admin/catalog' && method === 'GET' && !isOpsAdmin(admin)) throw fail('无权限访问该模块', 403)
@@ -723,6 +882,13 @@ async function changePassword(admin, body) {
 module.exports = {
   MODULES,
   BEND_DATA_MODULE_KEYS,
+  OPS_ORG_NAME,
+  normalizeModuleKeys,
+  hasModule,
+  hasAnyModule,
+  resolveDataScope,
+  assertOwnedRow,
+  canManageOrgStaff,
   ensure,
   login,
   logout,

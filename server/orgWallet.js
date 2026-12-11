@@ -4,6 +4,7 @@
  */
 const crypto = require('crypto')
 const db = require('./db')
+const rbac = require('./rbac')
 
 function fail(message, status = 400) {
   const error = new Error(message)
@@ -32,12 +33,28 @@ function centToYuan(cent) {
   return (Number(cent) || 0) / 100
 }
 
+function taxGuide() {
+  return {
+    model: 'prepaid_coupon',
+    issuer: '深圳市海川众核科技有限公司',
+    summary: 'B 端打款给海川众核，用于向 C 端发优惠券补贴；本产品路径不另收服务费。收款记预付营销款，不等于即时确认收入。',
+    points: [
+      '两套钱：B→海川对公户（商务预付/本地钱包）；海川→微信运营账户（营销制券）。',
+      '是否开票、开票品目与确认收入时点（充值时 / 核销消耗时）以合同与财务制度为准，系统只留痕。',
+      '常见安排：开票方=收款主体海川众核；收票方=B 端公司（用其发票抬头/税号）。',
+      '「不另收服务费」不等于「一定不能开票」；也不等于「必须全额按收入开票」。由财务认定。',
+      '用户核销时的 other_contribute 是微信侧营销成本结算口径，供成本对账，不替代税务申报。'
+    ]
+  }
+}
+
 function platformPayee() {
   return {
-    accountName: String(process.env.PLATFORM_BANK_ACCOUNT_NAME || process.env.PLATFORM_PAYEE_NAME || '平台收款主体（请在环境变量配置）').trim(),
-    bankName: String(process.env.PLATFORM_BANK_NAME || '请配置 PLATFORM_BANK_NAME').trim(),
-    bankAccount: String(process.env.PLATFORM_BANK_ACCOUNT || '请配置 PLATFORM_BANK_ACCOUNT').trim(),
-    note: '到账指转入平台签约主体对公账户，不是 B 公司自己的账户，也不等于微信运营账户已充值。税务处理以财务制度与合同为准。'
+    accountName: String(process.env.PLATFORM_BANK_ACCOUNT_NAME || process.env.PLATFORM_PAYEE_NAME || '深圳市海川众核科技有限公司').trim(),
+    bankName: String(process.env.PLATFORM_BANK_NAME || '上海浦东发展银行 深圳景田支行').trim(),
+    bankAccount: String(process.env.PLATFORM_BANK_ACCOUNT || '79050078801000000892').trim(),
+    note: '到账指转入平台签约主体（海川众核）对公账户，不是 B 公司自己的账户，也不等于微信运营账户已充值。',
+    tax: taxGuide()
   }
 }
 
@@ -77,6 +94,7 @@ function mapLedger(row) {
   return {
     id: row.id,
     organizationId: Number(row.organization_id) || 0,
+    organizationName: row.organization_name || '',
     kind: row.kind,
     amountCent: Number(row.amount_cent) || 0,
     amountYuan: centToYuan(row.amount_cent),
@@ -91,10 +109,12 @@ function mapLedger(row) {
   }
 }
 
-function mapRecharge(row) {
+function mapRecharge(row, orgName = '') {
+  const invoiceStatus = row.invoice_status || 'none'
   return {
     id: row.id,
     organizationId: Number(row.organization_id) || 0,
+    organizationName: orgName || row.organization_name || '',
     amountCent: Number(row.amount_cent) || 0,
     amountYuan: centToYuan(row.amount_cent),
     remittanceCode: row.remittance_code || '',
@@ -107,7 +127,17 @@ function mapRecharge(row) {
     arrivedAmountYuan: centToYuan(row.arrived_amount_cent),
     invoiceNeeded: !!Number(row.invoice_needed),
     invoiceNo: row.invoice_no || '',
-    invoiceStatus: row.invoice_status || 'none',
+    invoiceStatus,
+    invoiceStatusLabel: ({
+      none: '不开票',
+      requested: '待开票',
+      issued: '已开票',
+      waived: '暂缓/合同不开'
+    })[invoiceStatus] || invoiceStatus,
+    invoiceTitle: row.invoice_title || '',
+    taxNo: row.tax_no || '',
+    fundsArrived: !!Number(row.funds_arrived),
+    wxCouponTopped: !!Number(row.wx_coupon_topped),
     rejectReason: row.reject_reason || '',
     createdBy: Number(row.created_by) || 0,
     confirmedBy: Number(row.confirmed_by) || 0,
@@ -163,6 +193,28 @@ async function writeLedger(conn, payload) {
 }
 
 async function getWallet(admin, query = {}) {
+  if (isOps(admin) && !(query.organizationId || query.organization_id)) {
+    const rows = await q(
+      `SELECT COALESCE(SUM(available_cent),0) AS available_cent,
+              COALESCE(SUM(frozen_cent),0) AS frozen_cent,
+              COALESCE(SUM(consumed_cent),0) AS consumed_cent
+       FROM cms_org_wallet`
+    )
+    const row = rows[0] || {}
+    return {
+      wallet: mapWallet({
+        organization_id: 0,
+        available_cent: row.available_cent,
+        frozen_cent: row.frozen_cent,
+        consumed_cent: row.consumed_cent,
+        updated_at: Date.now()
+      }),
+      organization: null,
+      allCompanies: true,
+      payee: platformPayee(),
+      pay: require('./wxpay').status()
+    }
+  }
   const orgId = await resolveOrgId(admin, query)
   await assertOrgAccess(admin, orgId)
   const wallet = await ensureWallet(orgId)
@@ -178,6 +230,7 @@ async function getWallet(admin, query = {}) {
           taxNo: orgRows[0].tax_no || ''
         }
       : null,
+    allCompanies: false,
     payee: platformPayee(),
     pay: require('./wxpay').status()
   }
@@ -185,8 +238,13 @@ async function getWallet(admin, query = {}) {
 
 async function listLedgers(admin, query = {}) {
   if (isOps(admin) && !(query.organizationId || query.organization_id)) {
-    const rows = await q('SELECT * FROM cms_org_wallet_ledger ORDER BY created_at DESC LIMIT 200')
-    return { list: rows.map(mapLedger), payee: platformPayee() }
+    const rows = await q(
+      `SELECT l.*, o.name AS organization_name
+       FROM cms_org_wallet_ledger l
+       LEFT JOIN cms_organization o ON o.id=l.organization_id
+       ORDER BY l.created_at DESC LIMIT 200`
+    )
+    return { list: rows.map(mapLedger), payee: platformPayee(), allCompanies: true }
   }
   const orgId = await resolveOrgId(admin, query)
   await assertOrgAccess(admin, orgId)
@@ -199,23 +257,34 @@ async function listLedgers(admin, query = {}) {
 
 async function listRecharges(admin, query = {}) {
   const params = []
-  let sql = 'SELECT * FROM cms_org_recharge'
-  if (!isOps(admin)) {
-    sql += ' WHERE organization_id=?'
-    params.push(Number(admin.organizationId) || 0)
-  } else if (query.organizationId || query.organization_id) {
-    sql += ' WHERE organization_id=?'
-    params.push(Number(query.organizationId || query.organization_id))
-  } else if (query.status) {
-    sql += ' WHERE status=?'
-    params.push(String(query.status))
+  let sql = `SELECT r.*, o.name AS organization_name, o.invoice_title, o.tax_no
+    FROM cms_org_recharge r
+    LEFT JOIN cms_organization o ON o.id=r.organization_id`
+  const where = []
+  const scope = rbac.resolveDataScope(admin)
+  if (!scope.all) {
+    where.push('r.organization_id=?')
+    params.push(scope.organizationId)
+    if (scope.createdBy) {
+      where.push('r.created_by=?')
+      params.push(scope.createdBy)
+    }
+    if (query.status) {
+      where.push('r.status=?')
+      params.push(String(query.status))
+    }
+  } else {
+    if (query.organizationId || query.organization_id) {
+      where.push('r.organization_id=?')
+      params.push(Number(query.organizationId || query.organization_id))
+    }
+    if (query.status) {
+      where.push('r.status=?')
+      params.push(String(query.status))
+    }
   }
-  if (isOps(admin) && query.status && (query.organizationId || query.organization_id)) {
-    sql = 'SELECT * FROM cms_org_recharge WHERE organization_id=? AND status=?'
-    params.length = 0
-    params.push(Number(query.organizationId || query.organization_id), String(query.status))
-  }
-  sql += ' ORDER BY created_at DESC LIMIT 200'
+  if (where.length) sql += ` WHERE ${where.join(' AND ')}`
+  sql += ' ORDER BY r.created_at DESC LIMIT 200'
   const rows = await q(sql, params)
   let organizations = []
   if (isOps(admin)) {
@@ -224,7 +293,7 @@ async function listRecharges(admin, query = {}) {
     )
   }
   return {
-    list: rows.map(mapRecharge),
+    list: rows.map((row) => mapRecharge(row, row.organization_name || '')),
     organizations: organizations.map((row) => ({ id: Number(row.id), name: row.name, code: row.code })),
     payee: platformPayee()
   }
@@ -236,18 +305,23 @@ async function applyRecharge(body, admin) {
   const amountCent = yuanToCent(body.amountYuan != null ? body.amountYuan : body.amount)
   if (amountCent < 100) throw fail('充值金额至少 1 元')
   if (amountCent > 100000000) throw fail('单笔充值过大')
-  const orgRows = await q('SELECT code, name FROM cms_organization WHERE id=? LIMIT 1', [orgId])
+  const orgRows = await q('SELECT code, name, invoice_title, tax_no FROM cms_organization WHERE id=? LIMIT 1', [orgId])
   if (!orgRows[0]) throw fail('公司不存在')
+  const invoiceNeeded = body.invoiceNeeded === true || body.invoice_needed === true
+  if (invoiceNeeded && !String(orgRows[0].invoice_title || '').trim()) {
+    throw fail('需要开票时请先在公司资料填写发票抬头（系统设置 / B端公司维护）')
+  }
   const code = String(orgRows[0].code || 'org').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toUpperCase() || 'ORG'
   const remittanceCode = `LDD${code}${Date.now().toString(36).toUpperCase().slice(-6)}`
   const now = Date.now()
   const id = `rc_${crypto.randomBytes(6).toString('hex')}`
   const receiptPath = String(body.receiptPath || body.receipt_path || '').trim().slice(0, 512)
+  const invoiceStatus = invoiceNeeded ? 'requested' : 'none'
   await q(
     `INSERT INTO cms_org_recharge
      (id, organization_id, amount_cent, remittance_code, status, receipt_path, bank_serial, payer_name,
       invoice_needed, invoice_no, invoice_status, created_by, remark, created_at, updated_at)
-     VALUES (?,?,?,?, 'pending', ?,?,?,?,?, 'none', ?,?,?,?)`,
+     VALUES (?,?,?,?, 'pending', ?,?,?,?,?, ?, ?,?,?,?)`,
     [
       id,
       orgId,
@@ -256,31 +330,47 @@ async function applyRecharge(body, admin) {
       receiptPath,
       String(body.bankSerial || '').trim().slice(0, 80),
       String(body.payerName || '').trim().slice(0, 80),
-      body.invoiceNeeded === true || body.invoice_needed === true ? 1 : 0,
+      invoiceNeeded ? 1 : 0,
       String(body.invoiceNo || '').trim().slice(0, 64),
+      invoiceStatus,
       Number(admin && admin.id) || 0,
       String(body.remark || '').trim().slice(0, 255),
       now,
       now
     ]
   )
-  const rows = await q('SELECT * FROM cms_org_recharge WHERE id=? LIMIT 1', [id])
+  const rows = await q(
+    `SELECT r.*, o.name AS organization_name, o.invoice_title, o.tax_no
+     FROM cms_org_recharge r LEFT JOIN cms_organization o ON o.id=r.organization_id WHERE r.id=? LIMIT 1`,
+    [id]
+  )
   return {
-    recharge: mapRecharge(rows[0]),
+    recharge: mapRecharge(rows[0], rows[0].organization_name || ''),
     organizationName: orgRows[0].name,
     payee: platformPayee(),
-    tip: `请对公转账 ${centToYuan(amountCent).toFixed(2)} 元到平台收款账户，附言填写识别码 ${remittanceCode}。运营核对银行流水后确认到账才会入账。`
+    tip: `请对公转账 ${centToYuan(amountCent).toFixed(2)} 元到海川众核对公户，附言填识别码 ${remittanceCode}。到账审批通过后入本地钱包；开票由海川按合同办理（系统只记申请状态）。`
   }
 }
 
+function truthyFlag(value) {
+  return value === true || value === 1 || value === '1' || value === 'true' || value === 'yes' || value === '是'
+}
+
 async function confirmRecharge(body, admin) {
-  if (!isOps(admin)) throw fail('仅平台运营可确认到账', 403)
+  if (!isOps(admin)) throw fail('仅平台管理员可审批到账', 403)
   const id = String(body.id || '').trim()
   if (!id) throw fail('缺少充值单')
   const rows = await q('SELECT * FROM cms_org_recharge WHERE id=? LIMIT 1', [id])
   const row = rows[0]
   if (!row) throw fail('充值单不存在')
   if (row.status !== 'pending') throw fail('该单已处理')
+
+  if (body.fundsArrived == null && body.funds_arrived == null) throw fail('请确认是否到账')
+  if (body.wxCouponTopped == null && body.wx_coupon_topped == null) throw fail('请确认优惠券/微信运营账户是否已充值')
+  const fundsArrived = truthyFlag(body.fundsArrived != null ? body.fundsArrived : body.funds_arrived)
+  const wxCouponTopped = truthyFlag(body.wxCouponTopped != null ? body.wxCouponTopped : body.wx_coupon_topped)
+  if (!fundsArrived) throw fail('未到账不能入账；请驳回或待银行确认后再审')
+
   const bankSerial = String(body.bankSerial != null ? body.bankSerial : row.bank_serial || '').trim().slice(0, 80)
   const receiptPath = String(body.receiptPath != null ? body.receiptPath : row.receipt_path || '').trim().slice(0, 512)
   if (!bankSerial && !receiptPath) throw fail('确认到账需填写银行流水号或上传回单')
@@ -288,12 +378,24 @@ async function confirmRecharge(body, admin) {
     ? yuanToCent(body.arrivedAmountYuan)
     : (Number(body.arrivedAmountCent) || Number(row.amount_cent) || 0)
   if (arrivedAmountCent <= 0) throw fail('实到金额无效')
-  if (arrivedAmountCent !== Number(row.amount_cent)) {
-    // 允许实到与申请不一致，但以实到入账，并记备注
-  }
   const payerName = String(body.payerName != null ? body.payerName : row.payer_name || '').trim().slice(0, 80)
   const arrivedAt = body.arrivedAt ? Number(body.arrivedAt) : Date.now()
   const now = Date.now()
+  const invoiceNeeded = !!Number(row.invoice_needed)
+  let invoiceStatus = String(body.invoiceStatus || body.invoice_status || row.invoice_status || 'none').trim()
+  if (!['none', 'requested', 'issued', 'waived'].includes(invoiceStatus)) {
+    invoiceStatus = invoiceNeeded ? 'requested' : 'none'
+  }
+  const invoiceNo = String(body.invoiceNo != null ? body.invoiceNo : row.invoice_no || '').trim().slice(0, 64)
+  if (invoiceStatus === 'issued' && !invoiceNo) throw fail('标记已开票时请填写发票号')
+  if (invoiceNeeded && invoiceStatus === 'none') invoiceStatus = 'requested'
+
+  const remarkParts = [
+    String(body.remark != null ? body.remark : row.remark || '').trim(),
+    `到账：是`,
+    `优惠券/微信运营账户已充值：${wxCouponTopped ? '是' : '否'}`,
+    `开票：${invoiceStatus}`
+  ].filter(Boolean)
 
   await db.withConnection(async (conn) => {
     await conn.query('BEGIN')
@@ -302,7 +404,8 @@ async function confirmRecharge(body, admin) {
       if (!locked[0] || locked[0].status !== 'pending') throw fail('该单已处理')
       await conn.query(
         `UPDATE cms_org_recharge SET status='credited', bank_serial=?, receipt_path=?, payer_name=?,
-         arrived_at=?, arrived_amount_cent=?, confirmed_by=?, confirmed_at=?,
+         arrived_at=?, arrived_amount_cent=?, funds_arrived=1, wx_coupon_topped=?,
+         confirmed_by=?, confirmed_at=?,
          invoice_status=?, invoice_no=?, remark=?, updated_at=? WHERE id=?`,
         [
           bankSerial,
@@ -310,11 +413,12 @@ async function confirmRecharge(body, admin) {
           payerName,
           arrivedAt,
           arrivedAmountCent,
+          wxCouponTopped ? 1 : 0,
           Number(admin.id) || 0,
           now,
-          body.invoiceStatus || locked[0].invoice_status || 'none',
-          String(body.invoiceNo != null ? body.invoiceNo : locked[0].invoice_no || '').slice(0, 64),
-          String(body.remark != null ? body.remark : locked[0].remark || '').slice(0, 255),
+          invoiceStatus,
+          invoiceNo,
+          remarkParts.join('；').slice(0, 255),
           now,
           id
         ]
@@ -349,7 +453,7 @@ async function confirmRecharge(body, admin) {
         refType: 'recharge',
         refId: id,
         operatorAdminId: Number(admin.id) || 0,
-        remark: `确认到账 ${centToYuan(arrivedAmountCent).toFixed(2)} 元；税务处理以财务制度与合同为准`
+        remark: `审批入账 ${centToYuan(arrivedAmountCent).toFixed(2)} 元；微信券账户已充值=${wxCouponTopped ? '是' : '否'}；税务以财务制度与合同为准`
       })
       await conn.query('COMMIT')
     } catch (err) {
@@ -357,8 +461,15 @@ async function confirmRecharge(body, admin) {
       throw err
     }
   })
-  const next = await q('SELECT * FROM cms_org_recharge WHERE id=? LIMIT 1', [id])
-  return { recharge: mapRecharge(next[0]), wallet: await ensureWallet(next[0].organization_id) }
+  const next = await q(
+    `SELECT r.*, o.name AS organization_name, o.invoice_title, o.tax_no FROM cms_org_recharge r
+     LEFT JOIN cms_organization o ON o.id=r.organization_id WHERE r.id=? LIMIT 1`,
+    [id]
+  )
+  return {
+    recharge: mapRecharge(next[0], next[0].organization_name || ''),
+    wallet: await ensureWallet(next[0].organization_id)
+  }
 }
 
 async function rejectRecharge(body, admin) {

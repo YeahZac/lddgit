@@ -1,8 +1,10 @@
 /**
  * 小程序用户管理：字段对齐全民优享运营台常用列，并按 B 端组织渠道归属。
+ * 整个公司：本公司渠道用户；仅自己：领取过本人创建门店券/微信批次的用户。
  */
 const db = require('./db')
 const cos = require('./cos')
+const rbac = require('./rbac')
 
 function fail(message, status = 400) {
   const error = new Error(message)
@@ -74,13 +76,14 @@ function mapUser(row, origin) {
 }
 
 function orgScope(admin) {
-  if (!admin) throw fail('未登录', 401)
-  if (admin.isSuper || admin.isOpsOrg) return null
-  return Number(admin.organizationId) || 0
+  const scope = rbac.resolveDataScope(admin)
+  if (scope.all) return null
+  return scope.organizationId
 }
 
 async function listUsers(admin, query = {}, origin = '') {
-  const scopeOrg = orgScope(admin)
+  const dataScope = rbac.resolveDataScope(admin)
+  const scopeOrg = dataScope.all ? null : dataScope.organizationId
   const page = Math.max(1, Number(query.page) || 1)
   const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 20))
   const kw = String(query.q || '').trim()
@@ -91,6 +94,20 @@ async function listUsers(admin, query = {}, origin = '') {
   if (scopeOrg != null) {
     where.push('u.organization_id=?')
     params.push(scopeOrg)
+  }
+  if (!dataScope.all && dataScope.createdBy) {
+    where.push(`(
+      EXISTS (
+        SELECT 1 FROM bend_coupon_claim cl
+        INNER JOIN bend_coupon bc ON bc.id=cl.coupon_id
+        WHERE cl.openid=u.openid AND bc.created_by=?
+      ) OR EXISTS (
+        SELECT 1 FROM wx_coupon_receive wr
+        INNER JOIN wx_coupon_activity wa ON wa.stock_id=wr.stock_id
+        WHERE wr.openid=u.openid AND wa.created_by=?
+      )
+    )`)
+    params.push(dataScope.createdBy, dataScope.createdBy)
   }
   if (kw) {
     where.push('(u.openid LIKE ? OR u.nick_name LIKE ? OR u.phone LIKE ? OR u.channel LIKE ? OR u.organization_name LIKE ?)')
@@ -260,7 +277,8 @@ async function bindChannel(openid, input = {}) {
 }
 
 async function userDetail(admin, openid, origin = '') {
-  const scopeOrg = orgScope(admin)
+  const dataScope = rbac.resolveDataScope(admin)
+  const scopeOrg = dataScope.all ? null : dataScope.organizationId
   const id = String(openid || '').trim()
   if (!id) throw fail('缺少用户')
   const rows = await q(
@@ -273,6 +291,21 @@ async function userDetail(admin, openid, origin = '') {
   const row = rows[0]
   if (!row) throw fail('用户不存在', 404)
   if (scopeOrg != null && Number(row.organization_id) !== scopeOrg) throw fail('只能查看本渠道用户', 403)
+  if (!dataScope.all && dataScope.createdBy) {
+    const hits = await q(
+      `SELECT 1 AS ok WHERE EXISTS (
+         SELECT 1 FROM bend_coupon_claim cl
+         INNER JOIN bend_coupon bc ON bc.id=cl.coupon_id
+         WHERE cl.openid=? AND bc.created_by=?
+       ) OR EXISTS (
+         SELECT 1 FROM wx_coupon_receive wr
+         INNER JOIN wx_coupon_activity wa ON wa.stock_id=wr.stock_id
+         WHERE wr.openid=? AND wa.created_by=?
+       ) LIMIT 1`,
+      [id, dataScope.createdBy, id, dataScope.createdBy]
+    )
+    if (!hits[0]) throw fail('仅可查看与自己业务相关的用户', 403)
+  }
   const [notes, countdowns, posts, orders] = await Promise.all([
     q('SELECT * FROM notes WHERE openid=? ORDER BY updated_at DESC LIMIT 50', [id]),
     q('SELECT * FROM countdowns WHERE openid=? ORDER BY event_date ASC LIMIT 50', [id]),

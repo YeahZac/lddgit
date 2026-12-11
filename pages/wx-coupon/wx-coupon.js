@@ -120,6 +120,6 @@ Page({
   },
 
   onUserConfirm() {
-    wx.showToast({ title: '请扫摊位收款码使用', icon: 'none' })
+    wx.showToast({ title: '请扫市场经营户收款码使用', icon: 'none' })
   }
 })

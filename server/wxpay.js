@@ -1,6 +1,6 @@
 /**
  * 直连普通商户制券：发券插件 V2 签名、环境探测、营销核销通知解析。
- * 制券方 1118007658。摊位只是「可用商户」，不是子商户。资金由微信运营账户结算，本模块不碰资金。
+ * 制券方 1118007658。市场经营户只是「可用商户」，不是子商户。资金由微信运营账户结算，本模块不碰资金。
  */
 const crypto = require('crypto')
 const fs = require('fs')
@@ -135,7 +135,7 @@ function decryptNotifyResource(body) {
 
 /**
  * 营销事件 COUPON.USE。出资方为制券方时，面额记入 other_contribute。
- * consume_mchid 是扫码核销的摊位商户号，不是子商户。
+ * consume_mchid 是扫码核销的市场经营商户号，不是子商户。
  */
 function fromMarketingUse(resource) {
   const consume = resource.consume_information || {}

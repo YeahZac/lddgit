@@ -6,6 +6,7 @@ const crypto = require('crypto')
 const db = require('./db')
 const cos = require('./cos')
 const wxcode = require('./wxcode')
+const rbac = require('./rbac')
 
 function fail(message, status = 400) {
   const error = new Error(message)
@@ -82,12 +83,22 @@ async function assertOrgAccess(admin, organizationId) {
   return id
 }
 
+async function assertCouponAccess(admin, row) {
+  await assertOrgAccess(admin, row.organization_id)
+  rbac.assertOwnedRow(admin, row, '优惠券')
+}
+
 async function listCoupons(admin, query = {}, origin = '') {
   const where = ['1=1']
   const params = []
-  if (!isOps(admin)) {
+  const scope = rbac.resolveDataScope(admin)
+  if (!scope.all) {
     where.push('c.organization_id=?')
-    params.push(Number(admin.organizationId) || 0)
+    params.push(scope.organizationId)
+    if (scope.createdBy) {
+      where.push('c.created_by=?')
+      params.push(scope.createdBy)
+    }
   } else if (query.organizationId) {
     where.push('c.organization_id=?')
     params.push(Number(query.organizationId) || 0)
@@ -121,7 +132,7 @@ async function getCouponRow(id) {
 async function getCoupon(admin, id, origin = '') {
   const row = await getCouponRow(id)
   if (!row) throw fail('优惠券不存在')
-  await assertOrgAccess(admin, row.organization_id)
+  await assertCouponAccess(admin, row)
   return mapCoupon(row, origin)
 }
 
@@ -140,8 +151,8 @@ async function createCoupon(admin, body = {}, origin = '') {
   const id = uid('bc')
   await q(
     `INSERT INTO bend_coupon
-     (id, organization_id, name, off_points, min_points, expire_hours, claim_mode, random_rate, stock, claimed_count, status, image, scope_text, qr_path, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,0,?,?,?,'',?,?)`,
+     (id, organization_id, name, off_points, min_points, expire_hours, claim_mode, random_rate, stock, claimed_count, status, image, scope_text, qr_path, created_by, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,0,?,?,?,'',?,?,?)`,
     [
       id,
       organizationId,
@@ -155,6 +166,7 @@ async function createCoupon(admin, body = {}, origin = '') {
       body.status === 'off' ? 'off' : 'on',
       String(body.image || '').trim().slice(0, 512),
       String(body.scopeText || '').trim().slice(0, 40),
+      Number(admin && admin.id) || 0,
       now,
       now
     ]
@@ -165,7 +177,7 @@ async function createCoupon(admin, body = {}, origin = '') {
 async function updateCoupon(admin, id, body = {}, origin = '') {
   const row = await getCouponRow(id)
   if (!row) throw fail('优惠券不存在')
-  await assertOrgAccess(admin, row.organization_id)
+  await assertCouponAccess(admin, row)
   const claimMode = body.claimMode === 'random' ? 'random' : body.claimMode === 'direct' ? 'direct' : row.claim_mode
   await q(
     `UPDATE bend_coupon SET
@@ -192,7 +204,7 @@ async function updateCoupon(admin, id, body = {}, origin = '') {
 async function removeCoupon(admin, id) {
   const row = await getCouponRow(id)
   if (!row) throw fail('优惠券不存在')
-  await assertOrgAccess(admin, row.organization_id)
+  await assertCouponAccess(admin, row)
   await q('DELETE FROM bend_coupon WHERE id=?', [row.id])
   return { ok: true }
 }
@@ -365,7 +377,7 @@ async function makeOrgQr(admin, organizationId, origin = '') {
 async function makeCouponQr(admin, couponId, origin = '') {
   const row = await getCouponRow(couponId)
   if (!row) throw fail('优惠券不存在')
-  await assertOrgAccess(admin, row.organization_id)
+  await assertCouponAccess(admin, row)
   const scene = `q=${row.id}`.slice(0, 32)
   const page = 'pages/coupon-detail/coupon-detail'
   let qrPath = row.qr_path || ''

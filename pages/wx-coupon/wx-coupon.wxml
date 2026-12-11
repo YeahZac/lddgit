@@ -53,7 +53,7 @@
   <view class="card how">
     <text class="h1">怎么用</text>
     <text class="muted">1. 在本页领取（金额领取时锁定）</text>
-    <text class="muted">2. 到摊位扫商家收款码，自己输入金额</text>
+    <text class="muted">2. 到市场经营户扫商家收款码，自己输入金额</text>
     <text class="muted">3. 微信支付收银台会自动带上这张券</text>
   </view>
 </view>

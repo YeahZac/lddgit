@@ -201,6 +201,8 @@ CREATE TABLE IF NOT EXISTS cms_org_recharge (
   invoice_needed TINYINT NOT NULL DEFAULT 0,
   invoice_no VARCHAR(64) NOT NULL DEFAULT '',
   invoice_status VARCHAR(16) NOT NULL DEFAULT 'none',
+  funds_arrived TINYINT NOT NULL DEFAULT 0,
+  wx_coupon_topped TINYINT NOT NULL DEFAULT 0,
   reject_reason VARCHAR(255) NOT NULL DEFAULT '',
   created_by BIGINT NOT NULL DEFAULT 0,
   confirmed_by BIGINT NOT NULL DEFAULT 0,
@@ -228,9 +230,11 @@ CREATE TABLE IF NOT EXISTS bend_coupon (
   image VARCHAR(512) NOT NULL DEFAULT '',
   scope_text VARCHAR(80) NOT NULL DEFAULT '',
   qr_path VARCHAR(512) NOT NULL DEFAULT '',
+  created_by BIGINT NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
-  KEY idx_bend_coupon_org (organization_id, status)
+  KEY idx_bend_coupon_org (organization_id, status),
+  KEY idx_bend_coupon_creator (created_by, organization_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS bend_coupon_claim (
@@ -377,11 +381,13 @@ CREATE TABLE IF NOT EXISTS wx_coupon_activity (
   status VARCHAR(16) NOT NULL DEFAULT 'on',
   sort_order INT NOT NULL DEFAULT 0,
   meta_json MEDIUMTEXT NOT NULL,
+  created_by BIGINT NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
   UNIQUE KEY uk_wx_act_stock (stock_id),
   KEY idx_wx_act_status (status, sort_order),
-  KEY idx_wx_act_org (organization_id, status)
+  KEY idx_wx_act_org (organization_id, status),
+  KEY idx_wx_act_creator (created_by, organization_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS wx_coupon_receive (
@@ -451,6 +457,8 @@ CREATE TABLE IF NOT EXISTS wx_coupon_merchant (
   organization_name VARCHAR(80) NOT NULL DEFAULT '',
   status VARCHAR(16) NOT NULL DEFAULT 'on',
   note VARCHAR(160) NOT NULL DEFAULT '',
+  created_by BIGINT NOT NULL DEFAULT 0,
   updated_at BIGINT NOT NULL,
-  KEY idx_wx_mch_org (organization_id)
+  KEY idx_wx_mch_org (organization_id),
+  KEY idx_wx_mch_creator (created_by, organization_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

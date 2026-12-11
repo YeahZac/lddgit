@@ -2,11 +2,12 @@
  * 直连普通商户代金券（制券方 1118007658）：
  * - 发券：概率抽档 → 插件签名 → 官方弹窗 → 记领取
  * - 核销：营销事件 COUPON.USE → 幂等落库。补贴记 other_contribute，微信直接结算给核销商户
- * 摊位商户号只填「可用商户」，不进件、不建父子关系。本模块不碰资金。
+ * 市场经营商户号只填「可用商户」，不进件、不建父子关系。本模块不碰资金。
  */
 const crypto = require('crypto')
 const db = require('./db')
 const wxpay = require('./wxpay')
+const rbac = require('./rbac')
 
 function fail(message, status = 400) {
   const error = new Error(message)
@@ -114,9 +115,19 @@ async function listActivities(query = {}, admin) {
     params.push(query.status)
   }
   const orgFilter = Number(query.organizationId || query.organization_id) || 0
-  if (admin && !isOpsAdmin(admin)) {
-    where.push('organization_id=?')
-    params.push(Number(admin.organizationId) || 0)
+  if (admin) {
+    const scope = rbac.resolveDataScope(admin)
+    if (!scope.all) {
+      where.push('organization_id=?')
+      params.push(scope.organizationId)
+      if (scope.createdBy) {
+        where.push('created_by=?')
+        params.push(scope.createdBy)
+      }
+    } else if (orgFilter) {
+      where.push('organization_id=?')
+      params.push(orgFilter)
+    }
   } else if (orgFilter) {
     where.push('organization_id=?')
     params.push(orgFilter)
@@ -128,7 +139,7 @@ async function listActivities(query = {}, admin) {
   return { list: rows.map(mapActivity), pay: wxpay.status() }
 }
 
-async function saveActivity(body = {}) {
+async function saveActivity(body = {}, admin = null) {
   const now = Date.now()
   const id = String(body.id || '').trim() || `wa_${crypto.randomBytes(5).toString('hex')}`
   const name = String(body.name || '').trim().slice(0, 80)
@@ -153,7 +164,11 @@ async function saveActivity(body = {}) {
   const organizationId = Math.max(0, Math.round(Number(body.organizationId || body.organization_id) || 0))
   const frozenCent = Math.max(0, Math.round(Number(body.frozenCent || body.frozen_cent) || 0))
   const consumedCent = Math.max(0, Math.round(Number(body.consumedCent || body.consumed_cent) || 0))
-  const existing = await q('SELECT id, organization_id, frozen_cent, consumed_cent FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
+  const existing = await q('SELECT id, organization_id, frozen_cent, consumed_cent, created_by FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
+  if (existing[0] && admin) rbac.assertOwnedRow(admin, existing[0], '批次')
+  const createdBy = existing[0]
+    ? (Number(existing[0].created_by) || 0)
+    : (Number(body.createdBy || body.created_by || (admin && admin.id)) || 0)
   const fields = [
     name,
     stockId,
@@ -208,9 +223,9 @@ async function saveActivity(body = {}) {
         max_coupons, max_amount, max_amount_by_day, per_user_limit, budget_fuse_cent,
         frozen_cent, consumed_cent,
         stall_mchids, display_title, display_hint, wx_status, status, sort_order,
-        meta_json, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [id].concat(fields.slice(0, -1)).concat([now, now])
+        meta_json, created_by, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id].concat(fields.slice(0, -1)).concat([createdBy, now, now])
     )
   }
   const rows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
@@ -249,7 +264,7 @@ function merchantInput(body = {}) {
   const name = String(body.name || '').trim()
   if (!name) throw fail('请填写商户名称')
   const stallName = String(body.stallName || body.stall_name || '').trim()
-  if (!stallName) throw fail('请填写摊位名称')
+  if (!stallName) throw fail('请填写档口名称')
   const contact = String(body.contact || '').trim()
   if (!contact) throw fail('请填写联系人')
   const phone = String(body.phone || '').replace(/\s+/g, '')
@@ -280,18 +295,27 @@ async function organizationForMerchant(admin, body) {
 
 async function assertMerchantAccess(admin, mchid) {
   if (!admin || isOpsAdmin(admin)) return
-  const rows = await q('SELECT organization_id FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [mchid])
+  const rows = await q('SELECT organization_id, created_by FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [mchid])
   if (!rows[0]) return
-  if (Number(rows[0].organization_id) !== Number(admin.organizationId)) throw fail('只能管理本公司商户', 403)
+  rbac.assertOwnedRow(admin, rows[0], '商户')
 }
 
 async function listMerchants(admin) {
   const params = []
   let sql = 'SELECT * FROM wx_coupon_merchant'
-  if (admin && !isOpsAdmin(admin)) {
-    sql += ' WHERE organization_id=?'
-    params.push(Number(admin.organizationId) || 0)
+  const where = []
+  if (admin) {
+    const scope = rbac.resolveDataScope(admin)
+    if (!scope.all) {
+      where.push('organization_id=?')
+      params.push(scope.organizationId)
+      if (scope.createdBy) {
+        where.push('created_by=?')
+        params.push(scope.createdBy)
+      }
+    }
   }
+  if (where.length) sql += ` WHERE ${where.join(' AND ')}`
   sql += ' ORDER BY updated_at DESC LIMIT 500'
   const rows = await q(sql, params)
   let organizations = []
@@ -312,17 +336,22 @@ async function saveMerchant(body = {}, admin) {
   await assertMerchantAccess(admin, input.mchid)
   const org = await organizationForMerchant(admin, body)
   const now = Date.now()
+  const existingMch = await q('SELECT created_by FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [input.mchid])
+  const createdBy = existingMch[0]
+    ? (Number(existingMch[0].created_by) || Number(admin && admin.id) || 0)
+    : (Number(admin && admin.id) || 0)
   await q(
     `INSERT INTO wx_coupon_merchant
-       (sub_mchid, name, stall_name, contact, phone, organization_id, organization_name, status, note, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?)
+       (sub_mchid, name, stall_name, contact, phone, organization_id, organization_name, status, note, created_by, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE name=VALUES(name), stall_name=VALUES(stall_name),
        contact=VALUES(contact), phone=VALUES(phone), organization_id=VALUES(organization_id),
        organization_name=VALUES(organization_name), status=VALUES(status), note=VALUES(note),
+       created_by=IF(created_by=0, VALUES(created_by), created_by),
        updated_at=VALUES(updated_at)`,
     [
       input.mchid, input.name, input.stallName, input.contact, input.phone,
-      org.id, org.name, input.status, input.note, now
+      org.id, org.name, input.status, input.note, createdBy, now
     ]
   )
   const rows = await q('SELECT * FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [input.mchid])
@@ -341,7 +370,7 @@ async function removeMerchant(subMchid, admin) {
   return { ok: true }
 }
 
-/** 一行一个：商户号,商户名称,摊位名称,联系人,手机[,备注]。五项都必填。 */
+/** 一行一个：商户号,商户名称,档口名称,联系人,手机[,备注]。五项都必填。 */
 async function saveMerchantsBulk(body = {}, admin) {
   const text = String(body.text || body.raw || '')
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
@@ -374,7 +403,7 @@ async function saveMerchantsBulk(body = {}, admin) {
       skipped += 1
     }
   }
-  if (!saved) throw fail('没有读到完整商户。每行：商户号,商户名称,摊位名称,联系人,手机')
+  if (!saved) throw fail('没有读到完整商户。每行：商户号,商户名称,档口名称,联系人,手机')
   return { ok: true, saved, skipped }
 }
 
@@ -464,7 +493,7 @@ async function todayOffer(openid) {
     title: '领取今日券',
     hint: fused
       ? '今日优惠已达上限，明天再来'
-      : '扫摊位收款码结账时自动抵扣，金额在领取时锁定',
+      : '扫市场经营户收款码结账时自动抵扣，金额在领取时锁定',
     pluginReady: pay.pluginReady,
     payHint: pay.hint,
     fused,
@@ -794,23 +823,24 @@ async function dashboard(query = {}, admin) {
   const ymd = String(query.date || todayYmd())
   await refreshDailyStat(ymd)
   const orgFilter = Number(query.organizationId || query.organization_id) || 0
-  const scopedOrg = admin && !isOpsAdmin(admin)
-    ? (Number(admin.organizationId) || 0)
-    : orgFilter
+  const scope = admin ? rbac.resolveDataScope(admin) : { all: true, organizationId: 0, createdBy: 0 }
+  const scopedOrg = !scope.all ? scope.organizationId : orgFilter
   const orgClause = scopedOrg ? ' AND a.organization_id=?' : ''
+  const creatorClause = !scope.all && scope.createdBy ? ' AND a.created_by=?' : ''
   const orgParams = scopedOrg ? [scopedOrg] : []
+  if (!scope.all && scope.createdBy) orgParams.push(scope.createdBy)
   const stats = await q(
     `SELECT s.*, a.name AS activity_name, a.face_amount, a.probability_weight, a.status AS act_status, a.organization_id
      FROM wx_coupon_daily_stat s
      LEFT JOIN wx_coupon_activity a ON a.stock_id=s.stock_id
-     WHERE s.stat_date=?${orgClause}
+     WHERE s.stat_date=?${orgClause}${creatorClause}
      ORDER BY s.subsidy_amount DESC`,
     [ymd].concat(orgParams)
   )
   const recentRecv = await q(
     `SELECT r.*, a.name AS activity_name FROM wx_coupon_receive r
      LEFT JOIN wx_coupon_activity a ON a.id=r.activity_id
-     WHERE r.send_result='SUCCESS'${orgClause}
+     WHERE r.send_result='SUCCESS'${orgClause}${creatorClause}
      ORDER BY r.receive_time DESC LIMIT 30`,
     orgParams
   )
@@ -818,9 +848,9 @@ async function dashboard(query = {}, admin) {
     ? await q(
       `SELECT r.* FROM wx_coupon_redeem r
        INNER JOIN wx_coupon_activity a ON a.stock_id=r.stock_id
-       WHERE a.organization_id=?
+       WHERE a.organization_id=?${scope.createdBy ? ' AND a.created_by=?' : ''}
        ORDER BY r.redeem_time DESC LIMIT 30`,
-      [scopedOrg]
+      scope.createdBy ? [scopedOrg, scope.createdBy] : [scopedOrg]
     )
     : await q(`SELECT * FROM wx_coupon_redeem ORDER BY redeem_time DESC LIMIT 30`)
   const sum = stats.reduce(
@@ -933,7 +963,7 @@ function setupChecklist() {
     },
     {
       key: 'map_stocks',
-      label: '在商户管理创建摊位商户。商户名称、摊位、商户号、联系人、手机都必填',
+      label: '在市场经营商户登记已有收款商户号。商户名称、档口、商户号、联系人、手机都必填',
       done: false,
       owner: 'B端管理 · 商户管理'
     }
@@ -1109,7 +1139,7 @@ async function createTodayStocks(body = {}, admin) {
   if (!pay.apiReady) throw fail(pay.hint, 503)
   const organizationId = await resolveIssueOrg(admin, body)
   const merchants = await activeMerchantIds(organizationId)
-  if (!merchants.length) throw fail('请先为本公司登记并启用摊位商户')
+  if (!merchants.length) throw fail('请先为本公司登记并启用市场经营商户')
   if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户，请先停用多余的')
   const existing = (await listActivities({ status: 'on', organizationId }, admin)).list
   if (existing.length && !body.force) throw fail('本公司已有上架档位。确认要再新建今日三档时请带 force')
@@ -1143,7 +1173,7 @@ async function createTodayStocks(body = {}, admin) {
           prevent_api_abuse: true
         },
         pattern_info: {
-          description: `满${((fen + 1) / 100).toFixed(2)}元可用，扫摊位收款码抵扣`
+          description: `满${((fen + 1) / 100).toFixed(2)}元可用，扫市场经营户收款码抵扣`
         },
         coupon_use_rule: {
           fixed_normal_coupon: {
@@ -1173,12 +1203,13 @@ async function createTodayStocks(body = {}, admin) {
       maxCoupons,
       maxAmount: fen * maxCoupons,
       displayTitle: `${face.yuan}元优惠`,
-      displayHint: '扫摊位收款码自动抵扣',
+      displayHint: '扫市场经营户收款码自动抵扣',
       stallMchids: merchants,
       wxStatus: 'running',
       status: 'on',
-      meta: { freezeRef }
-    })
+      meta: { freezeRef },
+      createdBy: Number(admin && admin.id) || 0
+    }, admin)
     created.push({ stockId, faceYuan: face.yuan, activityId: activity.id })
   }
   return { ok: true, created, organizationId, merchantCount: merchants.length, begin: beginStamp, end: endStamp }
@@ -1216,7 +1247,7 @@ async function submitAndActivate(pay, payload) {
 
 /**
  * 按后台填写的基本字段创建并激活一个预充值全场券。
- * 营销经费固定预充值：免充值不能跨摊位，也不能改成平台事后向摊位扣款。
+ * 营销经费固定预充值：免充值不能跨经营户，也不能改成平台事后向经营户扣款。
  */
 async function createStock(body = {}, admin) {
   const orgWallet = require('./orgWallet')
@@ -1246,8 +1277,8 @@ async function createStock(body = {}, admin) {
   const allowed = await activeMerchantIds(organizationId)
   const picked = parseStallList(body.mchids || body.availableMerchants || body.stallMchids)
   const merchants = picked.length ? picked.filter((id) => allowed.indexOf(id) >= 0) : allowed
-  if (picked.length && merchants.length !== picked.length) throw fail('只能选择本公司已启用的摊位商户号')
-  if (!merchants.length) throw fail('请先为本公司登记并启用摊位商户号')
+  if (picked.length && merchants.length !== picked.length) throw fail('只能选择本公司已启用的市场经营商户号')
+  if (!merchants.length) throw fail('请先为本公司登记并启用市场经营商户号')
   if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户')
   merchants.forEach((id) => {
     if (!/^\d{8,20}$/.test(id)) throw fail(`可用商户号无效：${id}`)
@@ -1303,14 +1334,15 @@ async function createStock(body = {}, admin) {
     openEndHm: body.openEndHm || '23:59',
     maxCoupons,
     maxAmount: faceFen * maxCoupons,
+    createdBy: Number(admin && admin.id) || 0,
     perUserLimit: perUser,
     displayTitle: body.displayTitle || stockName,
-    displayHint: body.displayHint || '扫摊位收款码自动抵扣',
+    displayHint: body.displayHint || '扫市场经营户收款码自动抵扣',
     stallMchids: merchants,
     wxStatus: 'running',
     status: 'on',
     meta: { description, comment, noCash: false, freezeRef }
-  })
+  }, admin)
   return {
     ok: true,
     stockId,

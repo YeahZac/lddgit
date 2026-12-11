@@ -6,8 +6,8 @@
     overview: '工作台',
     wxBoard: '发券统计', wxActs: '微信发券', wxNotify: '核销回调', wxCoupons: '发券统计',
     wxWallet: '钱包与充值',
-    bendMerchants: '摊位商户', bendCoupons: '门店发券',
-    bendUsers: 'B端公司维护', bendStaff: 'B端账号与权限',
+    bendMerchants: '市场经营商户', bendCoupons: '门店发券',
+    bendUsers: 'B端公司维护', bendStaff: 'B端账号与权限', walletApprove: '充值审批',
     home: '首页文案', banners: '轮播', articles: '文章', materials: '物料', mine: '我的页',
     blessings: '祝福模板', moods: '心情标签', memo: '备忘说明',
     coupons: '首页消费券', checkin: '签到', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖', draws: '中奖记录',
@@ -18,9 +18,10 @@
     overview: '今日概览与常用入口。',
     wxBoard: '今日领取、核销与补贴（按公司隔离）。',
     wxActs: '预充值代金券；建批先冻本地钱包，再锁微信运营账户。',
-    wxWallet: '本地公司钱包：对公转账核验入账。到账指平台主体账户，不等于微信已充值。',
+    wxWallet: 'B 端发起对公打款申请；到账后由平台在系统设置审批入账。',
+    walletApprove: '按公司核验是否到账、微信运营账户优惠券是否已充值，通过后才入本地钱包。',
     wxNotify: '营销事件推送地址（整商户号配一次）。',
-    bendMerchants: '登记摊位已有收款商户号。',
+    bendMerchants: '登记市场经营户已有的微信支付商户号（收款码背后的商户号）。',
     bendCoupons: '门店自有券，不经微信支付核销。',
     coupons: '首页消费券文案（非微信代金券）。',
     home: '改完点右上角保存。',
@@ -38,10 +39,10 @@
     draws: '已抽出的记录。',
     users: '点开一行可看备忘、心情与订单。',
     bendUsers: '维护合作公司资料与登录账号；公司名建议与短信报备一致。',
-    bendStaff: '各公司后台账号；公司数据可见范围由「仅自己 / 勾选栏目」决定。',
+    bendStaff: '仅本公司账号。「整个公司」可管同事并看本公司业务数据；「仅自己」只看自己创建的数据与自己的账号。',
     staff: '平台运营角色与登录账号；控制菜单可见范围。'
   }
-  const BEND_DATA_KEYS = ['bendMerchants', 'bendCoupons', 'users']
+  let BEND_DATA_KEYS = ['bendMerchants', 'bendCoupons', 'users', 'wxBoard', 'wxActs', 'wxWallet']
   const HOME_FIELDS = {
     searchPlaceholder: { label: '搜索框提示', hint: '首页搜索框灰色提示文字', wide: true },
     brandMark: { label: '品牌角标', hint: '通常一个字，如「乐」', narrow: true },
@@ -95,7 +96,7 @@
       key: 'system',
       label: '系统设置',
       icon: 'shield',
-      children: ['bendUsers', 'bendStaff', 'staff']
+      children: ['bendUsers', 'bendStaff', 'walletApprove', 'staff']
     }
   ]
   const VIEW_ICON = {
@@ -103,7 +104,7 @@
     bendCoupons: 'ticket', coupons: 'coupon', home: 'home', banners: 'image', articles: 'doc',
     materials: 'box', mine: 'user', blessings: 'heart', moods: 'smile', memo: 'note',
     checkin: 'check', steps: 'steps', goods: 'gift', lottery: 'dice', draws: 'list',
-    users: 'users', bendUsers: 'org', bendStaff: 'key', staff: 'shield'
+    users: 'users', bendUsers: 'org', bendStaff: 'key', walletApprove: 'wallet', staff: 'shield'
   }
   const ICON_PATH = {
     home: '<path d="M4 11.2 12 4l8 7.2"/><path d="M7 10.2V20h10V10.2"/>',
@@ -146,6 +147,8 @@
   let bendStaffCache = []
   let wxOrgFilter = ''
   let walletOrgFilter = ''
+  let walletApproveFilter = 'pending'
+  let walletApproveOrgFilter = ''
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
   let bendMerchantCache = []
@@ -260,23 +263,41 @@
   }
 
   function permKey(name) {
-    if (name === 'wxBoard' || name === 'wxActs' || name === 'wxNotify' || name === 'wxCoupons') return 'wxCoupons'
-    if (name === 'wxWallet') return 'wxWallet'
+    if (name === 'wxNotify' || name === 'wxCoupons') return 'wxBoard'
     return name
+  }
+
+  function expandSelectedModules(selected) {
+    const out = []
+    const seen = new Set()
+    for (const raw of selected || []) {
+      const keys = raw === 'wxCoupons' ? ['wxBoard', 'wxActs'] : [raw]
+      for (const key of keys) {
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push(key)
+      }
+    }
+    return out
+  }
+
+  function hasPerm(key) {
+    if (!meAdmin) return false
+    if (meAdmin.isSuper) return true
+    const perms = meAdmin.permissions || []
+    if (perms.indexOf(key) >= 0) return true
+    if ((key === 'wxBoard' || key === 'wxActs') && perms.indexOf('wxCoupons') >= 0) return true
+    return false
   }
 
   function canSee(name) {
     if (!meAdmin) return false
     if (name === 'overview') return true
-    const key = permKey(name)
-    const perms = meAdmin.permissions || []
     if (meAdmin.isSuper) return true
-    if (perms.indexOf(key) < 0 && !(key === 'wxWallet' && perms.indexOf('wxCoupons') >= 0)) return false
+    const key = permKey(name)
+    if (!hasPerm(key)) return false
     if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo' || name === 'articles' || name === 'materials' || name === 'blessings') {
       return !!(meAdmin.isOpsOrg)
-    }
-    if (name === 'users' || name === 'bendCoupons' || name === 'bendMerchants' || key === 'wxCoupons' || key === 'wxWallet') {
-      return perms.indexOf(key) >= 0 || (key === 'wxWallet' && perms.indexOf('wxCoupons') >= 0) || !!meAdmin.isOpsOrg
     }
     return true
   }
@@ -397,12 +418,13 @@
       ['wxBoard', '看今天领取、核销和补贴'],
       ['wxActs', '创建微信代金券批次'],
       ['wxWallet', '公司钱包充值与余额'],
-      ['bendMerchants', '登记摊位已有商户号'],
+      ['bendMerchants', '登记市场经营商户号'],
       ['bendCoupons', '发门店券']
     ]},
     { title: '系统设置', items: [
       ['bendUsers', '维护 B 端公司资料'],
       ['bendStaff', '开 B 端登录账号'],
+      ['walletApprove', '审批各公司充值到账'],
       ['staff', '运营角色与权限']
     ]},
     { title: '小程序与乐豆', items: [
@@ -415,46 +437,21 @@
 
   function bendScopeText(user) {
     if (!user) return '仅自己'
-    if (user.bendDataScope === 'company' && (user.bendCompanyModules || []).length) {
-      return (user.bendCompanyModules || []).map((key) => {
-        const hit = moduleCatalog.find((item) => item.key === key)
-        return hit ? hit.label : key
-      }).join('、')
-    }
-    return '仅自己'
+    return user.bendDataScope === 'company' ? '整个公司' : '仅自己'
   }
 
-  function bendScopeControls(selectedModules) {
-    const selected = new Set(selectedModules || [])
-    const selfOn = !selected.size
-    const boxes = BEND_DATA_KEYS.map((key) => {
-      const hit = moduleCatalog.find((item) => item.key === key)
-      const label = hit ? hit.label : key
-      return `<label class="check-pill"><input type="checkbox" data-bend="${key}" ${selected.has(key) ? 'checked' : ''} /><span>${field(label)}</span></label>`
-    }).join('')
+  function bendScopeControls(scope) {
+    const companyOn = scope === 'company'
     return `
       <div class="scope-box">
-        <div class="scope-title">公司数据展示权限 <em>*</em></div>
-        <p class="hint">与下方栏目互斥：选「仅自己」则清空栏目；勾选任一栏目则取消「仅自己」，可看本公司对应数据。本后台无投票/活动栏目。</p>
-        <label class="check-pill"><input type="radio" name="bendScopeSelf" id="bendScopeSelf" ${selfOn ? 'checked' : ''} /><span>仅自己创建的数据</span></label>
-        <div class="scope-mods">${boxes}</div>
+        <div class="scope-title">公司数据范围 <em>*</em></div>
+        <p class="hint">单选。整个公司：可看管本公司全部业务与同事账号。仅自己：只看自己创建的商户/券/批次/充值，以及领过这些券的用户；账号列表也只显示自己。</p>
+        <label class="check-pill"><input type="radio" name="bendDataScope" value="self" ${companyOn ? '' : 'checked'} /><span>仅自己创建的数据</span></label>
+        <label class="check-pill"><input type="radio" name="bendDataScope" value="company" ${companyOn ? 'checked' : ''} /><span>整个公司的数据</span></label>
       </div>`
   }
 
-  function syncBendScopeUi(root) {
-    const box = root || document
-    const self = box.querySelector('#bendScopeSelf')
-    const mods = [...box.querySelectorAll('[data-bend]')]
-    if (!self || !mods.length) return
-    const any = mods.some((input) => input.checked)
-    if (document.activeElement === self || (self.checked && !any)) {
-      mods.forEach((input) => { input.checked = false })
-      self.checked = true
-      return
-    }
-    if (any) self.checked = false
-    else self.checked = true
-  }
+  function syncBendScopeUi() {}
 
   async function renderOverview() {
     const data = await api('/api/admin/overview')
@@ -884,14 +881,14 @@
           </div>
           <div class="table-card">
             <div class="table-head"><h2>最近核销</h2></div>
-            <table><thead><tr><th>券</th><th>摊位</th><th>补贴</th><th>时间</th><th>来源</th></tr></thead>
+            <table><thead><tr><th>券</th><th>核销商户</th><th>补贴</th><th>时间</th><th>来源</th></tr></thead>
             <tbody>${redeemRows || '<tr><td colspan="5">暂无核销记录</td></tr>'}</tbody></table>
           </div>
         </div>
       ` : ''}
       ${wxCouponTab === 'acts' ? `
         <div class="panel page-intro" style="margin-bottom:12px">
-          <p>建批前先冻结本公司本地钱包「面额 × 张数」，再向微信制券方 ${field(pay.mchId || '1118007658')} 激活（微信运营账户需另行充值）。可用商户仅本公司已启用摊位，一次最多 50 个。</p>
+          <p>建批前先冻结本公司本地钱包「面额 × 张数」，再向微信制券方 ${field(pay.mchId || '1118007658')} 激活（微信运营账户需另行充值）。可用商户仅本公司已启用的市场经营商户，一次最多 50 个。</p>
           <p>公司之间余额、批次与统计互不可见。税务处理以财务制度与合同为准。</p>
         </div>
         <div class="tools">
@@ -904,7 +901,7 @@
           <div class="table-head"><h2>批次列表</h2></div>
           <table>
             <thead><tr><th>活动</th><th>面额/门槛</th><th>概率</th><th>开放时段</th><th>状态</th><th>冻结/已消耗</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="7">还没有批次。先充值入账并登记摊位商户。</td></tr>'}</tbody>
+            <tbody>${actRows || '<tr><td colspan="7">还没有批次。先充值入账并登记市场经营商户。</td></tr>'}</tbody>
           </table>
         </div>
         <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
@@ -914,63 +911,66 @@
 
   async function renderWxWallet() {
     const isOps = !!(meAdmin.isSuper || meAdmin.isOpsOrg)
-    let orgId = isOps ? walletOrgFilter : String(meAdmin.organizationId || '')
+    const orgId = isOps ? (walletOrgFilter || '') : String(meAdmin.organizationId || '')
+    const rechargeQs = isOps && orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''
     const [recharges, orgsData] = await Promise.all([
-      api('/api/admin/wallet/recharges' + (isOps && orgId ? `?organizationId=${encodeURIComponent(orgId)}` : '')),
+      api('/api/admin/wallet/recharges' + rechargeQs),
       isOps ? api('/api/admin/organizations') : Promise.resolve({ list: [] })
     ])
     const orgs = ((orgsData && orgsData.list) || []).filter((o) => !o.isOps)
-    if (isOps && !orgId && orgs[0]) orgId = String(orgs[0].id)
     const walletQs = orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''
-    let walletData = { wallet: null, payee: recharges.payee, pay: {} }
-    let ledgers = { list: [] }
-    if (orgId) {
-      ;[walletData, ledgers] = await Promise.all([
-        api('/api/admin/wallet' + walletQs),
-        api('/api/admin/wallet/ledgers' + walletQs)
-      ])
-    }
+    const [walletData, ledgers] = await Promise.all([
+      api('/api/admin/wallet' + (isOps ? walletQs : (orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''))),
+      api('/api/admin/wallet/ledgers' + (isOps ? walletQs : (orgId ? `?organizationId=${encodeURIComponent(orgId)}` : '')))
+    ])
     const w = walletData.wallet || { availableYuan: 0, frozenYuan: 0, consumedYuan: 0 }
     const payee = walletData.payee || recharges.payee || {}
     const pay = walletData.pay || {}
-    const orgSelect = orgs.map((o) => `<option value="${o.id}" ${String(orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
+    const showAll = isOps && !orgId
+    const orgSelect = [`<option value="" ${!orgId ? 'selected' : ''}>全部公司</option>`]
+      .concat(orgs.map((o) => `<option value="${o.id}" ${String(orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`))
+      .join('')
     const rechargeRows = (recharges.list || []).map((item) => `
       <tr>
+        <td>${field(item.organizationName || item.organizationId || '—')}</td>
         <td class="mono">${field(item.remittanceCode)}</td>
         <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
-        <td><span class="tag ${item.status==='credited'?'ok':''}">${item.status==='pending'?'待核验':item.status==='credited'?'已入账':'已驳回'}</span></td>
+        <td><span class="tag ${item.status==='credited'?'ok':''}">${item.status==='pending'?'待审批':item.status==='credited'?'已入账':'已驳回'}</span></td>
         <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div></td>
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
         <td>
-          ${item.status === 'pending' && isOps ? `
-            <button class="primary" type="button" data-confirm-recharge="${field(item.id)}">确认到账</button>
-            <button class="danger" type="button" data-reject-recharge="${field(item.id)}">驳回</button>
-          ` : ''}
+          <div class="hint">开票：${field(item.invoiceStatusLabel || (item.invoiceNeeded ? '待开票' : '不开票'))}${item.invoiceNo ? ` · ${field(item.invoiceNo)}` : ''}</div>
           ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}
           ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
+          ${item.status === 'pending' ? '<div class="hint">等待平台在「充值审批」处理</div>' : ''}
         </td>
       </tr>`).join('')
     const ledgerRows = (ledgers.list || []).map((item) => `
       <tr>
+        ${showAll ? `<td>${field(item.organizationName || item.organizationId || '—')}</td>` : ''}
         <td>${field(item.kind)}</td>
         <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
         <td>可用 ${(item.availableAfter/100).toFixed(2)} / 冻结 ${(item.frozenAfter/100).toFixed(2)}</td>
         <td>${field(item.remark || item.refType)}</td>
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
       </tr>`).join('')
+    const tax = payee.tax || {}
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
-        <p><strong>到账定义：</strong>${field(payee.note || '到账指转入平台签约主体对公账户，不是 B 公司自己的账户，也不等于微信运营账户已充值。')}</p>
-        <p>税务处理以财务制度与合同为准；系统只留痕与对账，不代替开票或报税。</p>
+        <p><strong>分工：</strong>B 端对公打款 → 海川众核收款入本地钱包 → 用于给用户发优惠券；平台管理员在「充值审批」核验到账。微信运营账户需另行充值。</p>
+        <p><strong>到账定义：</strong>${field(payee.note || '')}</p>
+        <p><strong>税务口径（产品边界，非税务意见）：</strong>${field(tax.summary || '本笔为预付营销款；是否开票、何时确认收入以合同与财务为准。开票方一般为收款主体海川众核，收票方为 B 端。')}</p>
+        <p class="hint" style="margin:6px 0 0">系统只做开票申请与状态留痕，不代替开票或报税。${showAll ? '当前为全部公司汇总；切换公司可看单户余额与流水。' : ''}</p>
       </div>
       <div class="tools">
-        ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect || '<option value="">暂无公司</option>'}</select>` : ''}
+        ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect}</select>` : ''}
         <button class="primary" type="button" id="openApplyRecharge">发起充值</button>
+        ${canSee('walletApprove') ? `<button class="ghost" type="button" data-view="walletApprove">去充值审批</button>` : ''}
       </div>
       <div class="metric-strip">
-        <div class="metric"><div><div class="label">可用余额</div><div class="value">¥ ${Number(w.availableYuan || 0).toFixed(2)}</div></div></div>
-        <div class="metric"><div><div class="label">建批冻结</div><div class="value">¥ ${Number(w.frozenYuan || 0).toFixed(2)}</div></div></div>
-        <div class="metric"><div><div class="label">已消耗补贴</div><div class="value">¥ ${Number(w.consumedYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">${showAll ? '全部可用余额' : '可用余额'}</div><div class="value">¥ ${Number(w.availableYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">${showAll ? '全部建批冻结' : '建批冻结'}</div><div class="value">¥ ${Number(w.frozenYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">${showAll ? '全部已消耗' : '已消耗补贴'}</div><div class="value">¥ ${Number(w.consumedYuan || 0).toFixed(2)}</div></div></div>
         <div class="metric"><div><div class="label">微信制券商户</div><div class="value" style="font-size:14px">${field(pay.mchId || '1118007658')}</div><div class="hint">需在商户平台另行充值运营账户</div></div></div>
       </div>
       <div class="panel" style="margin-bottom:12px">
@@ -980,18 +980,75 @@
       <div class="table-card" style="margin-bottom:12px">
         <div class="table-head"><h2>充值单</h2></div>
         <table>
-          <thead><tr><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款信息</th><th>申请时间</th><th>操作</th></tr></thead>
-          <tbody>${rechargeRows || '<tr><td colspan="6">暂无充值单</td></tr>'}</tbody>
+          <thead><tr><th>充值公司</th><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款信息</th><th>申请时间</th><th>说明</th></tr></thead>
+          <tbody>${rechargeRows || '<tr><td colspan="7">暂无充值单</td></tr>'}</tbody>
         </table>
       </div>
       <div class="table-card">
         <div class="table-head"><h2>钱包流水</h2></div>
         <table>
-          <thead><tr><th>类型</th><th>金额</th><th>余额快照</th><th>备注</th><th>时间</th></tr></thead>
-          <tbody>${ledgerRows || '<tr><td colspan="5">暂无流水</td></tr>'}</tbody>
+          <thead><tr>${showAll ? '<th>公司</th>' : ''}<th>类型</th><th>金额</th><th>余额快照</th><th>备注</th><th>时间</th></tr></thead>
+          <tbody>${ledgerRows || `<tr><td colspan="${showAll ? 6 : 5}">暂无流水</td></tr>`}</tbody>
         </table>
       </div>
-      <template id="walletMeta">${field(JSON.stringify({ orgId, orgs, payee }))}</template>`
+      <template id="walletMeta">${field(JSON.stringify({ orgId, orgs, payee, organization: walletData.organization || null }))}</template>`
+  }
+
+  async function renderWalletApprove() {
+    const status = walletApproveFilter || 'pending'
+    const orgId = walletApproveOrgFilter || ''
+    const qs = new URLSearchParams()
+    if (status) qs.set('status', status)
+    if (orgId) qs.set('organizationId', orgId)
+    const data = await api('/api/admin/wallet/recharges?' + qs.toString())
+    const orgs = data.organizations || []
+    const orgSelect = [`<option value="">全部公司</option>`]
+      .concat(orgs.map((o) => `<option value="${o.id}" ${String(orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`))
+      .join('')
+    const rows = (data.list || []).map((item) => `
+      <tr>
+        <td>${field(item.organizationName || item.organizationId)}</td>
+        <td class="mono">${field(item.remittanceCode)}</td>
+        <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
+        <td><span class="tag ${item.status==='credited'?'ok':''}">${item.status==='pending'?'待审批':item.status==='credited'?'已入账':'已驳回'}</span></td>
+        <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div>
+          ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}</td>
+        <td>
+          <div class="hint">开票：${field(item.invoiceStatusLabel || '—')}${item.invoiceNeeded && item.invoiceTitle ? ` · ${field(item.invoiceTitle)}` : ''}</div>
+          ${item.status === 'credited' ? `<div class="hint">到账：${item.fundsArrived ? '是' : '否'} · 券已充：${item.wxCouponTopped ? '是' : '否'}</div>` : ''}
+          ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
+          ${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
+        </td>
+        <td>
+          ${item.status === 'pending' ? `
+            <button class="primary" type="button" data-open-approve="${field(item.id)}">审批</button>
+            <button class="danger" type="button" data-reject-recharge="${field(item.id)}">驳回</button>
+          ` : '—'}
+        </td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <div class="panel page-intro" style="margin-bottom:12px">
+        <p>按公司审批：确认<strong>是否到账</strong>、<strong>微信运营账户是否已充值</strong>，并处理<strong>开票状态</strong>（开票方海川众核 → 收票方 B 端）。仅到账可入本地钱包。</p>
+        <p class="hint" style="margin:6px 0 0">户名 ${field((data.payee||{}).accountName)} · ${(data.payee||{}).bankName} · ${(data.payee||{}).bankAccount}</p>
+        <p class="hint" style="margin:6px 0 0">${field(((data.payee||{}).tax||{}).summary || '')}</p>
+      </div>
+      <div class="tools">
+        <select id="walletApproveOrgFilter" class="field" style="width:auto;min-width:160px">${orgSelect}</select>
+        <select id="walletApproveFilter" class="field" style="width:auto">
+          <option value="pending" ${status==='pending'?'selected':''}>待审批</option>
+          <option value="credited" ${status==='credited'?'selected':''}>已入账</option>
+          <option value="rejected" ${status==='rejected'?'selected':''}>已驳回</option>
+          <option value="" ${status===''?'selected':''}>全部</option>
+        </select>
+      </div>
+      <div class="table-card">
+        <div class="table-head"><h2>充值审批</h2></div>
+        <table>
+          <thead><tr><th>公司</th><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款/回单</th><th>核对信息</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7">暂无单据</td></tr>'}</tbody>
+        </table>
+      </div>
+      <template id="approveMeta">${field(JSON.stringify({ list: data.list || [], payee: data.payee || {} }))}</template>`
   }
 
   async function renderBendMerchants() {
@@ -1012,17 +1069,17 @@
       </tr>`).join('')
     host().innerHTML = `
       <div class="tools">
-        <button class="primary" type="button" id="openBendMch">登记商户</button>
+        <button class="primary" type="button" id="openBendMch">登记市场经营商户</button>
         <button class="ghost" type="button" id="openBendMchBulk">批量登记</button>
       </div>
       <div class="panel" style="margin-bottom:12px">
-        <div class="hint">填摊位已有的微信支付商户号即可。创建批次时会把已启用的号码交给微信做可用商户；本表不会向微信进件。</div>
+        <div class="hint">填写市场经营户<strong>已有</strong>的微信支付商户号（其收款码对应的商户号）。建批时作为微信「可用商户」；本后台<strong>不会</strong>替他向微信进件开户。</div>
       </div>
       <div class="table-card">
-        <div class="table-head"><h2>摊位商户</h2></div>
+        <div class="table-head"><h2>市场经营商户</h2></div>
         <table>
-          <thead><tr><th>商户名称</th><th>摊位</th><th>商户号</th><th>联系人</th><th>状态</th><th></th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6">还没有商户。点「登记商户」，填摊位已有的商户号。</td></tr>'}</tbody>
+          <thead><tr><th>商户名称</th><th>档口</th><th>商户号</th><th>联系人</th><th>状态</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6">还没有市场经营商户。点「登记市场经营商户」，填其已有收款商户号。</td></tr>'}</tbody>
         </table>
       </div>
       <template id="bendMchOrgs">${orgOptions}</template>`
@@ -1109,13 +1166,21 @@
   }
 
   async function renderBendStaff() {
+    const isOps = !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+    const canManageAll = isOps || String(meAdmin.bendDataScope || '') === 'company'
     const [staff, orgs, roles] = await Promise.all([
-      api('/api/admin/staff?kind=bend'), api('/api/admin/organizations'), api('/api/admin/roles')
+      api('/api/admin/staff?kind=bend'),
+      api('/api/admin/organizations'),
+      api('/api/admin/roles')
     ])
     bendStaffCache = staff.list || []
-    const rows = bendStaffCache.map((user) => `
+    const rows = bendStaffCache.map((user) => {
+      const isSelf = Number(user.id) === Number(meAdmin.id)
+      const canEdit = canManageAll || isSelf
+      const canAdmin = canManageAll && !isSelf
+      return `
       <tr>
-        <td>${field(user.username)}</td>
+        <td>${field(user.username)}${isSelf ? '<div class="hint">我</div>' : ''}</td>
         <td>${field(user.displayName)}</td>
         <td>${field(user.organizationName)}</td>
         <td>${field(user.roleName)}</td>
@@ -1123,29 +1188,36 @@
         <td><span class="tag ${user.status === 'active' ? 'ok' : ''}">${user.status === 'active' ? '启用' : '停用'}</span></td>
         <td>${user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : '—'}</td>
         <td>
-          <button class="ghost" type="button" data-edit-staff="${user.id}">编辑</button>
-          <button class="ghost" type="button" data-off-user="${user.id}" data-status="${user.status==='active'?'disabled':'active'}">${user.status==='active'?'停用':'启用'}</button>
-          <button class="danger" type="button" data-del-user="${user.id}">删除</button>
+          ${canEdit ? `<button class="ghost" type="button" data-edit-staff="${user.id}">编辑</button>` : ''}
+          ${canAdmin ? `<button class="ghost" type="button" data-off-user="${user.id}" data-status="${user.status==='active'?'disabled':'active'}">${user.status==='active'?'停用':'启用'}</button>
+          <button class="danger" type="button" data-del-user="${user.id}">删除</button>` : ''}
         </td>
-      </tr>`).join('')
+      </tr>`
+    }).join('')
     host().innerHTML = `
       <div class="table-card">
         <div class="table-head">
           <div>
             <h2>B端账号与权限</h2>
-            <p class="hint" style="margin:4px 0 0">管理各合作公司登录账号；「公司数据权限」决定看仅自己还是本公司勾选栏目。</p>
+            <p class="hint" style="margin:4px 0 0">${isOps
+              ? '运营可管理各合作公司账号。「公司数据权限」决定该账号看本公司勾选栏目还是仅自己创建的数据。'
+              : (canManageAll
+                ? '仅显示本公司账号；你的数据范围为「整个公司」，可新建/管理本公司同事。'
+                : '仅显示你自己的账号。若需管理同事，请由公司管理员把你的数据范围改为「整个公司」。')}</p>
           </div>
-          <button class="primary" type="button" id="openCreateStaff">新建账号</button>
+          ${canManageAll ? '<button class="primary" type="button" id="openCreateStaff">新建账号</button>' : ''}
         </div>
         <table>
-          <thead><tr><th>用户名</th><th>显示名</th><th>组织</th><th>角色</th><th>公司数据权限</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="8">还没有 B 端账号</td></tr>'}</tbody>
+          <thead><tr><th>用户名</th><th>显示名</th><th>组织</th><th>角色</th><th>数据范围</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="8">还没有可见账号</td></tr>'}</tbody>
         </table>
       </div>
       <template id="staffMeta">${field(JSON.stringify({
-        orgs: (orgs.list || []).filter((org) => !org.isOps),
+        orgs: isOps ? (orgs.list || []).filter((org) => !org.isOps) : (orgs.list || []).filter((org) => Number(org.id) === Number(meAdmin.organizationId)),
         roles: (roles.list || []).filter((role) => role.code !== 'super_admin'),
-        staff: bendStaffCache
+        staff: bendStaffCache,
+        canManageAll,
+        isOps
       }))}</template>`
   }
 
@@ -1255,6 +1327,7 @@
       else if (view === 'coupons') renderCoupons()
       else if (view === 'wxCoupons' || view === 'wxBoard' || view === 'wxActs' || view === 'wxNotify') await renderWxCoupons()
       else if (view === 'wxWallet') await renderWxWallet()
+      else if (view === 'walletApprove') await renderWalletApprove()
       else if (view === 'checkin') renderCheckin()
       else if (view === 'lottery') renderLottery()
       else if (view === 'draws') await renderDraws()
@@ -1729,17 +1802,17 @@
               <div><label>开放起</label><input id="csOpen1" class="field" value="00:00" /></div>
               <div><label>开放止</label><input id="csOpen2" class="field" value="23:59" /></div>
             </div>
-            <label>使用说明</label><textarea id="csDesc" class="field" rows="2">扫摊位收款码自动抵扣，当天有效。</textarea>
+            <label>使用说明</label><textarea id="csDesc" class="field" rows="2">扫市场经营户收款码自动抵扣，当天有效。</textarea>
             <label>批次备注（仅自己可见）</label><input id="csComment" class="field" />
             <label>展示标题</label><input id="csTitle" class="field" placeholder="默认同批次名称" />
-            <label>展示说明</label><input id="csHint" class="field" value="扫摊位收款码自动抵扣" />
+            <label>展示说明</label><input id="csHint" class="field" value="扫市场经营户收款码自动抵扣" />
             <div style="margin-top:12px;display:flex;gap:16px;flex-wrap:wrap">
               <label><input id="csAbuse" type="checkbox" checked /> 防刷</label>
               <label><input id="csPerson" type="checkbox" /> 自然人限领</label>
               <label><input id="csCombine" type="checkbox" /> 可叠加其他券</label>
             </div>
-            <label style="margin-top:12px">可用商户（本公司）</label>
-            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。先到商户管理登记摊位已有商户号。</p>'}</div>
+            <label style="margin-top:12px">可用商户（本公司市场经营商户）</label>
+            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。先到「市场经营商户」登记其已有商户号。</p>'}</div>
           </div>
           <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并激活</button></footer></div>`)
       }).catch((e) => { document.getElementById('appErr').textContent = e.message })
@@ -1780,19 +1853,30 @@
       let meta = { orgId: '', orgs: [], payee: {} }
       try { meta = JSON.parse(document.getElementById('walletMeta').innerHTML) } catch (_) {}
       const orgOpts = (meta.orgs || []).map((o) => `<option value="${o.id}" ${String(meta.orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
-      openModal(`<div class="modal"><header><h2>发起充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      const orgInfo = meta.organization || {}
+      const tax = (meta.payee && meta.payee.tax) || {}
+      openModal(`<div class="modal wide"><header><h2>发起充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">转账到平台主体账户并填写附言识别码。运营核对流水后才会入账。税务以财务制度与合同为准。</p>
+          <p class="hint">对公打到<strong>海川众核</strong>收款户，附言填识别码。本笔是预付营销款，用于给用户发优惠券；审批到账后入本地钱包。</p>
+          <p class="hint">户名 ${field((meta.payee||{}).accountName)} · ${(meta.payee||{}).bankName} · ${(meta.payee||{}).bankAccount}</p>
+          <div class="panel" style="margin:10px 0;padding:10px 12px">
+            <strong>开票说明</strong>
+            <p class="hint" style="margin:6px 0 0">${field(tax.summary || '')}</p>
+            <p class="hint" style="margin:4px 0 0">开票方：海川众核（收款主体） · 收票方：贵司（抬头 ${field(orgInfo.invoiceTitle || '未填写')} / 税号 ${field(orgInfo.taxNo || '未填写')}）</p>
+          </div>
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司</label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
           <label>金额（元）</label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
           <label>付款户名</label><input id="rcPayer" class="field" />
-          <label>回单图片路径（可先点下方上传）</label>
+          <label>回单（建议上传）</label>
           <div class="img-cell" id="rcReceiptCell">
             <div class="img-empty">无图</div>
             <div class="img-actions"><button class="ghost" type="button" id="rcUploadReceipt">上传回单</button></div>
             <input type="hidden" id="rcReceipt" value="" />
           </div>
-          <label><input id="rcInvoice" type="checkbox" /> 需要开票</label>
+          <label class="check-pill" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0">
+            <input id="rcInvoice" type="checkbox" style="width:auto;margin-top:3px" />
+            <span>需要海川众核开具发票（不另收服务费时仍可能按合同开票；勾选后财务按抬头处理，系统不自动开票）</span>
+          </label>
           <label>备注</label><input id="rcRemark" class="field" />
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitApplyRecharge">提交申请</button></footer></div>`)
@@ -1829,28 +1913,80 @@
         remark: document.getElementById('rcRemark').value
       }).then((data) => {
         closeModal()
-        document.getElementById('appErr').textContent = data.tip || '已提交，待运营确认到账'
+        document.getElementById('appErr').textContent = data.tip || '已提交，待平台管理员审批'
         return renderWxWallet()
       }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
-    if (t.dataset.confirmRecharge) {
-      const bankSerial = window.prompt('银行流水号 / 回单号（与回单二选一必填）', '')
-      const arrived = window.prompt('实到金额（元）', '')
-      if (arrived === null) return
+    if (t.dataset.openApprove) {
+      let meta = { list: [] }
+      try { meta = JSON.parse(document.getElementById('approveMeta').innerHTML) } catch (_) {}
+      const cur = (meta.list || []).find((item) => String(item.id) === String(t.dataset.openApprove)) || {}
+      const invDefault = cur.invoiceNeeded
+        ? (cur.invoiceStatus === 'issued' ? 'issued' : 'requested')
+        : (cur.invoiceStatus === 'waived' ? 'waived' : 'none')
+      openModal(`<div class="modal wide"><header><h2>审批充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <p><strong>公司</strong> ${field(cur.organizationName || cur.organizationId || '—')}</p>
+          <p class="hint">识别码 ${field(cur.remittanceCode)} · 申请 ¥ ${Number(cur.amountYuan || 0).toFixed(2)}</p>
+          <p class="hint">收票信息：抬头 ${field(cur.invoiceTitle || '未填')} · 税号 ${field(cur.taxNo || '未填')} · 申请人${cur.invoiceNeeded ? '需要开票' : '未申请开票'}</p>
+          <label>是否到账 <em>*</em></label>
+          <select id="apFunds" class="field"><option value="1">是，已到海川众核对公账户</option><option value="0">否，未到账</option></select>
+          <label>优惠券/微信运营账户是否已充值 <em>*</em></label>
+          <select id="apWxTop" class="field"><option value="0">否（本地入账后仍需另行充微信）</option><option value="1">是，商户平台运营账户已充值</option></select>
+          <label>开票状态</label>
+          <select id="apInvoiceStatus" class="field">
+            <option value="none" ${invDefault==='none'?'selected':''}>不开票</option>
+            <option value="requested" ${invDefault==='requested'?'selected':''}>待开票（财务处理中）</option>
+            <option value="issued" ${invDefault==='issued'?'selected':''}>已开票</option>
+            <option value="waived" ${invDefault==='waived'?'selected':''}>暂缓/合同约定本笔不开</option>
+          </select>
+          <label>发票号（已开票时必填）</label><input id="apInvoiceNo" class="field" value="${field(cur.invoiceNo || '')}" />
+          <label>银行流水号 / 回单号</label><input id="apSerial" class="field" value="${field(cur.bankSerial || '')}" placeholder="与回单二选一必填" />
+          <label>实到金额（元）</label><input id="apAmount" class="field" type="number" min="0.01" step="0.01" value="${Number(cur.amountYuan || 0)}" />
+          <label>付款户名</label><input id="apPayer" class="field" value="${field(cur.payerName || '')}" />
+          <label>审批备注</label><input id="apRemark" class="field" />
+          ${cur.receiptPath ? `<p class="hint"><a href="${field(displayImage(cur.receiptPath))}" target="_blank" rel="noopener">查看回单</a></p>` : '<p class="hint">申请人未上传回单时，请务必填写流水号</p>'}
+          <input type="hidden" id="apReceipt" value="${field(cur.receiptPath || '')}" />
+        </div>
+        <footer>
+          <button class="ghost" type="button" data-close-modal>取消</button>
+          <button class="primary" type="button" id="submitApproveRecharge" data-id="${field(cur.id)}">确认入账</button>
+        </footer></div>`)
+      return
+    }
+    if (t.id === 'submitApproveRecharge') {
+      const fundsArrived = document.getElementById('apFunds').value === '1'
+      if (!fundsArrived) {
+        document.getElementById('appErr').textContent = '未到账不能入账，请改用驳回'
+        return
+      }
       api('/api/admin/wallet/recharges/confirm', 'POST', {
-        id: t.dataset.confirmRecharge,
-        bankSerial: bankSerial || undefined,
-        arrivedAmountYuan: Number(arrived) || undefined
-      }).then(() => renderWxWallet())
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        id: t.dataset.id,
+        fundsArrived: true,
+        wxCouponTopped: document.getElementById('apWxTop').value === '1',
+        invoiceStatus: document.getElementById('apInvoiceStatus').value,
+        invoiceNo: document.getElementById('apInvoiceNo').value,
+        bankSerial: document.getElementById('apSerial').value,
+        arrivedAmountYuan: Number(document.getElementById('apAmount').value),
+        payerName: document.getElementById('apPayer').value,
+        receiptPath: document.getElementById('apReceipt').value || undefined,
+        remark: document.getElementById('apRemark').value
+      }).then(() => {
+        closeModal()
+        document.getElementById('appErr').textContent = '已审批入账'
+        return renderWalletApprove()
+      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
     if (t.dataset.rejectRecharge) {
       const reason = window.prompt('驳回原因', '')
       if (!reason) return
       api('/api/admin/wallet/recharges/reject', 'POST', { id: t.dataset.rejectRecharge, reason })
-        .then(() => renderWxWallet())
+        .then(() => {
+          if (view === 'walletApprove') return renderWalletApprove()
+          return renderWxWallet()
+        })
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
@@ -1887,8 +2023,8 @@
             <div><label>状态</label><select id="waStatus" class="field"><option value="on" ${cur.status!=='off'?'selected':''}>上架</option><option value="off" ${cur.status==='off'?'selected':''}>下架</option></select></div>
           </div>
           <label>展示标题</label><input id="waTitle" class="field" value="${field(cur.displayTitle)}" />
-          <label>展示说明</label><input id="waHint" class="field" value="${field(cur.displayHint)}" placeholder="扫摊位收款码自动抵扣" />
-          <label>可用摊位商户号（逗号分隔，可选）</label><textarea id="waStalls" class="field" rows="2">${field(cur.stallMchids)}</textarea>
+          <label>展示说明</label><input id="waHint" class="field" value="${field(cur.displayHint)}" placeholder="扫市场经营户收款码自动抵扣" />
+          <label>可用市场经营商户号（逗号分隔，可选）</label><textarea id="waStalls" class="field" rows="2">${field(cur.stallMchids)}</textarea>
           <p class="hint">过期日、总预算、单日预算请在微信批次里设；这里的熔断只用于我方暂停抽档展示。</p>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitWxAct">保存</button></footer></div>`)
@@ -1929,12 +2065,13 @@
       const orgSelect = (meAdmin.isSuper || meAdmin.isOpsOrg)
         ? `<label>所属公司</label><select id="bmOrg" class="field">${(orgTpl && orgTpl.innerHTML) || '<option value="">先开通公司</option>'}</select>`
         : ''
-      openModal(`<div class="modal"><header><h2>${cur.subMchid ? '编辑商户' : '登记商户'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal"><header><h2>${cur.subMchid ? '编辑市场经营商户' : '登记市场经营商户'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
+          <p class="hint">商户号来自经营户自己的微信支付商户（收款码后台可见），不是在本平台新开户。本表只登记，不调用微信进件。</p>
           ${orgSelect}
           <label>商户名称</label><input id="bmName" class="field" value="${field(cur.name)}" />
-          <label>摊位名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" />
-          <label>微信支付商户号</label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="摊位收款账户已有的商户号" ${cur.subMchid ? 'readonly' : ''} />
+          <label>档口名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="如：海鲜区 12 号" />
+          <label>微信支付商户号</label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="其收款码对应的已有商户号" ${cur.subMchid ? 'readonly' : ''} />
           <label>联系人</label><input id="bmContact" class="field" value="${field(cur.contact)}" />
           <label>手机号</label><input id="bmPhone" class="field" value="${field(cur.phone)}" />
           <label>状态</label><select id="bmStatus" class="field"><option value="on" ${cur.status==='off'?'':'selected'}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select>
@@ -1965,11 +2102,11 @@
       const orgSelect = (meAdmin.isSuper || meAdmin.isOpsOrg)
         ? `<label>所属公司</label><select id="bmBulkOrg" class="field">${(orgTpl && orgTpl.innerHTML) || '<option value="">先开通公司</option>'}</select>`
         : ''
-      openModal(`<div class="modal"><header><h2>批量登记商户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal"><header><h2>批量登记市场经营商户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           ${orgSelect}
-          <p class="hint">一行一个。商户号,商户名称,摊位名称,联系人,手机</p>
-          <textarea id="bmBulk" class="field" rows="12" placeholder="1900000101,海川一店,1号摊,张三,13800000000"></textarea>
+          <p class="hint">一行一个。商户号,商户名称,档口名称,联系人,手机（均为其已有收款商户号）</p>
+          <textarea id="bmBulk" class="field" rows="12" placeholder="1900000101,鲜活海鲜,海鲜区12号,张三,13800000000"></textarea>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBendMchBulk">创建</button></footer></div>`)
       return
@@ -2216,20 +2353,22 @@
     }
 
     if (t.id === 'openCreateStaff' || t.dataset.editStaff) {
-      let meta = { orgs: [], roles: [], staff: [] }
+      let meta = { orgs: [], roles: [], staff: [], canManageAll: false, isOps: false }
       try { meta = JSON.parse(document.getElementById('staffMeta').innerHTML) } catch (_) {}
       const editing = t.dataset.editStaff ? meta.staff.find((user) => Number(user.id) === Number(t.dataset.editStaff)) : null
+      const selfOnly = !meta.canManageAll
+      const orgLocked = !meta.isOps
       openModal(`<div class="modal wide"><header><h2>${editing ? '编辑' : '新建'} B 端账号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="grid-2">
             <div><label>用户名</label><input id="staffUser" class="field" value="${field(editing ? editing.username : '')}" ${editing ? 'disabled' : ''} /></div>
             <div><label>显示名</label><input id="staffName" class="field" value="${field(editing ? editing.displayName : '')}" /></div>
-            <div><label>角色</label><select id="staffRole" class="field">${meta.roles.map((role)=>`<option value="${role.id}" ${editing && Number(editing.roleId)===Number(role.id)?'selected':''}>${field(role.name)}</option>`).join('')}</select></div>
-            <div><label>状态</label><select id="staffStatus" class="field"><option value="active" ${!editing || editing.status==='active'?'selected':''}>启用</option><option value="disabled" ${editing && editing.status!=='active'?'selected':''}>停用</option></select></div>
+            <div><label>角色</label><select id="staffRole" class="field" ${selfOnly ? 'disabled' : ''}>${meta.roles.map((role)=>`<option value="${role.id}" ${editing && Number(editing.roleId)===Number(role.id)?'selected':''}>${field(role.name)}</option>`).join('')}</select></div>
+            <div><label>状态</label><select id="staffStatus" class="field" ${selfOnly ? 'disabled' : ''}><option value="active" ${!editing || editing.status==='active'?'selected':''}>启用</option><option value="disabled" ${editing && editing.status!=='active'?'selected':''}>停用</option></select></div>
           </div>
           <label>所属组织</label>
-          <select id="staffOrg" class="field">${meta.orgs.map((org)=>`<option value="${org.id}" ${editing && Number(editing.organizationId)===Number(org.id)?'selected':''}>${field(org.name)}</option>`).join('')}</select>
-          ${bendScopeControls(editing ? editing.bendCompanyModules : [])}
+          <select id="staffOrg" class="field" ${orgLocked ? 'disabled' : ''}>${meta.orgs.map((org)=>`<option value="${org.id}" ${editing && Number(editing.organizationId)===Number(org.id)?'selected':(!editing && Number(org.id)===Number(meAdmin.organizationId)?'selected':'')}>${field(org.name)}</option>`).join('')}</select>
+          ${selfOnly ? '<p class="hint">仅自己权限的账号只能改显示名和密码。</p>' : bendScopeControls(editing ? editing.bendDataScope : 'company')}
           <label>密码${editing ? '（留空不改）' : '（新建必填）'}</label>
           <input id="staffPass" class="field" type="password" />
         </div>
@@ -2237,17 +2376,20 @@
       return
     }
     if (t.id === 'submitStaff') {
-      const modules = [...document.querySelectorAll('[data-bend]:checked')].map((input) => input.dataset.bend)
-      const self = document.getElementById('bendScopeSelf')
+      let meta = { canManageAll: false }
+      try { meta = JSON.parse(document.getElementById('staffMeta').innerHTML) } catch (_) {}
+      const scopeInput = document.querySelector('input[name="bendDataScope"]:checked')
       const id = t.dataset.id
       const body = {
-        organizationId: Number(document.getElementById('staffOrg').value),
-        roleId: Number(document.getElementById('staffRole').value),
         displayName: document.getElementById('staffName').value,
-        status: document.getElementById('staffStatus').value,
-        bendDataScope: (self && self.checked) || !modules.length ? 'self' : 'company',
-        bendCompanyModules: (self && self.checked) ? [] : modules,
         password: document.getElementById('staffPass').value || undefined
+      }
+      if (meta.canManageAll) {
+        body.organizationId = Number(document.getElementById('staffOrg').value)
+        body.roleId = Number(document.getElementById('staffRole').value)
+        body.status = document.getElementById('staffStatus').value
+        body.bendDataScope = scopeInput && scopeInput.value === 'company' ? 'company' : 'self'
+        body.bendCompanyModules = []
       }
       const req = id
         ? api('/api/admin/staff/update', 'POST', { id: Number(id), ...body })
@@ -2321,7 +2463,8 @@
       openModal(`<div class="modal wide"><header><h2>${editing ? '编辑' : '添加'}角色</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <label>角色名称</label><input id="roleName" class="field" value="${field(editing ? editing.name : '')}" />
-          <div style="margin-top:12px">${checks('role', editing ? editing.modules : [])}</div>
+          <p class="hint" style="margin:8px 0 0">运营商管理勾选项与左侧菜单一一对应：发券统计、微信发券、钱包与充值、市场经营商户、门店发券。</p>
+          <div style="margin-top:12px">${checks('role', expandSelectedModules(editing ? editing.modules : []))}</div>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitRole" data-id="${editing ? editing.id : ''}">保存</button></footer></div>`)
       return
@@ -2382,6 +2525,14 @@
       walletOrgFilter = el.value || ''
       renderWxWallet().catch((e)=>{document.getElementById('appErr').textContent=e.message})
     }
+    if (el && el.id === 'walletApproveOrgFilter') {
+      walletApproveOrgFilter = el.value || ''
+      renderWalletApprove().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+    }
+    if (el && el.id === 'walletApproveFilter') {
+      walletApproveFilter = el.value
+      renderWalletApprove().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+    }
   })
 
   document.getElementById('saveBtn').addEventListener('click', async () => {
@@ -2407,6 +2558,7 @@
     const session = await api('/api/admin/me')
     meAdmin = session.admin
     moduleCatalog = session.modules || []
+    if (Array.isArray(session.bendModules) && session.bendModules.length) BEND_DATA_KEYS = session.bendModules.slice()
     const person = meAdmin.displayName || meAdmin.username || '乐'
     const roleLine = [meAdmin.roleName, meAdmin.organizationName].filter(Boolean).join(' · ')
     document.getElementById('who').innerHTML = `<span class="avatar">${field(String(person).slice(0, 1))}</span><span class="who-copy"><b>${field(person)}</b><small>${field(roleLine)}</small></span>`
