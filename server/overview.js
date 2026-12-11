@@ -98,17 +98,18 @@ async function overview(admin) {
         ],
     shortcuts: isOps
       ? [
-          { view: 'wxBoard', label: '今日看板' },
-          { view: 'wxActs', label: '批次' },
+          { view: 'wxBoard', label: '发券统计' },
+          { view: 'wxActs', label: '微信发券' },
           { view: 'bendMerchants', label: '摊位商户' },
-          { view: 'users', label: '小程序用户' },
-          { view: 'bendCoupons', label: '门店券' }
+          { view: 'bendCoupons', label: '门店发券' },
+          { view: 'bendUsers', label: '运营商公司' },
+          { view: 'users', label: '小程序用户' }
         ]
       : [
           { view: 'bendMerchants', label: '摊位商户' },
-          { view: 'bendCoupons', label: '门店券' },
+          { view: 'bendCoupons', label: '门店发券' },
           { view: 'users', label: '用户' },
-          { view: 'bendStaff', label: '账号' }
+          { view: 'bendStaff', label: '运营商账号' }
         ]
   }
 }

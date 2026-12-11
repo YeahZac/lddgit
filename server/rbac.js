@@ -12,9 +12,11 @@ const OPS_ORG_NAME = '乐多多'
 
 const MODULES = [
   { key: 'overview', group: '工作台', label: '工作台' },
-  { key: 'wxCoupons', group: '微信支付', label: '代金券（看板、批次、回调）' },
-  { key: 'bendMerchants', group: '门店', label: '摊位商户' },
-  { key: 'bendCoupons', group: '门店', label: '门店券' },
+  { key: 'wxCoupons', group: '运营商管理', label: '发券统计 / 微信发券' },
+  { key: 'bendMerchants', group: '运营商管理', label: '摊位商户' },
+  { key: 'bendCoupons', group: '运营商管理', label: '门店发券' },
+  { key: 'bendUsers', group: '运营商管理', label: '运营商公司' },
+  { key: 'bendStaff', group: '运营商管理', label: '运营商账号' },
   { key: 'coupons', group: '乐豆', label: '首页消费券' },
   { key: 'checkin', group: '乐豆', label: '签到' },
   { key: 'steps', group: '乐豆', label: '步数兑换' },
@@ -30,9 +32,7 @@ const MODULES = [
   { key: 'moods', group: '小程序', label: '心情标签' },
   { key: 'memo', group: '小程序', label: '备忘说明' },
   { key: 'users', group: '用户', label: '小程序用户' },
-  { key: 'bendUsers', group: '组织', label: 'B端公司' },
-  { key: 'bendStaff', group: '组织', label: 'B端账号' },
-  { key: 'staff', group: '组织', label: '账号与权限' }
+  { key: 'staff', group: '平台', label: '账号与权限' }
 ]
 
 const CONTENT_KEYS = ['home', 'banners', 'articles', 'materials', 'steps', 'goods', 'coupons', 'checkin', 'lottery', 'draws']

@@ -4,21 +4,22 @@
   const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
   const titles = {
     overview: '工作台',
-    wxBoard: '今日看板', wxActs: '批次', wxNotify: '核销回调', wxCoupons: '今日看板',
-    bendMerchants: '摊位商户', bendCoupons: '门店券',
+    wxBoard: '发券统计', wxActs: '微信发券', wxNotify: '核销回调', wxCoupons: '发券统计',
+    bendMerchants: '摊位商户', bendCoupons: '门店发券',
+    bendUsers: '运营商公司', bendStaff: '运营商账号',
     home: '首页文案', banners: '轮播', articles: '文章', materials: '物料', mine: '我的页',
     blessings: '祝福模板', moods: '心情标签', memo: '备忘说明',
     coupons: '首页消费券', checkin: '签到', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖', draws: '中奖记录',
     users: '小程序用户',
-    bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
+    staff: '账号与权限'
   }
   const leads = {
-    overview: '数字在上面。下面按要办的事进入，不要在菜单里找功能名。',
-    wxBoard: '只看今天的领取、核销和补贴。建批次和写回调在旁边两个菜单。',
+    overview: '数字在上面。运营商相关的商户、发券和统计都在「运营商管理」。',
+    wxBoard: '看今天领取、核销和补贴。旁边「微信发券」建批次，「摊位商户」登记可用商户号。',
     wxActs: '向微信创建预充值代金券。激活时从运营账户锁定「面额 × 张数」。',
-    wxNotify: '整个商户号配一次。开通营销事件推送之后，在这里写入地址。',
-    bendMerchants: '填摊位收款时已经有的商户号。这里不会向微信申请新号。',
-    bendCoupons: '公司自己发的门店券，核销不走微信支付。',
+    wxNotify: '整个商户号配一次。开通营销事件推送之后写入地址。',
+    bendMerchants: '填摊位收款时已经有的商户号。创建微信批次时会带上已启用的号。',
+    bendCoupons: '运营商自己发的门店券，核销不走微信支付。',
     coupons: '小程序首页的消费券，按乐豆规则展示，不是微信代金券。',
     home: '小程序首页上的句子和入口。改完点右上角保存。',
     banners: '首页轮播。可以跳到本小程序、文章、网页或别的小程序。',
@@ -34,19 +35,23 @@
     lottery: '抽奖消耗、每日次数和奖品。',
     draws: '已经抽出的记录。',
     users: '进过小程序的人。点开一行看备忘、心情和订单。',
-    bendUsers: '开通一家公司，并给它渠道码。',
-    bendStaff: '公司里能登录后台的人。',
-    staff: '运营侧的角色和能看见哪些菜单。'
+    bendUsers: '开通一家运营商公司，并给它渠道码。',
+    bendStaff: '运营商公司里能登录后台的人。',
+    staff: '平台侧的角色和能看见哪些菜单。'
   }
   const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'moods', 'mine']
   const NAV_TREE = [
     { key: 'overview', label: '工作台', icon: 'home', solo: true },
-    { key: 'pay', label: '微信支付', icon: 'wallet', children: ['wxBoard', 'wxActs', 'bendMerchants'] },
-    { key: 'store', label: '门店券', icon: 'ticket', children: ['bendCoupons', 'coupons'] },
+    {
+      key: 'ops',
+      label: '运营商管理',
+      icon: 'org',
+      children: ['wxBoard', 'wxActs', 'bendMerchants', 'bendCoupons', 'bendUsers', 'bendStaff']
+    },
     { key: 'mini', label: '小程序', icon: 'phone', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
-    { key: 'beans', label: '乐豆', icon: 'bean', children: ['checkin', 'steps', 'goods', 'lottery', 'draws'] },
+    { key: 'beans', label: '乐豆', icon: 'bean', children: ['coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws'] },
     { key: 'users', label: '小程序用户', icon: 'users', solo: true },
-    { key: 'org', label: '组织', icon: 'org', children: ['bendUsers', 'bendStaff', 'staff'] }
+    { key: 'staff', label: '账号与权限', icon: 'shield', solo: true }
   ]
   const VIEW_ICON = {
     overview: 'home', wxBoard: 'board', wxActs: 'batch', wxNotify: 'bell', bendMerchants: 'shop',
@@ -91,7 +96,7 @@
   let moduleCatalog = []
   let doc = null
   let view = 'overview'
-  let openGroups = { pay: true, store: false, mini: false, beans: false, org: false }
+  let openGroups = { ops: true, mini: false, beans: false }
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
   let bendMerchantCache = []
@@ -335,20 +340,17 @@
   }
 
   const WORK = [
-    { title: '微信支付', items: [
-      ['wxBoard', '看今天领取了多少、核销了多少'],
-      ['wxActs', '创建今天的代金券批次'],
-      ['bendMerchants', '把摊位已有商户号登记进来']
-    ]},
-    { title: '门店与用户', items: [
-      ['bendCoupons', '管理不走微信支付的门店券'],
-      ['users', '查看小程序用户'],
-      ['bendUsers', '开通公司'],
-      ['bendStaff', '给公司加人']
+    { title: '运营商管理', items: [
+      ['wxBoard', '看今天领取、核销和补贴'],
+      ['wxActs', '创建微信代金券批次'],
+      ['bendMerchants', '登记摊位已有商户号'],
+      ['bendCoupons', '发门店券'],
+      ['bendUsers', '开通运营商公司'],
+      ['bendStaff', '给运营商加人']
     ]},
     { title: '小程序与乐豆', items: [
+      ['users', '查看小程序用户'],
       ['home', '改首页文案'],
-      ['banners', '改轮播'],
       ['goods', '改限时兑换'],
       ['lottery', '改抽奖']
     ]}
