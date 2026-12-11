@@ -14,31 +14,68 @@
     staff: '账号与权限'
   }
   const leads = {
-    overview: '数字在上面。运营商相关的商户、发券和统计都在「运营商管理」。',
-    wxBoard: '看今天领取、核销和补贴。旁边「微信发券」建批次，「摊位商户」登记可用商户号。',
-    wxActs: '向微信创建预充值代金券。激活时从运营账户锁定「面额 × 张数」。',
-    wxNotify: '整个商户号配一次。开通营销事件推送之后写入地址。',
-    bendMerchants: '填摊位收款时已经有的商户号。创建微信批次时会带上已启用的号。',
-    bendCoupons: '运营商自己发的门店券，核销不走微信支付。',
-    coupons: '小程序首页的消费券，按乐豆规则展示，不是微信代金券。',
-    home: '小程序首页上的句子和入口。改完点右上角保存。',
-    banners: '首页轮播。可以跳到本小程序、文章、网页或别的小程序。',
-    articles: '图文正文。轮播和入口可以链到这里。',
-    materials: '兑换和抽奖共用的货品。先建物料，再去引用。',
-    mine: '「我的」页上的入口名称和空状态。',
-    blessings: '祝福卡片模板。使用和分享次数记在这一行。',
-    moods: '心情页可选的标签和颜色。',
-    memo: '备忘规则说明。用户写下的内容在用户详情里看。',
-    checkin: '连续签到每天发多少乐豆。',
-    steps: '微信步数换乐豆的档位。',
-    goods: '用乐豆兑换的限时商品。',
-    lottery: '抽奖消耗、每日次数和奖品。',
-    draws: '已经抽出的记录。',
-    users: '进过小程序的人。点开一行看备忘、心情和订单。',
-    bendUsers: '开通一家运营商公司，并给它渠道码。',
-    bendStaff: '运营商公司里能登录后台的人。',
-    staff: '平台侧的角色和能看见哪些菜单。'
+    overview: '今日概览与常用入口。',
+    wxBoard: '今日领取、核销与补贴。',
+    wxActs: '预充值代金券批次；激活时锁定面额 × 张数。',
+    wxNotify: '营销事件推送地址（整商户号配一次）。',
+    bendMerchants: '登记摊位已有收款商户号。',
+    bendCoupons: '门店自有券，不经微信支付核销。',
+    coupons: '首页消费券文案（非微信代金券）。',
+    home: '改完点右上角保存。',
+    banners: '支持跳转本小程序、文章、网页或其它小程序。',
+    articles: '轮播与入口可链到这里。',
+    materials: '兑换与抽奖共用货品。',
+    mine: '「我的」页入口名与空状态。',
+    blessings: '模板使用与分享次数记在本行。',
+    moods: '心情页标签与颜色。',
+    memo: '规则说明；用户内容在用户详情查看。',
+    checkin: '连续签到每日乐豆。',
+    steps: '微信步数换乐豆档位。',
+    goods: '乐豆限时兑换商品。',
+    lottery: '消耗、每日次数与奖品。',
+    draws: '已抽出的记录。',
+    users: '点开一行可看备忘、心情与订单。',
+    bendUsers: '开通公司并分配渠道码。',
+    bendStaff: '公司侧可登录后台的账号。',
+    staff: '平台角色与菜单可见范围。'
   }
+  const HOME_FIELDS = {
+    searchPlaceholder: { label: '搜索框提示', hint: '首页搜索框灰色提示文字', wide: true },
+    brandMark: { label: '品牌角标', hint: '通常一个字，如「乐」', narrow: true },
+    pointsName: { label: '积分名称', hint: '如「乐豆」', narrow: true },
+    welcomePoints: { label: '新用户赠豆', hint: '首次进入赠送数量', narrow: true },
+    couponEntry: { label: '领券入口标题' },
+    couponEntryDesc: { label: '领券入口说明' },
+    checkinEntry: { label: '签到入口标题' },
+    exchangeEntry: { label: '兑换入口标题' },
+    lotteryEntry: { label: '抽奖入口标题' },
+    lotteryEntryDesc: { label: '抽奖入口说明' },
+    couponTitle: { label: '可领券区标题' },
+    stepsTitle: { label: '步数区标题' },
+    stepsHint: { label: '步数区说明', wide: true },
+    checkinTitle: { label: '签到页标题' },
+    checkinSub: { label: '签到页副标题', wide: true },
+    saleTitle: { label: '限时兑换标题' },
+    couponIntro: { label: '券规则说明', wide: true, tall: true },
+    checkinCardTitle: { label: '连续奖励卡片标题' },
+    checkinRule: { label: '签到规则正文', wide: true, tall: true },
+    mineNote: { label: '我的页提示', wide: true, tall: true },
+    ordersEmpty: { label: '兑换单空状态', wide: true },
+    exchangeMenu: { label: '兑换类目文案', hint: '如「纸巾湿巾毛巾」' }
+  }
+  const HOME_SECTIONS = [
+    { title: '品牌与搜索', keys: ['brandMark', 'pointsName', 'welcomePoints', 'searchPlaceholder', 'exchangeMenu'] },
+    { title: '首页入口', keys: ['couponEntry', 'couponEntryDesc', 'checkinEntry', 'exchangeEntry', 'lotteryEntry', 'lotteryEntryDesc'] },
+    { title: '分区标题', keys: ['couponTitle', 'stepsTitle', 'stepsHint', 'saleTitle', 'checkinTitle', 'checkinSub', 'checkinCardTitle'] },
+    { title: '规则与提示', keys: ['couponIntro', 'checkinRule', 'mineNote', 'ordersEmpty'] }
+  ]
+  const MINE_FIELDS = [
+    { key: 'mineTitle', label: '页面标题' },
+    { key: 'ordersEntry', label: '兑换单入口' },
+    { key: 'addressEntry', label: '地址入口' },
+    { key: 'ledgerEntry', label: '乐豆明细入口' },
+    { key: 'ordersEmpty', label: '兑换单空状态', wide: true }
+  ]
   const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'moods', 'mine']
   const NAV_TREE = [
     { key: 'overview', label: '工作台', icon: 'home', solo: true },
@@ -297,22 +334,22 @@
     nav.innerHTML = NAV_TREE.map((group) => {
       if (group.solo) {
         if (!canSee(group.key)) return ''
-        return `<button class="nav-solo ${view === group.key ? 'on' : ''}" type="button" data-view="${group.key}">${icon(group.icon)}<span>${group.label}</span></button>`
+        return `<button class="nav-solo ${view === group.key ? 'on' : ''}" type="button" data-view="${group.key}">${icon(group.icon)}<span class="nav-text">${group.label}</span></button>`
       }
       const kids = group.children.filter(canSee)
       if (!kids.length) return ''
       if (kids.length === 1) {
         const only = kids[0]
-        return `<button class="nav-solo ${view === only ? 'on' : ''}" type="button" data-view="${only}">${icon(VIEW_ICON[only] || group.icon)}<span>${titles[only]}</span></button>`
+        return `<button class="nav-solo ${view === only ? 'on' : ''}" type="button" data-view="${only}">${icon(VIEW_ICON[only] || group.icon)}<span class="nav-text">${titles[only]}</span></button>`
       }
       const open = !!openGroups[group.key]
       const childOn = kids.indexOf(view) >= 0
       return `<div class="nav-group ${open ? 'open' : ''}" data-group="${group.key}">
         <button class="nav-l1 ${open ? 'open' : ''} ${childOn ? 'current' : ''}" type="button" data-toggle="${group.key}" aria-expanded="${open ? 'true' : 'false'}">
-          <span class="nav-label">${icon(group.icon)}<span>${group.label}</span></span>${chev}
+          ${icon(group.icon)}<span class="nav-text">${group.label}</span>${chev}
         </button>
         <div class="nav-l2">
-          ${kids.map((key) => `<button type="button" data-view="${key}" class="${view === key ? 'on' : ''}">${icon(VIEW_ICON[key] || 'home')}<span>${titles[key]}</span></button>`).join('')}
+          ${kids.map((key) => `<button type="button" data-view="${key}" class="${view === key ? 'on' : ''}">${icon(VIEW_ICON[key] || 'home')}<span class="nav-text">${titles[key]}</span></button>`).join('')}
         </div>
       </div>`
     }).join('')
@@ -401,14 +438,30 @@
       </div>`
   }
 
+  function homeControl(key, value) {
+    const meta = HOME_FIELDS[key] || { label: key }
+    const span = meta.wide ? ' span-2' : ''
+    const hint = meta.hint ? `<span class="sub">${field(meta.hint)}</span>` : ''
+    if (meta.tall) {
+      return `<div class="field-item${span}"><label>${field(meta.label)}</label><textarea data-home="${key}" rows="3">${field(value)}</textarea>${hint}</div>`
+    }
+    return `<div class="field-item${span}"><label>${field(meta.label)}</label><input data-home="${key}" value="${field(value)}" />${hint}</div>`
+  }
   function renderHome() {
-    const home = doc.home
-    host().innerHTML = `
-      <p class="hint">这些文案会出现在小程序对应位置。改完点右上角保存。</p>
-      <div class="grid-2">
-        ${Object.keys(home).map((key) => `
-          <div><label>${key}</label><input data-home="${key}" value="${field(home[key])}" /></div>`).join('')}
-      </div>`
+    const home = doc.home || {}
+    const known = new Set(HOME_SECTIONS.flatMap((s) => s.keys))
+    const extra = Object.keys(home).filter((k) => !known.has(k))
+    const sections = HOME_SECTIONS.map((sec) => `
+      <section class="form-section">
+        <h3>${sec.title}</h3>
+        <div class="field-grid">${sec.keys.map((key) => homeControl(key, home[key] ?? '')).join('')}</div>
+      </section>`).join('')
+    const extraBlock = extra.length ? `
+      <section class="form-section">
+        <h3>其它字段</h3>
+        <div class="field-grid">${extra.map((key) => homeControl(key, home[key] ?? '')).join('')}</div>
+      </section>` : ''
+    host().innerHTML = `<div class="form-card">${sections}${extraBlock}</div>`
   }
   function renderMemo() {
     host().innerHTML = `<div class="panel">
@@ -417,10 +470,14 @@
     </div>`
   }
   function renderMine() {
-    const home = doc.home
-    const keys = ['mineTitle', 'ordersEntry', 'addressEntry', 'ledgerEntry', 'ordersEmpty']
-    host().innerHTML = `<div class="grid-2">${keys.map((key) => `
-      <div><label>${key}</label><input data-home="${key}" value="${field(home[key] || '')}" /></div>`).join('')}</div>`
+    const home = doc.home || {}
+    host().innerHTML = `<div class="form-card"><section class="form-section">
+      <h3>我的页文案</h3>
+      <div class="field-grid">${MINE_FIELDS.map((item) => {
+        const span = item.wide ? ' span-2' : ''
+        return `<div class="field-item${span}"><label>${field(item.label)}</label><input data-home="${item.key}" value="${field(home[item.key] || '')}" /></div>`
+      }).join('')}</div>
+    </section></div>`
   }
   function renderBanners() {
     const rows = doc.banners.map((item, index) => `
@@ -433,10 +490,13 @@
         <td>${linkEditor(index, item)}</td>
         <td><button class="danger" type="button" data-del-b="${index}">删除</button></td>
       </tr>`).join('')
-    host().innerHTML = `<p class="hint">有图显示图片轮播；没图用配色底。跳转支持：本小程序路径 / HTML / 文章 / 其它小程序。</p>
+    host().innerHTML = `<div class="tools"><button class="ghost" type="button" id="addBanner">加一条轮播</button>
+      <span class="hint">有图显示图片轮播；没图用配色底。跳转：本小程序 / HTML / 文章 / 其它小程序。</span></div>
       <datalist id="articleOptions"></datalist>
-      <table><thead><tr><th>图片</th><th>角标</th><th>标题</th><th>副标题</th><th>颜色</th><th>跳转</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="tools"><button class="ghost" type="button" id="addBanner">加一条轮播</button></div>`
+      <div class="table-card">
+        <div class="table-head"><h2>轮播列表</h2></div>
+        <table><thead><tr><th>图片</th><th>角标</th><th>标题</th><th>副标题</th><th>颜色</th><th>跳转</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7">还没有轮播</td></tr>'}</tbody></table>
+      </div>`
     api('/api/admin/articles?status=on').then((data) => {
       const dl = document.getElementById('articleOptions')
       if (!dl) return
@@ -723,31 +783,34 @@
 
     host().innerHTML = `
       ${wxCouponTab === 'board' ? `
-        <div class="tools" style="margin:0 0 12px">
+        <div class="tools">
           <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
-          <span class="hint" style="margin:0">发券签名 ${pay.pluginReady ? '已就绪' : '未就绪'} · 制券商户 ${field(pay.mchId || '1118007658')}</span>
+          <span class="hint">发券签名 ${pay.pluginReady ? '已就绪' : '未就绪'} · 制券商户 ${field(pay.mchId || '1118007658')}</span>
         </div>
-        <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px">
-          <div class="panel"><div class="hint">领取张数</div><div class="h1">${sum.receiveCnt || 0}</div></div>
-          <div class="panel"><div class="hint">领取人数</div><div class="h1">${sum.receiveUsers || 0}</div></div>
-          <div class="panel"><div class="hint">核销人数</div><div class="h1">${sum.redeemUsers || 0}</div></div>
-          <div class="panel"><div class="hint">核销率</div><div class="h1">${((sum.redeemRate || 0) * 100).toFixed(1)}%</div></div>
-          <div class="panel"><div class="hint">今日补贴</div><div class="h1">¥ ${Number(sum.subsidyYuan || 0).toFixed(2)}</div></div>
+        <div class="metric-strip">
+          <div class="metric"><div><div class="label">领取张数</div><div class="value">${sum.receiveCnt || 0}</div></div></div>
+          <div class="metric"><div><div class="label">领取人数</div><div class="value">${sum.receiveUsers || 0}</div></div></div>
+          <div class="metric"><div><div class="label">核销人数</div><div class="value">${sum.redeemUsers || 0}</div></div></div>
+          <div class="metric"><div><div class="label">核销率</div><div class="value">${((sum.redeemRate || 0) * 100).toFixed(1)}%</div></div></div>
+          <div class="metric"><div><div class="label">今日补贴</div><div class="value">¥ ${Number(sum.subsidyYuan || 0).toFixed(2)}</div></div></div>
         </div>
-        <div class="panel" style="padding:0;overflow:auto;margin-bottom:12px">
+        <div class="table-card">
+          <div class="table-head"><h2>今日分批次</h2></div>
           <table>
             <thead><tr><th>批次</th><th>面额</th><th>领取</th><th>核销</th><th>核销率</th><th>补贴</th></tr></thead>
             <tbody>${stockRows || '<tr><td colspan="6">今日暂无数据</td></tr>'}</tbody>
           </table>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-          <div class="panel" style="padding:0;overflow:auto">
-            <table><thead><tr><th colspan="4">最近领取</th></tr><tr><th>活动</th><th>面额</th><th>用户</th><th>时间</th></tr></thead>
-            <tbody>${recvRows || '<tr><td colspan="4">暂无</td></tr>'}</tbody></table>
+        <div class="layout-split">
+          <div class="table-card">
+            <div class="table-head"><h2>最近领取</h2></div>
+            <table><thead><tr><th>活动</th><th>面额</th><th>用户</th><th>时间</th></tr></thead>
+            <tbody>${recvRows || '<tr><td colspan="4">暂无领取记录</td></tr>'}</tbody></table>
           </div>
-          <div class="panel" style="padding:0;overflow:auto">
-            <table><thead><tr><th colspan="5">最近核销（other_contribute）</th></tr><tr><th>券</th><th>摊位</th><th>补贴</th><th>时间</th><th>来源</th></tr></thead>
-            <tbody>${redeemRows || '<tr><td colspan="5">暂无</td></tr>'}</tbody></table>
+          <div class="table-card">
+            <div class="table-head"><h2>最近核销</h2></div>
+            <table><thead><tr><th>券</th><th>摊位</th><th>补贴</th><th>时间</th><th>来源</th></tr></thead>
+            <tbody>${redeemRows || '<tr><td colspan="5">暂无核销记录</td></tr>'}</tbody></table>
           </div>
         </div>
       ` : ''}
@@ -756,12 +819,13 @@
           <p>营销经费固定为预充值，制券方 1118007658。可用商户取「摊位商户」里已启用的号，一次最多 50 个。</p>
           <p>免充值会从摊位实收里扣钱，而且这个普通商户号只能核销自己或同品牌商户，盖不住这些摊位。</p>
         </div>
-        <div class="tools" style="margin:0 0 12px">
+        <div class="tools">
           <button class="primary" type="button" id="openCreateStock">创建批次</button>
           <button class="ghost" type="button" id="wxCreateToday">创建今日三档</button>
           <button class="ghost" type="button" id="openWxAct">补一条已有批次</button>
         </div>
-        <div class="panel" style="padding:0;overflow:auto">
+        <div class="table-card">
+          <div class="table-head"><h2>批次列表</h2></div>
           <table>
             <thead><tr><th>活动</th><th>面额/门槛</th><th>概率</th><th>开放时段</th><th>状态</th><th></th></tr></thead>
             <tbody>${actRows || '<tr><td colspan="6">还没有批次。先登记摊位商户，再创建批次。</td></tr>'}</tbody>
@@ -788,14 +852,15 @@
         </td>
       </tr>`).join('')
     host().innerHTML = `
-      <div class="tools" style="margin:0 0 12px">
+      <div class="tools">
         <button class="primary" type="button" id="openBendMch">登记商户</button>
         <button class="ghost" type="button" id="openBendMchBulk">批量登记</button>
       </div>
       <div class="panel" style="margin-bottom:12px">
-        <div class="hint">商户号是摊位开通微信支付收款时已经有的号码，填在这里即可。普通商户没有进件接口，微信不会根据这张表审核并返回一个新商户号。创建批次时会把已启用的号码交给微信做可用商户。</div>
+        <div class="hint">填摊位已有的微信支付商户号即可。创建批次时会把已启用的号码交给微信做可用商户；本表不会向微信进件。</div>
       </div>
-      <div class="panel" style="padding:0;overflow:auto">
+      <div class="table-card">
+        <div class="table-head"><h2>摊位商户</h2></div>
         <table>
           <thead><tr><th>商户名称</th><th>摊位</th><th>商户号</th><th>联系人</th><th>状态</th><th></th></tr></thead>
           <tbody>${rows || '<tr><td colspan="6">还没有商户。点「登记商户」，填摊位已有的商户号。</td></tr>'}</tbody>
@@ -829,10 +894,11 @@
         </td>
       </tr>`).join('')
     host().innerHTML = `
-      <div class="tools" style="margin:0 0 12px">
+      <div class="tools">
         <button class="primary" type="button" id="openCreateCoupon">创建优惠券</button>
       </div>
-      <div class="panel" style="padding:0;overflow:auto">
+      <div class="table-card">
+        <div class="table-head"><h2>门店券</h2></div>
         <table>
           <thead><tr><th>码</th><th>名称</th><th>减免/门槛</th><th>失效</th><th>领取</th><th>库存</th><th>状态</th><th></th></tr></thead>
           <tbody>${rows || '<tr><td colspan="8">还没有券</td></tr>'}</tbody>
