@@ -100,7 +100,6 @@ async function overview(admin) {
       ? [
           { view: 'wxBoard', label: '今日看板' },
           { view: 'wxActs', label: '批次' },
-          { view: 'wxNotify', label: '核销回调' },
           { view: 'bendMerchants', label: '摊位商户' },
           { view: 'users', label: '小程序用户' },
           { view: 'bendCoupons', label: '门店券' }

@@ -41,7 +41,7 @@
   const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'moods', 'mine']
   const NAV_TREE = [
     { key: 'overview', label: '工作台', icon: 'home', solo: true },
-    { key: 'pay', label: '微信支付', icon: 'wallet', children: ['wxBoard', 'wxActs', 'wxNotify', 'bendMerchants'] },
+    { key: 'pay', label: '微信支付', icon: 'wallet', children: ['wxBoard', 'wxActs', 'bendMerchants'] },
     { key: 'store', label: '门店券', icon: 'ticket', children: ['bendCoupons', 'coupons'] },
     { key: 'mini', label: '小程序', icon: 'phone', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
     { key: 'beans', label: '乐豆', icon: 'bean', children: ['checkin', 'steps', 'goods', 'lottery', 'draws'] },
@@ -334,7 +334,6 @@
     { title: '微信支付', items: [
       ['wxBoard', '看今天领取了多少、核销了多少'],
       ['wxActs', '创建今天的代金券批次'],
-      ['wxNotify', '确认核销回调已经写上'],
       ['bendMerchants', '把摊位已有商户号登记进来']
     ]},
     { title: '门店与用户', items: [
@@ -746,19 +745,6 @@
           </div>
         </div>
       ` : ''}
-      ${wxCouponTab === 'notify' ? `
-        <div class="panel page-intro">
-          <p>用商户号 1118007658 登录微信支付商户平台，打开产品中心，找到「营销事件推送」并开通。网页上没有地址输入框。</p>
-          <p>开通之后点下面的按钮。地址挂在这个商户号上，以后每个批次都走同一条，不用按批次再写。</p>
-          <p class="url">https://ldd.linyio.com/api/wxpay/notify</p>
-          <p>同时带上小程序 AppID wx06a34299f6fe01e3。不要写进「开发配置」里的支付结果通知。</p>
-          <div class="tools">
-            <button class="primary" type="button" id="wxSetCallback">写入回调地址</button>
-            <button class="ghost" type="button" id="wxRemoteStatus">查看微信当前地址</button>
-          </div>
-          <p id="wxNotifyResult" class="hint" style="margin-top:12px"></p>
-        </div>
-      ` : ''}
       ${wxCouponTab === 'acts' ? `
         <div class="panel page-intro" style="margin-bottom:12px">
           <p>营销经费固定为预充值，制券方 1118007658。可用商户取「摊位商户」里已启用的号，一次最多 50 个。</p>
@@ -991,10 +977,9 @@
   function go(name) {
     if (!canSee(name)) return
     if (SAVE_VIEWS.indexOf(view) >= 0) readTable()
-    if (name === 'wxBoard' || name === 'wxCoupons') wxCouponTab = 'board'
+    if (name === 'wxBoard' || name === 'wxCoupons' || name === 'wxNotify') wxCouponTab = 'board'
     else if (name === 'wxActs') wxCouponTab = 'acts'
-    else if (name === 'wxNotify') wxCouponTab = 'notify'
-    view = name === 'wxCoupons' ? 'wxBoard' : name
+    view = name === 'wxCoupons' || name === 'wxNotify' ? 'wxBoard' : name
     const group = NAV_TREE.find((item) => item.children && item.children.indexOf(view) >= 0)
     if (group) openGroups[group.key] = true
     render()
