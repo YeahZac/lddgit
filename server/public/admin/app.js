@@ -1820,6 +1820,10 @@
     }
     if (t.id === 'submitCreateStock') {
       const mchids = Array.from(document.querySelectorAll('.cs-mch:checked')).map((el) => el.value)
+      if (!mchids.length) {
+        document.getElementById('appErr').textContent = '请至少勾选一家已开通微信支付商户号的市场经营商户'
+        return
+      }
       const csOrg = document.getElementById('csOrg')
       api('/api/admin/wx-coupons/create-stock', 'POST', {
         organizationId: csOrg ? Number(csOrg.value) : Number(meAdmin.organizationId || 0),
