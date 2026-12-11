@@ -2,7 +2,7 @@
  * 直连普通商户代金券（制券方 1118007658）：
  * - 发券：概率抽档 → 插件签名 → 官方弹窗 → 记领取
  * - 核销：营销事件 COUPON.USE → 幂等落库。补贴记 other_contribute，微信直接结算给核销商户
- * 市场经营商户号只填「可用商户」，不进件、不建父子关系。本模块不碰资金。
+ * 参加活动的市场经营户须先开通微信支付商户号；只登记为「可用商户」，不进件、不建父子关系。本模块不碰资金。
  */
 const crypto = require('crypto')
 const db = require('./db')
@@ -258,9 +258,11 @@ function mapMerchant(row) {
   }
 }
 
-function merchantInput(body = {}) {
+function merchantInput(body = {}, opts = {}) {
   const mchid = String(body.mchid || body.subMchid || body.sub_mchid || '').trim()
-  if (!/^\d{8,20}$/.test(mchid)) throw fail('请填写微信支付商户号，8到20位数字')
+  if (!/^\d{8,20}$/.test(mchid)) {
+    throw fail('请填写微信支付商户号（8到20位数字）。个人收款码没有商户号，不能参加发券活动')
+  }
   const name = String(body.name || '').trim()
   if (!name) throw fail('请填写商户名称')
   const stallName = String(body.stallName || body.stall_name || '').trim()
@@ -269,6 +271,10 @@ function merchantInput(body = {}) {
   if (!contact) throw fail('请填写联系人')
   const phone = String(body.phone || '').replace(/\s+/g, '')
   if (!/^1\d{10}$/.test(phone)) throw fail('请填写11位手机号')
+  if (opts.requireConfirm) {
+    const ok = body.confirmMerchantReady === true || body.confirm_merchant_ready === true || body.confirmMerchantReady === 'true'
+    if (!ok) throw fail('请确认该商家已开通微信支付商户号（非个人收款码）后才能登记参加活动')
+  }
   return {
     mchid,
     name: name.slice(0, 80),
@@ -332,11 +338,13 @@ async function listMerchants(admin) {
 }
 
 async function saveMerchant(body = {}, admin) {
-  const input = merchantInput(body)
+  const existingMch = await q('SELECT created_by FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [
+    String(body.mchid || body.subMchid || body.sub_mchid || '').trim()
+  ])
+  const input = merchantInput(body, { requireConfirm: !existingMch[0] })
   await assertMerchantAccess(admin, input.mchid)
   const org = await organizationForMerchant(admin, body)
   const now = Date.now()
-  const existingMch = await q('SELECT created_by FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [input.mchid])
   const createdBy = existingMch[0]
     ? (Number(existingMch[0].created_by) || Number(admin && admin.id) || 0)
     : (Number(admin && admin.id) || 0)
@@ -370,8 +378,10 @@ async function removeMerchant(subMchid, admin) {
   return { ok: true }
 }
 
-/** 一行一个：商户号,商户名称,档口名称,联系人,手机[,备注]。五项都必填。 */
+/** 一行一个：商户号,商户名称,档口名称,联系人,手机[,备注]。五项都必填。须为已开通的微信支付商户号。 */
 async function saveMerchantsBulk(body = {}, admin) {
+  const confirmed = body.confirmMerchantReady === true || body.confirm_merchant_ready === true || body.confirmMerchantReady === 'true'
+  if (!confirmed) throw fail('请确认名单内商家均已开通微信支付商户号（非个人收款码）')
   const text = String(body.text || body.raw || '')
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   if (!lines.length) throw fail('请粘贴商户资料，一行一个')
@@ -395,7 +405,8 @@ async function saveMerchantsBulk(body = {}, admin) {
         contact: parts[3],
         phone: parts[4],
         note: parts[5] || '',
-        organizationId: body.organizationId
+        organizationId: body.organizationId,
+        confirmMerchantReady: true
       }, admin)
       saved += 1
     } catch (err) {
@@ -963,9 +974,9 @@ function setupChecklist() {
     },
     {
       key: 'map_stocks',
-      label: '在市场经营商户登记已有收款商户号。商户名称、档口、商户号、联系人、手机都必填',
+      label: '参加活动的商家须先开通微信支付商户号，再登记到「市场经营商户」（个人收款码无效；名称/档口/商户号/联系人/手机必填）',
       done: false,
-      owner: 'B端管理 · 商户管理'
+      owner: 'B端管理 · 市场经营商户'
     }
   ]
 }
@@ -1139,7 +1150,9 @@ async function createTodayStocks(body = {}, admin) {
   if (!pay.apiReady) throw fail(pay.hint, 503)
   const organizationId = await resolveIssueOrg(admin, body)
   const merchants = await activeMerchantIds(organizationId)
-  if (!merchants.length) throw fail('请先为本公司登记并启用市场经营商户')
+  if (!merchants.length) {
+    throw fail('参加活动须先登记并启用已开通微信支付商户号的市场经营商户；个人收款码不能参加')
+  }
   if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户，请先停用多余的')
   const existing = (await listActivities({ status: 'on', organizationId }, admin)).list
   if (existing.length && !body.force) throw fail('本公司已有上架档位。确认要再新建今日三档时请带 force')
@@ -1277,11 +1290,15 @@ async function createStock(body = {}, admin) {
   const allowed = await activeMerchantIds(organizationId)
   const picked = parseStallList(body.mchids || body.availableMerchants || body.stallMchids)
   const merchants = picked.length ? picked.filter((id) => allowed.indexOf(id) >= 0) : allowed
-  if (picked.length && merchants.length !== picked.length) throw fail('只能选择本公司已启用的市场经营商户号')
-  if (!merchants.length) throw fail('请先为本公司登记并启用市场经营商户号')
+  if (picked.length && merchants.length !== picked.length) {
+    throw fail('只能选择本公司已启用、且已开通微信支付商户号的市场经营商户')
+  }
+  if (!merchants.length) {
+    throw fail('建批必须指定可用商户。请先让商家开通微信支付商户号并登记到「市场经营商户」后启用')
+  }
   if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户')
   merchants.forEach((id) => {
-    if (!/^\d{8,20}$/.test(id)) throw fail(`可用商户号无效：${id}`)
+    if (!/^\d{8,20}$/.test(id)) throw fail(`可用商户号无效：${id}（须为微信支付商户号，个人收款码不可用）`)
   })
   const freezeCent = faceFen * maxCoupons
   const freezeRef = `stock_pending_${organizationId}_${Date.now()}`

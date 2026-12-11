@@ -21,7 +21,7 @@
     wxWallet: 'B 端发起对公打款申请；到账后由平台在系统设置审批入账。',
     walletApprove: '按公司核验是否到账、微信运营账户优惠券是否已充值，通过后才入本地钱包。',
     wxNotify: '营销事件推送地址（整商户号配一次）。',
-    bendMerchants: '登记市场经营户已有的微信支付商户号（收款码背后的商户号）。',
+    bendMerchants: '参加发券活动的商家须先开通微信支付商户号；个人收款码无效，开通后再登记到此。',
     bendCoupons: '门店自有券，不经微信支付核销。',
     coupons: '首页消费券文案（非微信代金券）。',
     home: '改完点右上角保存。',
@@ -418,7 +418,7 @@
       ['wxBoard', '看今天领取、核销和补贴'],
       ['wxActs', '创建微信代金券批次'],
       ['wxWallet', '公司钱包充值与余额'],
-      ['bendMerchants', '登记市场经营商户号'],
+      ['bendMerchants', '先开通微信支付商户号再登记'],
       ['bendCoupons', '发门店券']
     ]},
     { title: '系统设置', items: [
@@ -888,7 +888,7 @@
       ` : ''}
       ${wxCouponTab === 'acts' ? `
         <div class="panel page-intro" style="margin-bottom:12px">
-          <p>建批前先冻结本公司本地钱包「面额 × 张数」，再向微信制券方 ${field(pay.mchId || '1118007658')} 激活（微信运营账户需另行充值）。可用商户仅本公司已启用的市场经营商户，一次最多 50 个。</p>
+          <p>参加活动的商家必须先有微信支付商户号（经营收款，个人码不行）。建批前冻结本公司本地钱包「面额 × 张数」，再向微信制券方 ${field(pay.mchId || '1118007658')} 激活。可用商户仅本公司已启用的市场经营商户，一次最多 50 个。</p>
           <p>公司之间余额、批次与统计互不可见。税务处理以财务制度与合同为准。</p>
         </div>
         <div class="tools">
@@ -901,7 +901,7 @@
           <div class="table-head"><h2>批次列表</h2></div>
           <table>
             <thead><tr><th>活动</th><th>面额/门槛</th><th>概率</th><th>开放时段</th><th>状态</th><th>冻结/已消耗</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="7">还没有批次。先充值入账并登记市场经营商户。</td></tr>'}</tbody>
+            <tbody>${actRows || '<tr><td colspan="7">还没有批次。先充值入账，并登记已开通微信支付商户号的市场经营商户。</td></tr>'}</tbody>
           </table>
         </div>
         <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
@@ -1073,13 +1073,13 @@
         <button class="ghost" type="button" id="openBendMchBulk">批量登记</button>
       </div>
       <div class="panel" style="margin-bottom:12px">
-        <div class="hint">填写市场经营户<strong>已有</strong>的微信支付商户号（其收款码对应的商户号）。建批时作为微信「可用商户」；本后台<strong>不会</strong>替他向微信进件开户。</div>
+        <div class="hint"><strong>活动准入：</strong>参加发券活动的商家须先开通「微信支付商户号」（经营收款码）。个人收款码没有商户号，无法核销优惠券。商家自行或市场协助开户后，把商户号登记到此；建批时作为微信「可用商户」。本后台暂不代为进件开户。</div>
       </div>
       <div class="table-card">
         <div class="table-head"><h2>市场经营商户</h2></div>
         <table>
           <thead><tr><th>商户名称</th><th>档口</th><th>商户号</th><th>联系人</th><th>状态</th><th></th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6">还没有市场经营商户。点「登记市场经营商户」，填其已有收款商户号。</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="6">还没有市场经营商户。请先让商家开通微信支付商户号，再点「登记市场经营商户」。</td></tr>'}</tbody>
         </table>
       </div>
       <template id="bendMchOrgs">${orgOptions}</template>`
@@ -1812,7 +1812,7 @@
               <label><input id="csCombine" type="checkbox" /> 可叠加其他券</label>
             </div>
             <label style="margin-top:12px">可用商户（本公司市场经营商户）</label>
-            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。先到「市场经营商户」登记其已有商户号。</p>'}</div>
+            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。参加活动须先开通微信支付商户号，再到「市场经营商户」登记。</p>'}</div>
           </div>
           <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并激活</button></footer></div>`)
       }).catch((e) => { document.getElementById('appErr').textContent = e.message })
@@ -2024,7 +2024,7 @@
           </div>
           <label>展示标题</label><input id="waTitle" class="field" value="${field(cur.displayTitle)}" />
           <label>展示说明</label><input id="waHint" class="field" value="${field(cur.displayHint)}" placeholder="扫市场经营户收款码自动抵扣" />
-          <label>可用市场经营商户号（逗号分隔，可选）</label><textarea id="waStalls" class="field" rows="2">${field(cur.stallMchids)}</textarea>
+          <label>可用市场经营商户号（逗号分隔，必填；须为已开通的微信支付商户号）</label><textarea id="waStalls" class="field" rows="2">${field(cur.stallMchids)}</textarea>
           <p class="hint">过期日、总预算、单日预算请在微信批次里设；这里的熔断只用于我方暂停抽档展示。</p>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitWxAct">保存</button></footer></div>`)
@@ -2067,15 +2067,16 @@
         : ''
       openModal(`<div class="modal"><header><h2>${cur.subMchid ? '编辑市场经营商户' : '登记市场经营商户'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">商户号来自经营户自己的微信支付商户（收款码后台可见），不是在本平台新开户。本表只登记，不调用微信进件。</p>
+          <p class="hint">参加活动须先开通微信支付<strong>商户号</strong>（经营收款）。个人收款码无效。本后台只登记已开通的商户号，暂不代为进件。</p>
           ${orgSelect}
           <label>商户名称</label><input id="bmName" class="field" value="${field(cur.name)}" />
           <label>档口名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="如：海鲜区 12 号" />
-          <label>微信支付商户号</label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="其收款码对应的已有商户号" ${cur.subMchid ? 'readonly' : ''} />
+          <label>微信支付商户号</label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="商户平台「商户信息」里的商户号" ${cur.subMchid ? 'readonly' : ''} />
           <label>联系人</label><input id="bmContact" class="field" value="${field(cur.contact)}" />
           <label>手机号</label><input id="bmPhone" class="field" value="${field(cur.phone)}" />
           <label>状态</label><select id="bmStatus" class="field"><option value="on" ${cur.status==='off'?'':'selected'}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select>
           <label>备注</label><input id="bmNote" class="field" value="${field(cur.note)}" />
+          ${cur.subMchid ? '' : `<label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmConfirmMch" type="checkbox" /><span>已确认该商家已开通微信支付商户号（非个人收款码），同意作为发券活动可用商户</span></label>`}
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBendMch">保存</button></footer></div>`)
       const org = document.getElementById('bmOrg')
@@ -2083,6 +2084,11 @@
       return
     }
     if (t.id === 'submitBendMch') {
+      const confirmBox = document.getElementById('bmConfirmMch')
+      if (confirmBox && !confirmBox.checked) {
+        document.getElementById('appErr').textContent = '请先确认该商家已开通微信支付商户号（非个人收款码）'
+        return
+      }
       const org = document.getElementById('bmOrg')
       api('/api/admin/bend-merchants', 'POST', {
         organizationId: org ? Number(org.value) : 0,
@@ -2092,7 +2098,8 @@
         contact: document.getElementById('bmContact').value,
         phone: document.getElementById('bmPhone').value,
         status: document.getElementById('bmStatus').value,
-        note: document.getElementById('bmNote').value
+        note: document.getElementById('bmNote').value,
+        confirmMerchantReady: true
       }).then(() => { closeModal(); return renderBendMerchants() })
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
@@ -2105,17 +2112,24 @@
       openModal(`<div class="modal"><header><h2>批量登记市场经营商户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           ${orgSelect}
-          <p class="hint">一行一个。商户号,商户名称,档口名称,联系人,手机（均为其已有收款商户号）</p>
+          <p class="hint">一行一个。商户号,商户名称,档口名称,联系人,手机。商户号必须是已开通的微信支付商户号，个人收款码不可用。</p>
           <textarea id="bmBulk" class="field" rows="12" placeholder="1900000101,鲜活海鲜,海鲜区12号,张三,13800000000"></textarea>
+          <label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmBulkConfirm" type="checkbox" /><span>已确认名单内商家均已开通微信支付商户号，可作为发券活动可用商户</span></label>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBendMchBulk">创建</button></footer></div>`)
       return
     }
     if (t.id === 'submitBendMchBulk') {
+      const bulkConfirm = document.getElementById('bmBulkConfirm')
+      if (bulkConfirm && !bulkConfirm.checked) {
+        document.getElementById('appErr').textContent = '请先确认名单内商家均已开通微信支付商户号'
+        return
+      }
       const org = document.getElementById('bmBulkOrg')
       api('/api/admin/bend-merchants/bulk', 'POST', {
         organizationId: org ? Number(org.value) : 0,
-        text: document.getElementById('bmBulk').value
+        text: document.getElementById('bmBulk').value,
+        confirmMerchantReady: true
       }).then((data) => {
         closeModal()
         document.getElementById('appErr').textContent = '已创建 ' + ((data && data.saved) || 0) + ' 家'
