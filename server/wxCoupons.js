@@ -199,53 +199,128 @@ async function removeActivity(id) {
   return { ok: true }
 }
 
-async function listMerchants() {
-  const rows = await q('SELECT * FROM wx_coupon_merchant ORDER BY updated_at DESC LIMIT 500')
+function isOpsAdmin(admin) {
+  return !!(admin && (admin.isSuper || admin.isOpsOrg))
+}
+
+function mapMerchant(row) {
   return {
-    list: rows.map((row) => ({
-      subMchid: row.sub_mchid,
-      name: row.name || '',
-      stallName: row.stall_name || '',
-      status: row.status === 'off' ? 'off' : 'on',
-      note: row.note || '',
-      updatedAt: Number(row.updated_at) || 0
-    }))
+    subMchid: row.sub_mchid,
+    name: row.name || '',
+    stallName: row.stall_name || '',
+    contact: row.contact || '',
+    phone: row.phone || '',
+    organizationId: Number(row.organization_id) || 0,
+    organizationName: row.organization_name || '',
+    status: row.status === 'off' ? 'off' : 'on',
+    note: row.note || '',
+    updatedAt: Number(row.updated_at) || 0
   }
 }
 
-async function saveMerchant(body = {}) {
-  const subMchid = String(body.mchid || body.subMchid || body.sub_mchid || '').trim()
-  if (!subMchid) throw fail('请填写可用商户号')
-  const now = Date.now()
-  await q(
-    `INSERT INTO wx_coupon_merchant (sub_mchid, name, stall_name, status, note, updated_at)
-     VALUES (?,?,?,?,?,?)
-     ON DUPLICATE KEY UPDATE name=VALUES(name), stall_name=VALUES(stall_name),
-       status=VALUES(status), note=VALUES(note), updated_at=VALUES(updated_at)`,
-    [
-      subMchid,
-      String(body.name || '').slice(0, 80),
-      String(body.stallName || body.stall_name || '').slice(0, 80),
-      body.status === 'off' ? 'off' : 'on',
-      String(body.note || '').slice(0, 160),
-      now
-    ]
-  )
-  return (await listMerchants()).list.find((item) => item.subMchid === subMchid)
+function merchantInput(body = {}) {
+  const mchid = String(body.mchid || body.subMchid || body.sub_mchid || '').trim()
+  if (!/^\d{8,20}$/.test(mchid)) throw fail('请填写微信支付商户号，8到20位数字')
+  const name = String(body.name || '').trim()
+  if (!name) throw fail('请填写商户名称')
+  const stallName = String(body.stallName || body.stall_name || '').trim()
+  if (!stallName) throw fail('请填写摊位名称')
+  const contact = String(body.contact || '').trim()
+  if (!contact) throw fail('请填写联系人')
+  const phone = String(body.phone || '').replace(/\s+/g, '')
+  if (!/^1\d{10}$/.test(phone)) throw fail('请填写11位手机号')
+  return {
+    mchid,
+    name: name.slice(0, 80),
+    stallName: stallName.slice(0, 80),
+    contact: contact.slice(0, 40),
+    phone,
+    status: body.status === 'off' ? 'off' : 'on',
+    note: String(body.note || '').trim().slice(0, 160)
+  }
 }
 
-async function removeMerchant(subMchid) {
+async function organizationForMerchant(admin, body) {
+  if (!isOpsAdmin(admin)) {
+    const id = Number(admin && admin.organizationId) || 0
+    if (!id) throw fail('当前账号没有所属公司')
+    return { id, name: String((admin && admin.organizationName) || '').slice(0, 80) }
+  }
+  const id = Number(body.organizationId || body.organization_id) || 0
+  if (!id) throw fail('请选择所属公司')
+  const rows = await q('SELECT id, name, is_ops FROM cms_organization WHERE id=? LIMIT 1', [id])
+  if (!rows[0] || Number(rows[0].is_ops)) throw fail('请选择 B 端公司')
+  return { id: Number(rows[0].id), name: String(rows[0].name || '').slice(0, 80) }
+}
+
+async function assertMerchantAccess(admin, mchid) {
+  if (!admin || isOpsAdmin(admin)) return
+  const rows = await q('SELECT organization_id FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [mchid])
+  if (!rows[0]) return
+  if (Number(rows[0].organization_id) !== Number(admin.organizationId)) throw fail('只能管理本公司商户', 403)
+}
+
+async function listMerchants(admin) {
+  const params = []
+  let sql = 'SELECT * FROM wx_coupon_merchant'
+  if (admin && !isOpsAdmin(admin)) {
+    sql += ' WHERE organization_id=?'
+    params.push(Number(admin.organizationId) || 0)
+  }
+  sql += ' ORDER BY updated_at DESC LIMIT 500'
+  const rows = await q(sql, params)
+  let organizations = []
+  if (!admin || isOpsAdmin(admin)) {
+    organizations = await q(
+      'SELECT id, name FROM cms_organization WHERE is_ops=0 AND status=? ORDER BY id ASC',
+      ['active']
+    )
+  }
+  return {
+    list: rows.map(mapMerchant),
+    organizations: organizations.map((row) => ({ id: Number(row.id), name: row.name || '' }))
+  }
+}
+
+async function saveMerchant(body = {}, admin) {
+  const input = merchantInput(body)
+  await assertMerchantAccess(admin, input.mchid)
+  const org = await organizationForMerchant(admin, body)
+  const now = Date.now()
+  await q(
+    `INSERT INTO wx_coupon_merchant
+       (sub_mchid, name, stall_name, contact, phone, organization_id, organization_name, status, note, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE name=VALUES(name), stall_name=VALUES(stall_name),
+       contact=VALUES(contact), phone=VALUES(phone), organization_id=VALUES(organization_id),
+       organization_name=VALUES(organization_name), status=VALUES(status), note=VALUES(note),
+       updated_at=VALUES(updated_at)`,
+    [
+      input.mchid, input.name, input.stallName, input.contact, input.phone,
+      org.id, org.name, input.status, input.note, now
+    ]
+  )
+  const rows = await q('SELECT * FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [input.mchid])
+  return mapMerchant(rows[0])
+}
+
+async function removeMerchant(subMchid, admin) {
   const id = String(subMchid || '').trim()
   if (!id) throw fail('缺少商户号')
+  await assertMerchantAccess(admin, id)
+  if (admin && !isOpsAdmin(admin)) {
+    const rows = await q('SELECT organization_id FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [id])
+    if (!rows[0]) throw fail('商户不存在', 404)
+  }
   await q('DELETE FROM wx_coupon_merchant WHERE sub_mchid=?', [id])
   return { ok: true }
 }
 
-/** 一行一个：商户号,摊位名。商户号必填，摊位名可空。 */
-async function saveMerchantsBulk(body = {}) {
+/** 一行一个：商户号,商户名称,摊位名称,联系人,手机[,备注]。五项都必填。 */
+async function saveMerchantsBulk(body = {}, admin) {
   const text = String(body.text || body.raw || '')
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-  if (!lines.length) throw fail('请粘贴商户号，一行一个')
+  if (!lines.length) throw fail('请粘贴商户资料，一行一个')
   let saved = 0
   let skipped = 0
   for (const line of lines) {
@@ -254,19 +329,27 @@ async function saveMerchantsBulk(body = {}) {
       continue
     }
     const parts = line.split(/[,，\t]/).map((part) => part.trim())
-    const mchid = parts[0]
-    if (!/^\d{6,20}$/.test(mchid)) {
+    if (parts.length < 5) {
       skipped += 1
       continue
     }
-    await saveMerchant({
-      mchid,
-      stallName: parts[1] || '',
-      note: parts[2] || ''
-    })
-    saved += 1
+    try {
+      await saveMerchant({
+        mchid: parts[0],
+        name: parts[1],
+        stallName: parts[2],
+        contact: parts[3],
+        phone: parts[4],
+        note: parts[5] || '',
+        organizationId: body.organizationId
+      }, admin)
+      saved += 1
+    } catch (err) {
+      if (err && err.status === 403) throw err
+      skipped += 1
+    }
   }
-  if (!saved) throw fail('没有读到有效商户号。每行格式：商户号,摊位名')
+  if (!saved) throw fail('没有读到完整商户。每行：商户号,商户名称,摊位名称,联系人,手机')
   return { ok: true, saved, skipped }
 }
 
@@ -756,9 +839,9 @@ function setupChecklist() {
     },
     {
       key: 'stocks',
-      label: '营销中心建 3 个全场券：归属 1118007658，可用商户填 50 家，当天有效，出资方选其他商户，然后激活',
+      label: '在营销代金券里创建并激活今日三档。可用商户取商户管理中已启用的商户',
       done: false,
-      owner: '你（营销中心）'
+      owner: '本后台'
     },
     {
       key: 'plugin',
@@ -780,9 +863,9 @@ function setupChecklist() {
     },
     {
       key: 'map_stocks',
-      label: '后台回填 3 个 stock_id，并登记 50 家可用商户号（不必进件）',
+      label: '在商户管理创建摊位商户。商户名称、摊位、商户号、联系人、手机都必填',
       done: false,
-      owner: '运营（本后台）'
+      owner: 'B端管理 · 商户管理'
     }
   ]
 }
@@ -933,7 +1016,7 @@ async function createTodayStocks(body = {}) {
   const pay = wxpay.status()
   if (!pay.apiReady) throw fail(pay.hint, 503)
   const merchants = await activeMerchantIds()
-  if (!merchants.length) throw fail('请先在「可用摊位」登记商户号')
+  if (!merchants.length) throw fail('请先在商户管理创建并启用商户')
   if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户，请先停用多余的')
   const existing = (await listActivities({ status: 'on' })).list
   if (existing.length && !body.force) throw fail('已有上架档位。确认要再新建今日三档时请带 force')
@@ -947,8 +1030,7 @@ async function createTodayStocks(body = {}) {
   const created = []
   for (const face of faces) {
     const fen = face.yuan * 100
-    const outRequestNo = `${pay.mchId}${beginStamp.slice(0, 10).replace(/-/g, '')}${face.yuan}${crypto.randomBytes(3).toString('hex')}`
-    const result = await wxpay.apiV3('POST', '/v3/marketing/favor/coupon-stocks', {
+    const stockId = await submitAndActivate(pay, {
       stock_name: `乐多多${face.yuan}元`,
       comment: '乐多多直连预充值全场券',
       belong_merchant: pay.mchId,
@@ -962,6 +1044,9 @@ async function createTodayStocks(body = {}) {
         natural_person_limit: false,
         prevent_api_abuse: true
       },
+      pattern_info: {
+        description: `满${((fen + 1) / 100).toFixed(2)}元可用，扫摊位收款码抵扣`
+      },
       coupon_use_rule: {
         fixed_normal_coupon: {
           coupon_amount: fen,
@@ -972,12 +1057,7 @@ async function createTodayStocks(body = {}) {
       },
       no_cash: false,
       stock_type: 'NORMAL',
-      out_request_no: outRequestNo
-    })
-    const stockId = String(result.stock_id || '')
-    if (!stockId) throw fail('微信未返回 stock_id')
-    await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
-      stock_creator_mchid: pay.mchId
+      out_request_no: `${pay.mchId}${beginStamp.slice(0, 10).replace(/-/g, '')}${face.yuan}${crypto.randomBytes(3).toString('hex')}`
     })
     const activity = await saveActivity({
       name: `今日${face.yuan}元券`,
@@ -995,6 +1075,130 @@ async function createTodayStocks(body = {}) {
     created.push({ stockId, faceYuan: face.yuan, activityId: activity.id })
   }
   return { ok: true, created, merchantCount: merchants.length, begin: beginStamp, end: endStamp }
+}
+
+function stockNameOf(raw) {
+  const name = String(raw || '').trim()
+  if (!name) throw fail('请填写批次名称')
+  if (/[_,;|]/.test(name)) throw fail('批次名称不能包含 _ , ; |')
+  const han = (name.match(/[\u4e00-\u9fff]/g) || []).length
+  if (han > 9) throw fail('批次名称最多 9 个汉字')
+  if ([...name].length > 20) throw fail('批次名称最多 20 个字符')
+  return name
+}
+
+function parseShanghai(input, label) {
+  const raw = String(input || '').trim().replace(' ', 'T')
+  const matched = raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/)
+  if (!matched) throw fail(`${label}格式应为 2026-12-11 10:00`)
+  const stamp = `${matched[1]}-${matched[2]}-${matched[3]}T${matched[4]}:${matched[5]}:${matched[6] || '00'}+08:00`
+  const ms = Date.parse(stamp)
+  if (!Number.isFinite(ms)) throw fail(`${label}无效`)
+  return { stamp, ms }
+}
+
+async function submitAndActivate(pay, payload) {
+  const result = await wxpay.apiV3('POST', '/v3/marketing/favor/coupon-stocks', payload)
+  const stockId = String(result.stock_id || '')
+  if (!stockId) throw fail('微信未返回 stock_id')
+  await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
+    stock_creator_mchid: pay.mchId
+  })
+  return stockId
+}
+
+/**
+ * 按后台填写的基本字段创建并激活一个预充值全场券。
+ * 营销经费固定预充值：免充值不能跨摊位，也不能改成平台事后向摊位扣款。
+ */
+async function createStock(body = {}) {
+  const pay = wxpay.status()
+  if (!pay.apiReady) throw fail(pay.hint, 503)
+  const stockName = stockNameOf(body.stockName || body.stock_name || body.name)
+  const description = String(body.description || '').trim()
+  if (!description) throw fail('请填写使用说明')
+  if ([...description].length > 1000) throw fail('使用说明最多 1000 字')
+  const faceFen = wxpay.yuanToFen(body.faceYuan != null ? body.faceYuan : body.face_yuan)
+  if (faceFen < 1) throw fail('请填写面额')
+  let thresholdFen = wxpay.yuanToFen(body.thresholdYuan != null ? body.thresholdYuan : body.threshold_yuan)
+  if (thresholdFen < faceFen) throw fail('门槛不能小于面额')
+  if (thresholdFen === faceFen) thresholdFen += 1
+  const maxCoupons = Math.round(Number(body.maxCoupons != null ? body.maxCoupons : body.max_coupons))
+  if (maxCoupons < 5 || maxCoupons > 10000000) throw fail('发放张数最少 5，最多 1000 万')
+  const perUser = Math.round(Number(body.perUserLimit != null ? body.perUserLimit : body.per_user_limit) || 1)
+  if (perUser < 1 || perUser > 60 || perUser > maxCoupons) throw fail('每人可领 1 到 60 张，且不能超过发放张数')
+  let begin = parseShanghai(body.availableBegin || body.available_begin, '开始时间')
+  const end = parseShanghai(body.availableEnd || body.available_end, '结束时间')
+  const earliest = Date.now() + 2 * 60 * 1000
+  if (begin.ms < earliest) begin = { stamp: shanghaiStamp(new Date(earliest)), ms: earliest }
+  if (end.ms <= begin.ms) throw fail('结束时间必须晚于开始时间')
+  if (end.ms - begin.ms > 90 * 24 * 60 * 60 * 1000) throw fail('可用时间最长 90 天')
+  if (begin.ms > Date.now() + 365 * 24 * 60 * 60 * 1000) throw fail('不能创建 365 天后才开始的批次')
+  const picked = parseStallList(body.mchids || body.availableMerchants || body.stallMchids)
+  const merchants = picked.length ? picked : await activeMerchantIds()
+  if (!merchants.length) throw fail('请先在商户管理登记并启用摊位已有的商户号')
+  if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户')
+  merchants.forEach((id) => {
+    if (!/^\d{8,20}$/.test(id)) throw fail(`可用商户号无效：${id}`)
+  })
+  const comment = String(body.comment || '').trim().slice(0, 60)
+  const payload = {
+    stock_name: stockName,
+    belong_merchant: pay.mchId,
+    available_begin_time: begin.stamp,
+    available_end_time: end.stamp,
+    stock_use_rule: {
+      max_coupons: maxCoupons,
+      max_amount: faceFen * maxCoupons,
+      max_coupons_per_user: perUser,
+      natural_person_limit: body.naturalPersonLimit === true || body.natural_person_limit === true,
+      prevent_api_abuse: body.preventApiAbuse !== false && body.prevent_api_abuse !== false
+    },
+    pattern_info: { description },
+    coupon_use_rule: {
+      fixed_normal_coupon: {
+        coupon_amount: faceFen,
+        transaction_minimum: thresholdFen
+      },
+      available_merchants: merchants,
+      combine_use: body.combineUse === true || body.combine_use === true
+    },
+    no_cash: false,
+    stock_type: 'NORMAL',
+    out_request_no: `${pay.mchId}${begin.stamp.slice(0, 10).replace(/-/g, '')}${crypto.randomBytes(4).toString('hex')}`
+  }
+  if (comment) payload.comment = comment
+  const stockId = await submitAndActivate(pay, payload)
+  const activity = await saveActivity({
+    name: stockName,
+    stockId,
+    faceYuan: faceFen / 100,
+    thresholdYuan: thresholdFen / 100,
+    probabilityWeight: Math.max(0, Math.round(Number(body.probabilityWeight) || 100)),
+    availableBeginTime: begin.ms,
+    availableEndTime: end.ms,
+    openBeginHm: body.openBeginHm || '00:00',
+    openEndHm: body.openEndHm || '23:59',
+    maxCoupons,
+    maxAmount: faceFen * maxCoupons,
+    perUserLimit: perUser,
+    displayTitle: body.displayTitle || stockName,
+    displayHint: body.displayHint || '扫摊位收款码自动抵扣',
+    stallMchids: merchants,
+    wxStatus: 'running',
+    status: 'on',
+    meta: { description, comment, noCash: false }
+  })
+  return {
+    ok: true,
+    stockId,
+    activityId: activity.id,
+    noCash: false,
+    merchantCount: merchants.length,
+    begin: begin.stamp,
+    end: end.stamp,
+    maxAmountFen: faceFen * maxCoupons
+  }
 }
 
 module.exports = {
@@ -1017,5 +1221,6 @@ module.exports = {
   setupChecklist,
   marketingRemoteStatus,
   setMarketingCallback,
-  createTodayStocks
+  createTodayStocks,
+  createStock
 }

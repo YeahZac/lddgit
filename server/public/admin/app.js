@@ -3,31 +3,60 @@
   const TOKEN_KEY = 'ldd_admin_token'
   const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
   const titles = {
-    overview: '数据概览', home: '文案与入口', banners: '轮播', articles: '文章', materials: '物料中心',
-    coupons: '消费领券', wxCoupons: '营销代金券', checkin: '签到领豆', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖',
-    draws: '中奖记录', memo: '备忘说明', blessings: '祝福模板', moods: '心情标签', mine: '我的页文案',
-    users: '小程序用户', bendCoupons: '领券管理', bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
+    overview: '工作台',
+    wxBoard: '今日看板', wxActs: '批次', wxNotify: '核销回调', wxCoupons: '今日看板',
+    bendMerchants: '摊位商户', bendCoupons: '门店券',
+    home: '首页文案', banners: '轮播', articles: '文章', materials: '物料', mine: '我的页',
+    blessings: '祝福模板', moods: '心情标签', memo: '备忘说明',
+    coupons: '首页消费券', checkin: '签到', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖', draws: '中奖记录',
+    users: '小程序用户',
+    bendUsers: 'B端公司', bendStaff: 'B端账号', staff: '账号与权限'
+  }
+  const leads = {
+    overview: '数字在上面。下面按要办的事进入，不要在菜单里找功能名。',
+    wxBoard: '只看今天的领取、核销和补贴。建批次和写回调在旁边两个菜单。',
+    wxActs: '向微信创建预充值代金券。激活时从运营账户锁定「面额 × 张数」。',
+    wxNotify: '整个商户号配一次。开通营销事件推送之后，在这里写入地址。',
+    bendMerchants: '填摊位收款时已经有的商户号。这里不会向微信申请新号。',
+    bendCoupons: '公司自己发的门店券，核销不走微信支付。',
+    coupons: '小程序首页的消费券，按乐豆规则展示，不是微信代金券。',
+    home: '小程序首页上的句子和入口。改完点右上角保存。',
+    banners: '首页轮播。可以跳到本小程序、文章、网页或别的小程序。',
+    articles: '图文正文。轮播和入口可以链到这里。',
+    materials: '兑换和抽奖共用的货品。先建物料，再去引用。',
+    mine: '「我的」页上的入口名称和空状态。',
+    blessings: '祝福卡片模板。使用和分享次数记在这一行。',
+    moods: '心情页可选的标签和颜色。',
+    memo: '备忘规则说明。用户写下的内容在用户详情里看。',
+    checkin: '连续签到每天发多少乐豆。',
+    steps: '微信步数换乐豆的档位。',
+    goods: '用乐豆兑换的限时商品。',
+    lottery: '抽奖消耗、每日次数和奖品。',
+    draws: '已经抽出的记录。',
+    users: '进过小程序的人。点开一行看备忘、心情和订单。',
+    bendUsers: '开通一家公司，并给它渠道码。',
+    bendStaff: '公司里能登录后台的人。',
+    staff: '运营侧的角色和能看见哪些菜单。'
   }
   const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'moods', 'mine']
   const NAV_TREE = [
-    { key: 'overview', label: '概览', solo: true },
-    {
-      key: 'content', label: '内容运营', children: [
-        'home', 'banners', 'articles', 'materials', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws', 'mine'
-      ]
-    },
-    { key: 'usersGroup', label: '用户运营', children: ['users', 'blessings', 'moods', 'memo'] },
-    { key: 'bend', label: 'B端管理', children: ['wxCoupons', 'bendCoupons', 'bendUsers'] },
-    { key: 'account', label: '账号权限', children: ['bendStaff', 'staff'] }
+    { key: 'overview', label: '工作台', solo: true },
+    { key: 'pay', label: '微信支付', children: ['wxBoard', 'wxActs', 'wxNotify', 'bendMerchants'] },
+    { key: 'store', label: '门店券', children: ['bendCoupons', 'coupons'] },
+    { key: 'mini', label: '小程序', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
+    { key: 'beans', label: '乐豆', children: ['checkin', 'steps', 'goods', 'lottery', 'draws'] },
+    { key: 'people', label: '用户', children: ['users'] },
+    { key: 'org', label: '组织', children: ['bendUsers', 'bendStaff', 'staff'] }
   ]
 
   let meAdmin = null
   let moduleCatalog = []
   let doc = null
   let view = 'overview'
-  let openGroups = { content: true, usersGroup: true, bend: true, account: true }
+  let openGroups = { pay: true, store: true, mini: false, beans: false, people: true, org: false }
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
+  let bendMerchantCache = []
   let articleQuery = { q: '', status: '' }
   let materialQuery = { q: '', status: '' }
   let blessQuery = { cat: '' }
@@ -138,16 +167,21 @@
     })
   }
 
+  function permKey(name) {
+    if (name === 'wxBoard' || name === 'wxActs' || name === 'wxNotify' || name === 'wxCoupons') return 'wxCoupons'
+    return name
+  }
+
   function canSee(name) {
     if (!meAdmin) return false
     if (name === 'overview') return true
-    const key = name
+    const key = permKey(name)
     const perms = meAdmin.permissions || []
     if (!meAdmin.isSuper && perms.indexOf(key) < 0) return false
-    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo' || name === 'articles' || name === 'materials' || name === 'blessings' || name === 'wxCoupons') {
+    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo' || name === 'articles' || name === 'materials' || name === 'blessings' || key === 'wxCoupons') {
       return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
     }
-    if (name === 'users' || name === 'bendCoupons') return meAdmin.isSuper || perms.indexOf(name) >= 0
+    if (name === 'users' || name === 'bendCoupons' || name === 'bendMerchants') return meAdmin.isSuper || perms.indexOf(name) >= 0
     return true
   }
 
@@ -256,28 +290,51 @@
       </div>`).join('')
   }
 
+  const WORK = [
+    { title: '微信支付', items: [
+      ['wxBoard', '看今天领取了多少、核销了多少'],
+      ['wxActs', '创建今天的代金券批次'],
+      ['wxNotify', '确认核销回调已经写上'],
+      ['bendMerchants', '把摊位已有商户号登记进来']
+    ]},
+    { title: '门店与用户', items: [
+      ['bendCoupons', '管理不走微信支付的门店券'],
+      ['users', '查看小程序用户'],
+      ['bendUsers', '开通公司'],
+      ['bendStaff', '给公司加人']
+    ]},
+    { title: '小程序与乐豆', items: [
+      ['home', '改首页文案'],
+      ['banners', '改轮播'],
+      ['goods', '改限时兑换'],
+      ['lottery', '改抽奖']
+    ]}
+  ]
+
   async function renderOverview() {
     const data = await api('/api/admin/overview')
     const metrics = (data.metrics || []).map((item) => `
       <div class="metric"><div class="label">${field(item.label)}</div><div class="value">${item.value}</div></div>`).join('')
-    const shortcuts = (data.shortcuts || []).filter((item) => canSee(item.view)).map((item) => `
-      <button class="shortcut" type="button" data-view="${item.view}">${field(item.label)}</button>`).join('')
-    const todos = (data.todos || []).map((item) => `
+    const blocks = WORK.map((block) => {
+      const rows = block.items.filter((item) => canSee(item[0])).map((item) => `
+        <button class="task-row" type="button" data-view="${item[0]}">
+          <strong>${field(titles[item[0]])}</strong><span>${field(item[1])}</span>
+        </button>`).join('')
+      if (!rows) return ''
+      return `<section class="task-block"><h2>${block.title}</h2>${rows}</section>`
+    }).join('')
+    const todos = (data.todos || []).filter((item) => !item.view || canSee(item.view)).map((item) => `
       <div class="todo-row">
         <span>${field(item.label)}</span>
-        <button class="ghost" type="button" data-view="${item.view}">${item.value}</button>
+        ${item.view ? `<button class="ghost" type="button" data-view="${item.view}">${item.value}</button>` : `<strong>${item.value}</strong>`}
       </div>`).join('')
     host().innerHTML = `
-      <div class="crumb">${data.scope === 'ops' ? '全站' : field(data.organizationName || '本公司')} · 真实统计</div>
       <div class="grid-metrics">${metrics}</div>
       <div class="layout-2">
+        <div class="panel">${blocks || '<p class="hint">这个账号还没有可进入的菜单。</p>'}</div>
         <div class="panel">
-          <h2 style="margin:0 0 12px;font-size:16px">常用功能</h2>
-          <div class="shortcut-grid">${shortcuts || '<div class="hint">暂无快捷入口</div>'}</div>
-        </div>
-        <div class="panel">
-          <h2 style="margin:0 0 12px;font-size:16px">待办</h2>
-          ${todos || '<div class="hint">暂无待办</div>'}
+          <h2 style="margin:0 0 8px;font-size:15px">${data.scope === 'ops' ? '全站待看' : field(data.organizationName || '本公司')}</h2>
+          ${todos || '<p class="hint">今天没有待看的数。</p>'}
         </div>
       </div>`
   }
@@ -466,7 +523,7 @@
         <td><input data-c="${index}" data-k="goods" value="${field((item.goods||[]).join(','))}" /></td>
         <td><button class="danger" type="button" data-del-c="${index}">删除</button></td>
       </tr>`).join('')
-    host().innerHTML = `<p class="hint">这是首页「消费领券」平台券。门店券、摊位商户和微信支付营销券在 B端管理。</p>
+    host().innerHTML = `<p class="hint">这是小程序首页的消费券。门店自己发的券在「门店券」，微信代金券在「微信支付」。</p>
       <table><thead><tr><th>名称</th><th>减免</th><th>门槛</th><th>范围文案</th><th>商品编号</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addCoupon">加一张券</button></div>`
   }
@@ -559,19 +616,12 @@
   }
 
   async function renderWxCoupons() {
-    const [board, acts, merchs] = await Promise.all([
+    const [board, acts] = await Promise.all([
       api('/api/admin/wx-coupons/dashboard'),
-      api('/api/admin/wx-coupons/activities'),
-      api('/api/admin/wx-coupons/merchants')
+      api('/api/admin/wx-coupons/activities')
     ])
     const pay = board.pay || acts.pay || {}
     const sum = board.summary || {}
-    const checklist = (board.setupChecklist || []).map((item) => `
-      <li class="${item.done ? 'ok' : 'todo'}">
-        <strong>${item.done ? '✓' : '○'}</strong>
-        ${field(item.label)}
-        <span class="hint">— ${field(item.owner)}</span>
-      </li>`).join('')
     const stockRows = (board.byStock || []).map((item) => `
       <tr>
         <td>${field(item.name)}<div class="hint">${field(item.stockId)}</div></td>
@@ -593,14 +643,6 @@
           <button class="danger" type="button" data-wx-act-del="${field(item.id)}">删除</button>
         </td>
       </tr>`).join('')
-    const mchRows = (merchs.list || []).map((item) => `
-      <tr>
-        <td>${field(item.subMchid)}</td>
-        <td>${field(item.stallName || item.name)}</td>
-        <td>${item.status === 'off' ? '停用' : '启用'}</td>
-        <td>${field(item.note)}</td>
-        <td><button class="danger" type="button" data-wx-mch-del="${field(item.subMchid)}">删除</button></td>
-      </tr>`).join('')
     const recvRows = (board.recentReceives || []).slice(0, 12).map((item) => `
       <tr>
         <td>${field(item.name || item.stockId)}</td>
@@ -618,30 +660,17 @@
       </tr>`).join('')
 
     host().innerHTML = `
-      <div class="tools" style="margin:0 0 12px;gap:8px;display:flex;flex-wrap:wrap">
-        <button class="ghost ${wxCouponTab==='board'?'primary':''}" type="button" data-wx-tab="board">看板</button>
-        <button class="ghost ${wxCouponTab==='acts'?'primary':''}" type="button" data-wx-tab="acts">档位/批次</button>
-        <button class="ghost ${wxCouponTab==='mch'?'primary':''}" type="button" data-wx-tab="mch">可用摊位</button>
-        <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
-        <button class="ghost" type="button" id="wxRemoteStatus">查看微信状态</button>
-        <button class="ghost" type="button" id="wxSetCallback">写入核销回调</button>
-        <button class="primary" type="button" id="wxCreateToday">创建并激活今日三档</button>
-      </div>
-      <div class="panel" style="margin-bottom:12px">
-        <div class="hint">制券方 1118007658（普通商户直连）。过期与额度在微信批次里判定，本后台只映射 stock_id、概率和看板。补贴由微信运营账户直接结算给核销商户，这里只记 <code>other_contribute</code>。</div>
-        <div class="hint" style="margin-top:6px">发券签名：${pay.pluginReady ? '已就绪' : '未就绪'}（${field(pay.hint || '')}）· 制券商户号 ${field(pay.mchId || '1118007658')}</div>
-      </div>
       ${wxCouponTab === 'board' ? `
+        <div class="tools" style="margin:0 0 12px">
+          <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
+          <span class="hint" style="margin:0">发券签名 ${pay.pluginReady ? '已就绪' : '未就绪'} · 制券商户 ${field(pay.mchId || '1118007658')}</span>
+        </div>
         <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px">
           <div class="panel"><div class="hint">领取张数</div><div class="h1">${sum.receiveCnt || 0}</div></div>
           <div class="panel"><div class="hint">领取人数</div><div class="h1">${sum.receiveUsers || 0}</div></div>
           <div class="panel"><div class="hint">核销人数</div><div class="h1">${sum.redeemUsers || 0}</div></div>
           <div class="panel"><div class="hint">核销率</div><div class="h1">${((sum.redeemRate || 0) * 100).toFixed(1)}%</div></div>
           <div class="panel"><div class="hint">今日补贴</div><div class="h1">¥ ${Number(sum.subsidyYuan || 0).toFixed(2)}</div></div>
-        </div>
-        <div class="panel" style="margin-bottom:12px">
-          <h3 style="margin:0 0 8px">你需要配置的事项</h3>
-          <ol class="setup-list" style="margin:0;padding-left:0;list-style:none">${checklist || '<li>无</li>'}</ol>
         </div>
         <div class="panel" style="padding:0;overflow:auto;margin-bottom:12px">
           <table>
@@ -660,25 +689,70 @@
           </div>
         </div>
       ` : ''}
+      ${wxCouponTab === 'notify' ? `
+        <div class="panel page-intro">
+          <p>用商户号 1118007658 登录微信支付商户平台，打开产品中心，找到「营销事件推送」并开通。网页上没有地址输入框。</p>
+          <p>开通之后点下面的按钮。地址挂在这个商户号上，以后每个批次都走同一条，不用按批次再写。</p>
+          <p class="url">https://ldd.linyio.com/api/wxpay/notify</p>
+          <p>同时带上小程序 AppID wx06a34299f6fe01e3。不要写进「开发配置」里的支付结果通知。</p>
+          <div class="tools">
+            <button class="primary" type="button" id="wxSetCallback">写入回调地址</button>
+            <button class="ghost" type="button" id="wxRemoteStatus">查看微信当前地址</button>
+          </div>
+          <p id="wxNotifyResult" class="hint" style="margin-top:12px"></p>
+        </div>
+      ` : ''}
       ${wxCouponTab === 'acts' ? `
-        <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openWxAct">新增档位映射</button></div>
+        <div class="panel page-intro" style="margin-bottom:12px">
+          <p>营销经费固定为预充值，制券方 1118007658。可用商户取「摊位商户」里已启用的号，一次最多 50 个。</p>
+          <p>免充值会从摊位实收里扣钱，而且这个普通商户号只能核销自己或同品牌商户，盖不住这些摊位。</p>
+        </div>
+        <div class="tools" style="margin:0 0 12px">
+          <button class="primary" type="button" id="openCreateStock">创建批次</button>
+          <button class="ghost" type="button" id="wxCreateToday">创建今日三档</button>
+          <button class="ghost" type="button" id="openWxAct">补一条已有批次</button>
+        </div>
         <div class="panel" style="padding:0;overflow:auto">
           <table>
             <thead><tr><th>活动</th><th>面额/门槛</th><th>概率</th><th>开放时段</th><th>状态</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="6">请先在微信商户平台建批次，再把 stock_id 填到这里</td></tr>'}</tbody>
+            <tbody>${actRows || '<tr><td colspan="6">还没有批次。先登记摊位商户，再创建批次。</td></tr>'}</tbody>
           </table>
         </div>
         <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
-      ` : ''}
-      ${wxCouponTab === 'mch' ? `
-        <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openWxMch">登记摊位商户号</button><button class="ghost" type="button" id="openWxMchBulk">批量粘贴 50 家</button></div>
-        <div class="panel" style="padding:0;overflow:auto">
-          <table>
-            <thead><tr><th>商户号</th><th>摊位</th><th>状态</th><th>备注</th><th></th></tr></thead>
-            <tbody>${mchRows || '<tr><td colspan="5">把 50 家摊位自己的商户号登记在此，与批次「可用商户」一致。不用进件。</td></tr>'}</tbody>
-          </table>
-        </div>
       ` : ''}`
+  }
+
+  async function renderBendMerchants() {
+    const data = await api('/api/admin/bend-merchants')
+    bendMerchantCache = data.list || []
+    const orgOptions = (data.organizations || []).map((org) => `<option value="${org.id}">${field(org.name)}</option>`).join('')
+    const rows = bendMerchantCache.map((item) => `
+      <tr>
+        <td>${field(item.name)}<div class="hint">${field(item.organizationName)}</div></td>
+        <td>${field(item.stallName)}</td>
+        <td class="mono">${field(item.subMchid)}</td>
+        <td>${field(item.contact)}<div class="hint">${field(item.phone)}</div></td>
+        <td>${item.status === 'off' ? '停用' : '启用'}</td>
+        <td>
+          <button class="ghost" type="button" data-mch-edit="${field(item.subMchid)}">编辑</button>
+          <button class="danger" type="button" data-mch-del="${field(item.subMchid)}">删除</button>
+        </td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <div class="tools" style="margin:0 0 12px">
+        <button class="primary" type="button" id="openBendMch">登记商户</button>
+        <button class="ghost" type="button" id="openBendMchBulk">批量登记</button>
+      </div>
+      <div class="panel" style="margin-bottom:12px">
+        <div class="hint">商户号是摊位开通微信支付收款时已经有的号码，填在这里即可。普通商户没有进件接口，微信不会根据这张表审核并返回一个新商户号。创建批次时会把已启用的号码交给微信做可用商户。</div>
+      </div>
+      <div class="panel" style="padding:0;overflow:auto">
+        <table>
+          <thead><tr><th>商户名称</th><th>摊位</th><th>商户号</th><th>联系人</th><th>状态</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6">还没有商户。点「登记商户」，填摊位已有的商户号。</td></tr>'}</tbody>
+        </table>
+      </div>
+      <template id="bendMchOrgs">${orgOptions}</template>`
   }
 
   async function renderBendCoupons() {
@@ -824,6 +898,8 @@
 
   async function render() {
     document.getElementById('title').textContent = titles[view] || view
+    const lead = document.getElementById('lead')
+    if (lead) lead.textContent = leads[view] || ''
     document.getElementById('saveBtn').hidden = SAVE_VIEWS.indexOf(view) < 0
     renderNav()
     document.getElementById('appErr').textContent = ''
@@ -840,11 +916,12 @@
       else if (view === 'moods') renderMoods()
       else if (view === 'goods') renderGoods()
       else if (view === 'coupons') renderCoupons()
-      else if (view === 'wxCoupons') await renderWxCoupons()
+      else if (view === 'wxCoupons' || view === 'wxBoard' || view === 'wxActs' || view === 'wxNotify') await renderWxCoupons()
       else if (view === 'checkin') renderCheckin()
       else if (view === 'lottery') renderLottery()
       else if (view === 'draws') await renderDraws()
       else if (view === 'users') await renderUsers()
+      else if (view === 'bendMerchants') await renderBendMerchants()
       else if (view === 'bendCoupons') await renderBendCoupons()
       else if (view === 'bendUsers') await renderBendUsers()
       else if (view === 'bendStaff') await renderBendStaff()
@@ -857,7 +934,12 @@
   function go(name) {
     if (!canSee(name)) return
     if (SAVE_VIEWS.indexOf(view) >= 0) readTable()
-    view = name
+    if (name === 'wxBoard' || name === 'wxCoupons') wxCouponTab = 'board'
+    else if (name === 'wxActs') wxCouponTab = 'acts'
+    else if (name === 'wxNotify') wxCouponTab = 'notify'
+    view = name === 'wxCoupons' ? 'wxBoard' : name
+    const group = NAV_TREE.find((item) => item.children && item.children.indexOf(view) >= 0)
+    if (group) openGroups[group.key] = true
     render()
   }
 
@@ -901,7 +983,7 @@
       return
     }
     const navBtn = t.closest && t.closest('[data-view]')
-    if (navBtn && (navBtn.closest('.nav') || navBtn.classList.contains('shortcut') || navBtn.closest('.todo-row') || navBtn.classList.contains('nav-solo'))) {
+    if (navBtn && (navBtn.closest('.nav') || navBtn.classList.contains('shortcut') || navBtn.classList.contains('task-row') || navBtn.closest('.todo-row') || navBtn.classList.contains('nav-solo'))) {
       go(navBtn.dataset.view)
       return
     }
@@ -1205,24 +1287,24 @@
       return
     }
     if (t.id === 'wxRemoteStatus') {
+      const box = document.getElementById('wxNotifyResult')
+      const say = (text) => { if (box) box.textContent = text; else document.getElementById('appErr').textContent = text }
       api('/api/admin/wx-coupons/wx-status')
         .then((data) => {
           if (!data.apiReady) throw new Error(data.hint || '证书未配置')
           const cb = data.callback || {}
-          const lines = (data.stocks || []).map((item) => `${item.name || item.stockId}：${item.status || item.error || ''}`)
-          document.getElementById('appErr').textContent =
-            `回调 ${cb.notifyUrl || '未设置'} · AppID ${cb.appid || '未填'} · ${cb.matched ? '已对齐' : '未对齐'}。` +
-            (lines.length ? ' 批次 ' + lines.join('；') : ' 还没有批次')
+          say(`微信当前地址：${cb.notifyUrl || '还没写入'}。AppID ${cb.appid || '未填'}。${cb.matched ? '和本服务一致。' : '和本服务不一致，请再写一次。'}`)
         })
-        .catch((e) => { document.getElementById('appErr').textContent = e.message })
+        .catch((e) => { say(e.message) })
       return
     }
     if (t.id === 'wxSetCallback') {
+      const box = document.getElementById('wxNotifyResult')
+      const say = (text) => { if (box) box.textContent = text; else document.getElementById('appErr').textContent = text }
+      say('正在写入…')
       api('/api/admin/wx-coupons/callback', 'POST', {})
-        .then((data) => {
-          document.getElementById('appErr').textContent = `已写入回调 ${data.notifyUrl}，AppID ${data.appid}`
-        })
-        .catch((e) => { document.getElementById('appErr').textContent = e.message })
+        .then((data) => { say(`已写入 ${data.notifyUrl}，AppID ${data.appid}。之后新建批次不用再写。`) })
+        .catch((e) => { say(e.message) })
       return
     }
     if (t.id === 'wxCreateToday') {
@@ -1242,6 +1324,80 @@
       api('/api/admin/wx-coupons/refresh-stat', 'POST', {})
         .then(() => renderWxCoupons())
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.id === 'openCreateStock') {
+      api('/api/admin/bend-merchants').then((data) => {
+        const list = (data.list || []).filter((item) => item.status !== 'off')
+        const boxes = list.map((item) => `
+          <label style="display:flex;gap:8px;align-items:center;margin:4px 0">
+            <input type="checkbox" class="cs-mch" value="${field(item.subMchid)}" checked />
+            <span>${field(item.stallName || item.name)} <span class="mono">${field(item.subMchid)}</span></span>
+          </label>`).join('')
+        const pad = (n) => String(n).padStart(2, '0')
+        const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+        const begin = new Date(Date.now() + 5 * 60 * 1000)
+        const end = new Date()
+        end.setHours(23, 59, 0, 0)
+        if (end <= begin) end.setDate(end.getDate() + 1)
+        openModal(`<div class="modal"><header><h2>创建预充值批次</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+          <div class="body">
+            <p class="hint">提交后调用微信创建并激活。营销经费锁定为预充值，归属商户 1118007658。激活时从运营账户锁定「面额 × 张数」。时间按北京时间。</p>
+            <label>批次名称</label><input id="csName" class="field" placeholder="乐多多3元" maxlength="20" />
+            <div class="grid-2" style="margin-top:12px">
+              <div><label>面额（元）</label><input id="csFace" class="field" type="number" step="0.01" value="3" /></div>
+              <div><label>门槛（元）</label><input id="csTh" class="field" type="number" step="0.01" value="3.01" /></div>
+              <div><label>开始</label><input id="csBegin" class="field" type="datetime-local" value="${local(begin)}" /></div>
+              <div><label>结束</label><input id="csEnd" class="field" type="datetime-local" value="${local(end)}" /></div>
+              <div><label>发放张数</label><input id="csMax" class="field" type="number" value="100" min="5" /></div>
+              <div><label>每人可领</label><input id="csPer" class="field" type="number" value="1" min="1" max="60" /></div>
+              <div><label>抽奖权重</label><input id="csWeight" class="field" type="number" value="100" /></div>
+              <div><label>开放起</label><input id="csOpen1" class="field" value="00:00" /></div>
+              <div><label>开放止</label><input id="csOpen2" class="field" value="23:59" /></div>
+            </div>
+            <label>使用说明</label><textarea id="csDesc" class="field" rows="2">扫摊位收款码自动抵扣，当天有效。</textarea>
+            <label>批次备注（仅自己可见）</label><input id="csComment" class="field" />
+            <label>展示标题</label><input id="csTitle" class="field" placeholder="默认同批次名称" />
+            <label>展示说明</label><input id="csHint" class="field" value="扫摊位收款码自动抵扣" />
+            <div style="margin-top:12px;display:flex;gap:16px;flex-wrap:wrap">
+              <label><input id="csAbuse" type="checkbox" checked /> 防刷</label>
+              <label><input id="csPerson" type="checkbox" /> 自然人限领</label>
+              <label><input id="csCombine" type="checkbox" /> 可叠加其他券</label>
+            </div>
+            <label style="margin-top:12px">可用商户</label>
+            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。先到商户管理登记摊位已有商户号。</p>'}</div>
+          </div>
+          <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并激活</button></footer></div>`)
+      }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'submitCreateStock') {
+      const mchids = Array.from(document.querySelectorAll('.cs-mch:checked')).map((el) => el.value)
+      api('/api/admin/wx-coupons/create-stock', 'POST', {
+        stockName: document.getElementById('csName').value,
+        faceYuan: Number(document.getElementById('csFace').value),
+        thresholdYuan: Number(document.getElementById('csTh').value),
+        availableBegin: document.getElementById('csBegin').value,
+        availableEnd: document.getElementById('csEnd').value,
+        maxCoupons: Number(document.getElementById('csMax').value),
+        perUserLimit: Number(document.getElementById('csPer').value),
+        probabilityWeight: Number(document.getElementById('csWeight').value),
+        openBeginHm: document.getElementById('csOpen1').value,
+        openEndHm: document.getElementById('csOpen2').value,
+        description: document.getElementById('csDesc').value,
+        comment: document.getElementById('csComment').value,
+        displayTitle: document.getElementById('csTitle').value,
+        displayHint: document.getElementById('csHint').value,
+        preventApiAbuse: document.getElementById('csAbuse').checked,
+        naturalPersonLimit: document.getElementById('csPerson').checked,
+        combineUse: document.getElementById('csCombine').checked,
+        mchids
+      }).then((data) => {
+        closeModal()
+        wxCouponTab = 'acts'
+        document.getElementById('appErr').textContent = '已创建并激活 ' + (data.stockId || '')
+        return renderWxCoupons()
+      }).catch((e) => { document.getElementById('appErr').textContent = e.message })
       return
     }
     if (t.id === 'openWxAct' || t.dataset.wxActEdit) {
@@ -1311,48 +1467,75 @@
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
-    if (t.id === 'openWxMch') {
-      openModal(`<div class="modal"><header><h2>登记摊位商户号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+    if (t.id === 'openBendMch' || t.dataset.mchEdit) {
+      const cur = t.dataset.mchEdit
+        ? (bendMerchantCache.find((item) => item.subMchid === t.dataset.mchEdit) || {})
+        : {}
+      const orgTpl = document.getElementById('bendMchOrgs')
+      const orgSelect = (meAdmin.isSuper || meAdmin.isOpsOrg)
+        ? `<label>所属公司</label><select id="bmOrg" class="field">${(orgTpl && orgTpl.innerHTML) || '<option value="">先开通公司</option>'}</select>`
+        : ''
+      openModal(`<div class="modal"><header><h2>${cur.subMchid ? '编辑商户' : '登记商户'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <label>可用商户号</label><input id="wmMch" class="field" placeholder="摊位自己的微信支付商户号" />
-          <label>摊位名</label><input id="wmStall" class="field" />
-          <label>备注</label><input id="wmNote" class="field" />
+          ${orgSelect}
+          <label>商户名称</label><input id="bmName" class="field" value="${field(cur.name)}" />
+          <label>摊位名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" />
+          <label>微信支付商户号</label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="摊位收款账户已有的商户号" ${cur.subMchid ? 'readonly' : ''} />
+          <label>联系人</label><input id="bmContact" class="field" value="${field(cur.contact)}" />
+          <label>手机号</label><input id="bmPhone" class="field" value="${field(cur.phone)}" />
+          <label>状态</label><select id="bmStatus" class="field"><option value="on" ${cur.status==='off'?'':'selected'}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select>
+          <label>备注</label><input id="bmNote" class="field" value="${field(cur.note)}" />
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitWxMch">保存</button></footer></div>`)
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBendMch">保存</button></footer></div>`)
+      const org = document.getElementById('bmOrg')
+      if (org && cur.organizationId) org.value = String(cur.organizationId)
       return
     }
-    if (t.id === 'submitWxMch') {
-      api('/api/admin/wx-coupons/merchants', 'POST', {
-        subMchid: document.getElementById('wmMch').value,
-        stallName: document.getElementById('wmStall').value,
-        note: document.getElementById('wmNote').value
-      }).then(() => { closeModal(); wxCouponTab = 'mch'; return renderWxCoupons() })
+    if (t.id === 'submitBendMch') {
+      const org = document.getElementById('bmOrg')
+      api('/api/admin/bend-merchants', 'POST', {
+        organizationId: org ? Number(org.value) : 0,
+        name: document.getElementById('bmName').value,
+        stallName: document.getElementById('bmStall').value,
+        mchid: document.getElementById('bmMch').value,
+        contact: document.getElementById('bmContact').value,
+        phone: document.getElementById('bmPhone').value,
+        status: document.getElementById('bmStatus').value,
+        note: document.getElementById('bmNote').value
+      }).then(() => { closeModal(); return renderBendMerchants() })
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
-    if (t.id === 'openWxMchBulk') {
-      openModal(`<div class="modal"><header><h2>批量登记可用商户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+    if (t.id === 'openBendMchBulk') {
+      const orgTpl = document.getElementById('bendMchOrgs')
+      const orgSelect = (meAdmin.isSuper || meAdmin.isOpsOrg)
+        ? `<label>所属公司</label><select id="bmBulkOrg" class="field">${(orgTpl && orgTpl.innerHTML) || '<option value="">先开通公司</option>'}</select>`
+        : ''
+      openModal(`<div class="modal"><header><h2>批量登记商户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">一行一个，必填商户号。格式：商户号,摊位名</p>
-          <textarea id="wmBulk" class="field" rows="12" placeholder="1900000001,1号摊\n1900000002,2号摊"></textarea>
+          ${orgSelect}
+          <p class="hint">一行一个。商户号,商户名称,摊位名称,联系人,手机</p>
+          <textarea id="bmBulk" class="field" rows="12" placeholder="1900000101,海川一店,1号摊,张三,13800000000"></textarea>
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitWxMchBulk">导入</button></footer></div>`)
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBendMchBulk">创建</button></footer></div>`)
       return
     }
-    if (t.id === 'submitWxMchBulk') {
-      api('/api/admin/wx-coupons/merchants/bulk', 'POST', {
-        text: document.getElementById('wmBulk').value
+    if (t.id === 'submitBendMchBulk') {
+      const org = document.getElementById('bmBulkOrg')
+      api('/api/admin/bend-merchants/bulk', 'POST', {
+        organizationId: org ? Number(org.value) : 0,
+        text: document.getElementById('bmBulk').value
       }).then((data) => {
         closeModal()
-        wxCouponTab = 'mch'
-        document.getElementById('appErr').textContent = '已导入 ' + ((data && data.saved) || 0) + ' 家'
-        return renderWxCoupons()
+        document.getElementById('appErr').textContent = '已创建 ' + ((data && data.saved) || 0) + ' 家'
+        return renderBendMerchants()
       }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
-    if (t.dataset.wxMchDel) {
-      api('/api/admin/wx-coupons/merchants/remove', 'POST', { subMchid: t.dataset.wxMchDel })
-        .then(() => { wxCouponTab = 'mch'; return renderWxCoupons() })
+    if (t.dataset.mchDel) {
+      if (!confirm('删除该商户？已创建的微信批次不会自动去掉这个商户号。')) return
+      api('/api/admin/bend-merchants/remove', 'POST', { mchid: t.dataset.mchDel })
+        .then(() => renderBendMerchants())
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
@@ -1471,7 +1654,7 @@
           <label>账号</label><input id="staffUser" class="field" />
           <label>密码</label><input id="staffPass" class="field" type="password" />
           <label>公司数据权限</label>
-          <div>${checks('bend', [], ['goods','coupons','lottery','draws','bendCoupons','users','wxCoupons'])}</div>
+          <div>${checks('bend', [], ['goods','coupons','lottery','draws','bendMerchants','bendCoupons','users','wxCoupons'])}</div>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitStaff">添加</button></footer></div>`)
       return

@@ -89,25 +89,26 @@ async function overview(admin) {
     ],
     todos: isOps
       ? [
-          { key: 'ordersPending', label: '待发货订单', value: n(ordersPending), view: 'draws' },
-          { key: 'claimsToday', label: '今日领券', value: n(claimsToday), view: 'bendCoupons' }
+          { key: 'ordersPending', label: '待发货订单', value: n(ordersPending), view: 'goods' },
+          { key: 'claimsToday', label: '今日门店领券', value: n(claimsToday), view: 'bendCoupons' }
         ]
       : [
-          { key: 'couponsOn', label: '在架渠道券', value: n(couponsOn), view: 'bendCoupons' },
-          { key: 'claimsToday', label: '今日领券', value: n(claimsToday), view: 'bendCoupons' }
+          { key: 'couponsOn', label: '在架门店券', value: n(couponsOn), view: 'bendCoupons' },
+          { key: 'claimsToday', label: '今日门店领券', value: n(claimsToday), view: 'bendCoupons' }
         ],
     shortcuts: isOps
       ? [
+          { view: 'wxBoard', label: '今日看板' },
+          { view: 'wxActs', label: '批次' },
+          { view: 'wxNotify', label: '核销回调' },
+          { view: 'bendMerchants', label: '摊位商户' },
           { view: 'users', label: '小程序用户' },
-          { view: 'bendCoupons', label: '领券管理' },
-          { view: 'bendUsers', label: 'B端公司' },
-          { view: 'goods', label: '限时兑换' },
-          { view: 'lottery', label: '抽奖' },
-          { view: 'banners', label: '轮播' }
+          { view: 'bendCoupons', label: '门店券' }
         ]
       : [
-          { view: 'users', label: '渠道用户' },
-          { view: 'bendCoupons', label: '领券管理' },
+          { view: 'bendMerchants', label: '摊位商户' },
+          { view: 'bendCoupons', label: '门店券' },
+          { view: 'users', label: '用户' },
           { view: 'bendStaff', label: '账号' }
         ]
   }

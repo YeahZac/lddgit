@@ -114,12 +114,28 @@ h1,h2,h3 { font-style: normal; letter-spacing: -0.02em; }
 
 .main { min-width: 0; display: flex; flex-direction: column; }
 .topbar {
-  height: 64px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 var(--space-6); background: var(--color-paper-2);
+  min-height: 64px; display: flex; align-items: center; justify-content: space-between;
+  padding: 14px var(--space-6); background: var(--color-paper-2);
   border-bottom: 1px solid var(--color-line); position: sticky; top: 0; z-index: 5;
 }
 .topbar h1 { margin: 0; font-size: 18px; font-weight: 650; }
-.topbar .who { color: var(--color-muted); font-size: 12px; margin-top: 2px; font-family: var(--font-mono); }
+.lead { margin: 4px 0 0; max-width: 68ch; color: var(--color-muted); font-size: 13px; }
+.topbar .who { color: var(--color-muted); font-size: 12px; margin-top: 4px; }
+.page-intro { max-width: 68ch; }
+.page-intro p { margin: 0 0 10px; }
+.page-intro .url {
+  font-family: var(--font-mono); font-size: 13px; color: var(--color-ink);
+  background: var(--color-paper); border-radius: 8px; padding: 8px 10px;
+}
+.task-block + .task-block { margin-top: var(--space-5); }
+.task-block h2 { margin: 0 0 8px; font-size: 15px; }
+.task-row {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  border: 0; border-bottom: 1px solid var(--color-line); background: transparent;
+  padding: 10px 0; text-align: left; border-radius: 0;
+}
+.task-row:hover { color: var(--color-accent); }
+.task-row span { color: var(--color-muted); font-size: 12px; }
 .top-actions { display: flex; gap: var(--space-2); align-items: center; }
 .content { padding: var(--space-6); }
 .panel {
@@ -149,7 +165,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   border-radius: var(--radius-lg); padding: var(--space-5);
 }
 .metric .label { color: var(--color-muted); font-size: 12px; }
-.metric .value { font-size: 28px; font-weight: 700; margin-top: 8px; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.metric .value, .h1 { font-size: 28px; font-weight: 700; margin-top: 8px; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .layout-2 { display: grid; grid-template-columns: 1.4fr .8fr; gap: var(--space-4); margin-top: var(--space-4); }
 .shortcut-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--space-3); }
 .shortcut {

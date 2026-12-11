@@ -354,21 +354,21 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: await wxCoupons.removeActivity((await readBody(req)).id) })
     return true
   }
-  if (req.method === 'GET' && url === '/api/admin/wx-coupons/merchants') {
-    send(res, 200, { code: 0, data: await wxCoupons.listMerchants() })
+  if (req.method === 'GET' && (url === '/api/admin/bend-merchants' || url === '/api/admin/wx-coupons/merchants')) {
+    send(res, 200, { code: 0, data: await wxCoupons.listMerchants(admin) })
     return true
   }
-  if (req.method === 'POST' && url === '/api/admin/wx-coupons/merchants') {
-    send(res, 200, { code: 0, data: { merchant: await wxCoupons.saveMerchant(await readBody(req)) } })
+  if (req.method === 'POST' && (url === '/api/admin/bend-merchants' || url === '/api/admin/wx-coupons/merchants')) {
+    send(res, 200, { code: 0, data: { merchant: await wxCoupons.saveMerchant(await readBody(req), admin) } })
     return true
   }
-  if (req.method === 'POST' && url === '/api/admin/wx-coupons/merchants/bulk') {
-    send(res, 200, { code: 0, data: await wxCoupons.saveMerchantsBulk(await readBody(req)) })
+  if (req.method === 'POST' && (url === '/api/admin/bend-merchants/bulk' || url === '/api/admin/wx-coupons/merchants/bulk')) {
+    send(res, 200, { code: 0, data: await wxCoupons.saveMerchantsBulk(await readBody(req), admin) })
     return true
   }
-  if (req.method === 'POST' && url === '/api/admin/wx-coupons/merchants/remove') {
+  if (req.method === 'POST' && (url === '/api/admin/bend-merchants/remove' || url === '/api/admin/wx-coupons/merchants/remove')) {
     const body = await readBody(req)
-    send(res, 200, { code: 0, data: await wxCoupons.removeMerchant(body.mchid || body.subMchid || body.sub_mchid) })
+    send(res, 200, { code: 0, data: await wxCoupons.removeMerchant(body.mchid || body.subMchid || body.sub_mchid, admin) })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/reconcile') {
@@ -385,6 +385,10 @@ async function handleConsole(req, res, url) {
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/create-today') {
     send(res, 200, { code: 0, data: await wxCoupons.createTodayStocks(await readBody(req)) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/create-stock') {
+    send(res, 200, { code: 0, data: await wxCoupons.createStock(await readBody(req)) })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/refresh-stat') {

@@ -382,7 +382,12 @@ CREATE TABLE IF NOT EXISTS wx_coupon_merchant (
   sub_mchid VARCHAR(32) NOT NULL PRIMARY KEY,
   name VARCHAR(80) NOT NULL DEFAULT '',
   stall_name VARCHAR(80) NOT NULL DEFAULT '',
+  contact VARCHAR(40) NOT NULL DEFAULT '',
+  phone VARCHAR(20) NOT NULL DEFAULT '',
+  organization_id BIGINT NOT NULL DEFAULT 0,
+  organization_name VARCHAR(80) NOT NULL DEFAULT '',
   status VARCHAR(16) NOT NULL DEFAULT 'on',
   note VARCHAR(160) NOT NULL DEFAULT '',
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  KEY idx_wx_mch_org (organization_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

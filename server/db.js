@@ -108,7 +108,11 @@ async function ensureColumns(target) {
     ['users', 'status', "VARCHAR(16) NOT NULL DEFAULT 'active'"],
     ['users', 'last_active_at', 'BIGINT NOT NULL DEFAULT 0'],
     ['cms_organization', 'channel_code', "VARCHAR(64) NOT NULL DEFAULT ''"],
-    ['cms_organization', 'qr_path', "VARCHAR(512) NOT NULL DEFAULT ''"]
+    ['cms_organization', 'qr_path', "VARCHAR(512) NOT NULL DEFAULT ''"],
+    ['wx_coupon_merchant', 'contact', "VARCHAR(40) NOT NULL DEFAULT ''"],
+    ['wx_coupon_merchant', 'phone', "VARCHAR(20) NOT NULL DEFAULT ''"],
+    ['wx_coupon_merchant', 'organization_id', 'BIGINT NOT NULL DEFAULT 0'],
+    ['wx_coupon_merchant', 'organization_name', "VARCHAR(80) NOT NULL DEFAULT ''"]
   ]
   for (const [table, column, definition] of alters) {
     try {

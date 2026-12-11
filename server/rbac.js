@@ -11,31 +11,32 @@ const OPS_ORG_CODE = 'leduo'
 const OPS_ORG_NAME = '乐多多'
 
 const MODULES = [
-  { key: 'overview', group: '概览', label: '数据概览' },
-  { key: 'home', group: '内容', label: '文案与入口' },
-  { key: 'banners', group: '内容', label: '轮播' },
-  { key: 'articles', group: '内容', label: '文章' },
-  { key: 'materials', group: '内容', label: '物料中心' },
-  { key: 'coupons', group: '内容', label: '消费领券' },
-  { key: 'wxCoupons', group: 'B端', label: '营销代金券' },
-  { key: 'checkin', group: '内容', label: '签到领豆' },
-  { key: 'steps', group: '内容', label: '步数兑换' },
-  { key: 'goods', group: '内容', label: '限时兑换' },
-  { key: 'lottery', group: '内容', label: '抽奖' },
-  { key: 'draws', group: '内容', label: '中奖记录' },
-  { key: 'mine', group: '内容', label: '我的页文案' },
-  { key: 'users', group: '用户运营', label: '小程序用户' },
-  { key: 'blessings', group: '用户运营', label: '祝福模板' },
-  { key: 'moods', group: '用户运营', label: '心情标签' },
-  { key: 'memo', group: '用户运营', label: '备忘说明' },
-  { key: 'bendCoupons', group: 'B端', label: '领券管理' },
-  { key: 'bendUsers', group: 'B端', label: 'B端公司' },
-  { key: 'bendStaff', group: '账号', label: 'B端账号' },
-  { key: 'staff', group: '账号', label: '账号与权限' }
+  { key: 'overview', group: '工作台', label: '工作台' },
+  { key: 'wxCoupons', group: '微信支付', label: '代金券（看板、批次、回调）' },
+  { key: 'bendMerchants', group: '门店', label: '摊位商户' },
+  { key: 'bendCoupons', group: '门店', label: '门店券' },
+  { key: 'coupons', group: '乐豆', label: '首页消费券' },
+  { key: 'checkin', group: '乐豆', label: '签到' },
+  { key: 'steps', group: '乐豆', label: '步数兑换' },
+  { key: 'goods', group: '乐豆', label: '限时兑换' },
+  { key: 'lottery', group: '乐豆', label: '抽奖' },
+  { key: 'draws', group: '乐豆', label: '中奖记录' },
+  { key: 'home', group: '小程序', label: '首页文案' },
+  { key: 'banners', group: '小程序', label: '轮播' },
+  { key: 'articles', group: '小程序', label: '文章' },
+  { key: 'materials', group: '小程序', label: '物料' },
+  { key: 'mine', group: '小程序', label: '我的页' },
+  { key: 'blessings', group: '小程序', label: '祝福模板' },
+  { key: 'moods', group: '小程序', label: '心情标签' },
+  { key: 'memo', group: '小程序', label: '备忘说明' },
+  { key: 'users', group: '用户', label: '小程序用户' },
+  { key: 'bendUsers', group: '组织', label: 'B端公司' },
+  { key: 'bendStaff', group: '组织', label: 'B端账号' },
+  { key: 'staff', group: '组织', label: '账号与权限' }
 ]
 
 const CONTENT_KEYS = ['home', 'banners', 'articles', 'materials', 'steps', 'goods', 'coupons', 'checkin', 'lottery', 'draws']
-const BEND_DATA_MODULE_KEYS = ['goods', 'coupons', 'lottery', 'draws', 'bendCoupons', 'users', 'wxCoupons']
+const BEND_DATA_MODULE_KEYS = ['goods', 'coupons', 'lottery', 'draws', 'bendMerchants', 'bendCoupons', 'users', 'wxCoupons']
 const ALL_MODULE_KEYS = MODULES.map((item) => item.key)
 
 const BUILTIN_ROLES = {
@@ -46,7 +47,7 @@ const BUILTIN_ROLES = {
   },
   company: {
     name: '公司管理员',
-    modules: ['overview', 'bendUsers', 'bendStaff', 'bendCoupons', 'users']
+    modules: ['overview', 'bendUsers', 'bendStaff', 'bendMerchants', 'bendCoupons', 'users']
   }
 }
 
@@ -624,6 +625,10 @@ function guard(method, url, admin) {
   }
   if (url.startsWith('/api/admin/blessings')) {
     assertModule(admin, 'blessings')
+    return
+  }
+  if (url.startsWith('/api/admin/bend-merchants')) {
+    assertModule(admin, 'bendMerchants')
     return
   }
   if (url.startsWith('/api/admin/wx-coupons')) {
