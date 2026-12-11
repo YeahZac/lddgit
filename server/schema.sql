@@ -152,10 +152,65 @@ CREATE TABLE IF NOT EXISTS cms_organization (
   brief VARCHAR(255) NOT NULL DEFAULT '',
   contact VARCHAR(40) NOT NULL DEFAULT '',
   phone VARCHAR(20) NOT NULL DEFAULT '',
+  invoice_title VARCHAR(120) NOT NULL DEFAULT '',
+  tax_no VARCHAR(40) NOT NULL DEFAULT '',
+  bank_name VARCHAR(80) NOT NULL DEFAULT '',
+  bank_account VARCHAR(40) NOT NULL DEFAULT '',
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
   UNIQUE KEY uk_cms_org_code (code),
   KEY idx_cms_org_channel (channel_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cms_org_wallet (
+  organization_id BIGINT NOT NULL PRIMARY KEY,
+  available_cent BIGINT NOT NULL DEFAULT 0,
+  frozen_cent BIGINT NOT NULL DEFAULT 0,
+  consumed_cent BIGINT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cms_org_wallet_ledger (
+  id VARCHAR(40) NOT NULL PRIMARY KEY,
+  organization_id BIGINT NOT NULL,
+  kind VARCHAR(24) NOT NULL,
+  amount_cent BIGINT NOT NULL,
+  available_after BIGINT NOT NULL DEFAULT 0,
+  frozen_after BIGINT NOT NULL DEFAULT 0,
+  consumed_after BIGINT NOT NULL DEFAULT 0,
+  ref_type VARCHAR(24) NOT NULL DEFAULT '',
+  ref_id VARCHAR(64) NOT NULL DEFAULT '',
+  operator_admin_id BIGINT NOT NULL DEFAULT 0,
+  remark VARCHAR(255) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  KEY idx_wallet_ledger_org (organization_id, created_at),
+  KEY idx_wallet_ledger_ref (ref_type, ref_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cms_org_recharge (
+  id VARCHAR(40) NOT NULL PRIMARY KEY,
+  organization_id BIGINT NOT NULL,
+  amount_cent BIGINT NOT NULL,
+  remittance_code VARCHAR(40) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  receipt_path VARCHAR(512) NOT NULL DEFAULT '',
+  bank_serial VARCHAR(80) NOT NULL DEFAULT '',
+  payer_name VARCHAR(80) NOT NULL DEFAULT '',
+  arrived_at BIGINT NOT NULL DEFAULT 0,
+  arrived_amount_cent BIGINT NOT NULL DEFAULT 0,
+  invoice_needed TINYINT NOT NULL DEFAULT 0,
+  invoice_no VARCHAR(64) NOT NULL DEFAULT '',
+  invoice_status VARCHAR(16) NOT NULL DEFAULT 'none',
+  reject_reason VARCHAR(255) NOT NULL DEFAULT '',
+  created_by BIGINT NOT NULL DEFAULT 0,
+  confirmed_by BIGINT NOT NULL DEFAULT 0,
+  confirmed_at BIGINT NOT NULL DEFAULT 0,
+  remark VARCHAR(255) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  UNIQUE KEY uk_recharge_code (remittance_code),
+  KEY idx_recharge_org (organization_id, created_at),
+  KEY idx_recharge_status (status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS bend_coupon (
@@ -300,6 +355,7 @@ CREATE TABLE IF NOT EXISTS wx_coupon_activity (
   id VARCHAR(40) NOT NULL PRIMARY KEY,
   name VARCHAR(80) NOT NULL,
   stock_id VARCHAR(32) NOT NULL,
+  organization_id BIGINT NOT NULL DEFAULT 0,
   face_amount INT NOT NULL DEFAULT 0,
   threshold INT NOT NULL DEFAULT 0,
   probability_weight INT NOT NULL DEFAULT 0,
@@ -312,6 +368,8 @@ CREATE TABLE IF NOT EXISTS wx_coupon_activity (
   max_amount_by_day INT NOT NULL DEFAULT 0,
   per_user_limit INT NOT NULL DEFAULT 1,
   budget_fuse_cent INT NOT NULL DEFAULT 0,
+  frozen_cent BIGINT NOT NULL DEFAULT 0,
+  consumed_cent BIGINT NOT NULL DEFAULT 0,
   stall_mchids MEDIUMTEXT NOT NULL,
   display_title VARCHAR(80) NOT NULL DEFAULT '',
   display_hint VARCHAR(160) NOT NULL DEFAULT '',
@@ -322,7 +380,8 @@ CREATE TABLE IF NOT EXISTS wx_coupon_activity (
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
   UNIQUE KEY uk_wx_act_stock (stock_id),
-  KEY idx_wx_act_status (status, sort_order)
+  KEY idx_wx_act_status (status, sort_order),
+  KEY idx_wx_act_org (organization_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS wx_coupon_receive (

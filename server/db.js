@@ -113,10 +113,17 @@ async function ensureColumns(target) {
     ['cms_organization', 'brief', "VARCHAR(255) NOT NULL DEFAULT ''"],
     ['cms_organization', 'contact', "VARCHAR(40) NOT NULL DEFAULT ''"],
     ['cms_organization', 'phone', "VARCHAR(20) NOT NULL DEFAULT ''"],
+    ['cms_organization', 'invoice_title', "VARCHAR(120) NOT NULL DEFAULT ''"],
+    ['cms_organization', 'tax_no', "VARCHAR(40) NOT NULL DEFAULT ''"],
+    ['cms_organization', 'bank_name', "VARCHAR(80) NOT NULL DEFAULT ''"],
+    ['cms_organization', 'bank_account', "VARCHAR(40) NOT NULL DEFAULT ''"],
     ['wx_coupon_merchant', 'contact', "VARCHAR(40) NOT NULL DEFAULT ''"],
     ['wx_coupon_merchant', 'phone', "VARCHAR(20) NOT NULL DEFAULT ''"],
     ['wx_coupon_merchant', 'organization_id', 'BIGINT NOT NULL DEFAULT 0'],
-    ['wx_coupon_merchant', 'organization_name', "VARCHAR(80) NOT NULL DEFAULT ''"]
+    ['wx_coupon_merchant', 'organization_name', "VARCHAR(80) NOT NULL DEFAULT ''"],
+    ['wx_coupon_activity', 'organization_id', 'BIGINT NOT NULL DEFAULT 0'],
+    ['wx_coupon_activity', 'frozen_cent', 'BIGINT NOT NULL DEFAULT 0'],
+    ['wx_coupon_activity', 'consumed_cent', 'BIGINT NOT NULL DEFAULT 0']
   ]
   for (const [table, column, definition] of alters) {
     try {

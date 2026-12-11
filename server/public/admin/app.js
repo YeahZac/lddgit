@@ -5,6 +5,7 @@
   const titles = {
     overview: '工作台',
     wxBoard: '发券统计', wxActs: '微信发券', wxNotify: '核销回调', wxCoupons: '发券统计',
+    wxWallet: '钱包与充值',
     bendMerchants: '摊位商户', bendCoupons: '门店发券',
     bendUsers: 'B端公司维护', bendStaff: 'B端账号与权限',
     home: '首页文案', banners: '轮播', articles: '文章', materials: '物料', mine: '我的页',
@@ -15,8 +16,9 @@
   }
   const leads = {
     overview: '今日概览与常用入口。',
-    wxBoard: '今日领取、核销与补贴。',
-    wxActs: '预充值代金券批次；激活时锁定面额 × 张数。',
+    wxBoard: '今日领取、核销与补贴（按公司隔离）。',
+    wxActs: '预充值代金券；建批先冻本地钱包，再锁微信运营账户。',
+    wxWallet: '本地公司钱包：对公转账核验入账。到账指平台主体账户，不等于微信已充值。',
     wxNotify: '营销事件推送地址（整商户号配一次）。',
     bendMerchants: '登记摊位已有收款商户号。',
     bendCoupons: '门店自有券，不经微信支付核销。',
@@ -84,7 +86,7 @@
       key: 'ops',
       label: '运营商管理',
       icon: 'org',
-      children: ['wxBoard', 'wxActs', 'bendMerchants', 'bendCoupons']
+      children: ['wxBoard', 'wxActs', 'wxWallet', 'bendMerchants', 'bendCoupons']
     },
     { key: 'mini', label: '小程序', icon: 'phone', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
     { key: 'beans', label: '乐豆', icon: 'bean', children: ['coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws'] },
@@ -97,7 +99,7 @@
     }
   ]
   const VIEW_ICON = {
-    overview: 'home', wxBoard: 'board', wxActs: 'batch', wxNotify: 'bell', bendMerchants: 'shop',
+    overview: 'home', wxBoard: 'board', wxActs: 'batch', wxWallet: 'wallet', wxNotify: 'bell', bendMerchants: 'shop',
     bendCoupons: 'ticket', coupons: 'coupon', home: 'home', banners: 'image', articles: 'doc',
     materials: 'box', mine: 'user', blessings: 'heart', moods: 'smile', memo: 'note',
     checkin: 'check', steps: 'steps', goods: 'gift', lottery: 'dice', draws: 'list',
@@ -142,6 +144,8 @@
   let openGroups = { ops: true, mini: false, beans: false, system: true }
   let bendOrgCache = []
   let bendStaffCache = []
+  let wxOrgFilter = ''
+  let walletOrgFilter = ''
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
   let bendMerchantCache = []
@@ -257,6 +261,7 @@
 
   function permKey(name) {
     if (name === 'wxBoard' || name === 'wxActs' || name === 'wxNotify' || name === 'wxCoupons') return 'wxCoupons'
+    if (name === 'wxWallet') return 'wxWallet'
     return name
   }
 
@@ -265,11 +270,14 @@
     if (name === 'overview') return true
     const key = permKey(name)
     const perms = meAdmin.permissions || []
-    if (!meAdmin.isSuper && perms.indexOf(key) < 0) return false
-    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo' || name === 'articles' || name === 'materials' || name === 'blessings' || key === 'wxCoupons') {
-      return !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+    if (meAdmin.isSuper) return true
+    if (perms.indexOf(key) < 0 && !(key === 'wxWallet' && perms.indexOf('wxCoupons') >= 0)) return false
+    if (SAVE_VIEWS.indexOf(name) >= 0 || name === 'draws' || name === 'memo' || name === 'articles' || name === 'materials' || name === 'blessings') {
+      return !!(meAdmin.isOpsOrg)
     }
-    if (name === 'users' || name === 'bendCoupons' || name === 'bendMerchants') return meAdmin.isSuper || perms.indexOf(name) >= 0
+    if (name === 'users' || name === 'bendCoupons' || name === 'bendMerchants' || key === 'wxCoupons' || key === 'wxWallet') {
+      return perms.indexOf(key) >= 0 || (key === 'wxWallet' && perms.indexOf('wxCoupons') >= 0) || !!meAdmin.isOpsOrg
+    }
     return true
   }
 
@@ -388,6 +396,7 @@
     { title: '运营商管理', items: [
       ['wxBoard', '看今天领取、核销和补贴'],
       ['wxActs', '创建微信代金券批次'],
+      ['wxWallet', '公司钱包充值与余额'],
       ['bendMerchants', '登记摊位已有商户号'],
       ['bendCoupons', '发门店券']
     ]},
@@ -792,10 +801,17 @@
   }
 
   async function renderWxCoupons() {
-    const [board, acts] = await Promise.all([
-      api('/api/admin/wx-coupons/dashboard'),
-      api('/api/admin/wx-coupons/activities')
-    ])
+    const qs = (meAdmin.isSuper || meAdmin.isOpsOrg) && wxOrgFilter
+      ? `?organizationId=${encodeURIComponent(wxOrgFilter)}`
+      : ''
+    const reqs = [
+      api('/api/admin/wx-coupons/dashboard' + qs),
+      api('/api/admin/wx-coupons/activities' + qs)
+    ]
+    if (meAdmin.isSuper || meAdmin.isOpsOrg) reqs.push(api('/api/admin/organizations'))
+    const [board, acts, orgsData] = await Promise.all(reqs)
+    const orgOptions = ((orgsData && orgsData.list) || []).filter((o) => !o.isOps)
+      .map((o) => `<option value="${o.id}" ${String(wxOrgFilter)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
     const pay = board.pay || acts.pay || {}
     const sum = board.summary || {}
     const stockRows = (board.byStock || []).map((item) => `
@@ -814,8 +830,12 @@
         <td>权重 ${item.probabilityWeight}</td>
         <td>${field(item.openBeginHm)}–${field(item.openEndHm)}</td>
         <td>${item.status === 'off' ? '下架' : '上架'} / ${field(item.wxStatus)}</td>
+        <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
         <td>
           <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
+          ${(meAdmin.isSuper || meAdmin.isOpsOrg) && (item.frozenCent || 0) > 0
+            ? `<button class="ghost" type="button" data-wx-release="${field(item.id)}">释放剩余</button>`
+            : ''}
           <button class="danger" type="button" data-wx-act-del="${field(item.id)}">删除</button>
         </td>
       </tr>`).join('')
@@ -838,8 +858,9 @@
     host().innerHTML = `
       ${wxCouponTab === 'board' ? `
         <div class="tools">
+          ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<select id="wxOrgFilter" class="field" style="width:auto;min-width:160px"><option value="">全部公司</option>${orgOptions}</select>` : ''}
           <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
-          <span class="hint">发券签名 ${pay.pluginReady ? '已就绪' : '未就绪'} · 制券商户 ${field(pay.mchId || '1118007658')}</span>
+          <span class="hint">发券签名 ${pay.pluginReady ? '已就绪' : '未就绪'} · 制券商户 ${field(pay.mchId || '1118007658')} · 本地钱包与微信运营账户是两套账</span>
         </div>
         <div class="metric-strip">
           <div class="metric"><div><div class="label">领取张数</div><div class="value">${sum.receiveCnt || 0}</div></div></div>
@@ -870,10 +891,11 @@
       ` : ''}
       ${wxCouponTab === 'acts' ? `
         <div class="panel page-intro" style="margin-bottom:12px">
-          <p>营销经费固定为预充值，制券方 1118007658。可用商户取「摊位商户」里已启用的号，一次最多 50 个。</p>
-          <p>免充值会从摊位实收里扣钱，而且这个普通商户号只能核销自己或同品牌商户，盖不住这些摊位。</p>
+          <p>建批前先冻结本公司本地钱包「面额 × 张数」，再向微信制券方 ${field(pay.mchId || '1118007658')} 激活（微信运营账户需另行充值）。可用商户仅本公司已启用摊位，一次最多 50 个。</p>
+          <p>公司之间余额、批次与统计互不可见。税务处理以财务制度与合同为准。</p>
         </div>
         <div class="tools">
+          ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<select id="wxOrgFilter" class="field" style="width:auto;min-width:160px"><option value="">筛选公司</option>${orgOptions}</select>` : ''}
           <button class="primary" type="button" id="openCreateStock">创建批次</button>
           <button class="ghost" type="button" id="wxCreateToday">创建今日三档</button>
           <button class="ghost" type="button" id="openWxAct">补一条已有批次</button>
@@ -881,12 +903,95 @@
         <div class="table-card">
           <div class="table-head"><h2>批次列表</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额/门槛</th><th>概率</th><th>开放时段</th><th>状态</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="6">还没有批次。先登记摊位商户，再创建批次。</td></tr>'}</tbody>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>概率</th><th>开放时段</th><th>状态</th><th>冻结/已消耗</th><th></th></tr></thead>
+            <tbody>${actRows || '<tr><td colspan="7">还没有批次。先充值入账并登记摊位商户。</td></tr>'}</tbody>
           </table>
         </div>
         <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
+        <template id="wxOrgOptions">${orgOptions}</template>
       ` : ''}`
+  }
+
+  async function renderWxWallet() {
+    const isOps = !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+    let orgId = isOps ? walletOrgFilter : String(meAdmin.organizationId || '')
+    const [recharges, orgsData] = await Promise.all([
+      api('/api/admin/wallet/recharges' + (isOps && orgId ? `?organizationId=${encodeURIComponent(orgId)}` : '')),
+      isOps ? api('/api/admin/organizations') : Promise.resolve({ list: [] })
+    ])
+    const orgs = ((orgsData && orgsData.list) || []).filter((o) => !o.isOps)
+    if (isOps && !orgId && orgs[0]) orgId = String(orgs[0].id)
+    const walletQs = orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''
+    let walletData = { wallet: null, payee: recharges.payee, pay: {} }
+    let ledgers = { list: [] }
+    if (orgId) {
+      ;[walletData, ledgers] = await Promise.all([
+        api('/api/admin/wallet' + walletQs),
+        api('/api/admin/wallet/ledgers' + walletQs)
+      ])
+    }
+    const w = walletData.wallet || { availableYuan: 0, frozenYuan: 0, consumedYuan: 0 }
+    const payee = walletData.payee || recharges.payee || {}
+    const pay = walletData.pay || {}
+    const orgSelect = orgs.map((o) => `<option value="${o.id}" ${String(orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
+    const rechargeRows = (recharges.list || []).map((item) => `
+      <tr>
+        <td class="mono">${field(item.remittanceCode)}</td>
+        <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
+        <td><span class="tag ${item.status==='credited'?'ok':''}">${item.status==='pending'?'待核验':item.status==='credited'?'已入账':'已驳回'}</span></td>
+        <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div></td>
+        <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
+        <td>
+          ${item.status === 'pending' && isOps ? `
+            <button class="primary" type="button" data-confirm-recharge="${field(item.id)}">确认到账</button>
+            <button class="danger" type="button" data-reject-recharge="${field(item.id)}">驳回</button>
+          ` : ''}
+          ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}
+          ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
+        </td>
+      </tr>`).join('')
+    const ledgerRows = (ledgers.list || []).map((item) => `
+      <tr>
+        <td>${field(item.kind)}</td>
+        <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
+        <td>可用 ${(item.availableAfter/100).toFixed(2)} / 冻结 ${(item.frozenAfter/100).toFixed(2)}</td>
+        <td>${field(item.remark || item.refType)}</td>
+        <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <div class="panel page-intro" style="margin-bottom:12px">
+        <p><strong>到账定义：</strong>${field(payee.note || '到账指转入平台签约主体对公账户，不是 B 公司自己的账户，也不等于微信运营账户已充值。')}</p>
+        <p>税务处理以财务制度与合同为准；系统只留痕与对账，不代替开票或报税。</p>
+      </div>
+      <div class="tools">
+        ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect || '<option value="">暂无公司</option>'}</select>` : ''}
+        <button class="primary" type="button" id="openApplyRecharge">发起充值</button>
+      </div>
+      <div class="metric-strip">
+        <div class="metric"><div><div class="label">可用余额</div><div class="value">¥ ${Number(w.availableYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">建批冻结</div><div class="value">¥ ${Number(w.frozenYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">已消耗补贴</div><div class="value">¥ ${Number(w.consumedYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">微信制券商户</div><div class="value" style="font-size:14px">${field(pay.mchId || '1118007658')}</div><div class="hint">需在商户平台另行充值运营账户</div></div></div>
+      </div>
+      <div class="panel" style="margin-bottom:12px">
+        <h2>平台收款账户（对公转账）</h2>
+        <p class="hint" style="margin:0">户名 ${field(payee.accountName)} · 开户行 ${field(payee.bankName)} · 账号 ${field(payee.bankAccount)}</p>
+      </div>
+      <div class="table-card" style="margin-bottom:12px">
+        <div class="table-head"><h2>充值单</h2></div>
+        <table>
+          <thead><tr><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款信息</th><th>申请时间</th><th>操作</th></tr></thead>
+          <tbody>${rechargeRows || '<tr><td colspan="6">暂无充值单</td></tr>'}</tbody>
+        </table>
+      </div>
+      <div class="table-card">
+        <div class="table-head"><h2>钱包流水</h2></div>
+        <table>
+          <thead><tr><th>类型</th><th>金额</th><th>余额快照</th><th>备注</th><th>时间</th></tr></thead>
+          <tbody>${ledgerRows || '<tr><td colspan="5">暂无流水</td></tr>'}</tbody>
+        </table>
+      </div>
+      <template id="walletMeta">${field(JSON.stringify({ orgId, orgs, payee }))}</template>`
   }
 
   async function renderBendMerchants() {
@@ -1149,6 +1254,7 @@
       else if (view === 'goods') renderGoods()
       else if (view === 'coupons') renderCoupons()
       else if (view === 'wxCoupons' || view === 'wxBoard' || view === 'wxActs' || view === 'wxNotify') await renderWxCoupons()
+      else if (view === 'wxWallet') await renderWxWallet()
       else if (view === 'checkin') renderCheckin()
       else if (view === 'lottery') renderLottery()
       else if (view === 'draws') await renderDraws()
@@ -1551,11 +1657,19 @@
         .catch((e) => { say(e.message) })
       return
     }
+    if (t.id === 'wxOrgFilter') return
     if (t.id === 'wxCreateToday') {
-      if (!confirm('用已登记的可用商户，向微信创建 3/5/8 元当天预充值全场券并激活。会从运营账户锁定预算。')) return
+      if (!confirm('将冻结本公司本地钱包，并向微信创建 3/5/8 元当天预充值券。微信运营账户需有足够额度。')) return
       const maxCoupons = Number(window.prompt('每档发放张数（至少 5）', '100') || 0)
       if (!maxCoupons) return
-      api('/api/admin/wx-coupons/create-today', 'POST', { maxCoupons, force: true })
+      const organizationId = (meAdmin.isSuper || meAdmin.isOpsOrg)
+        ? Number(wxOrgFilter || window.prompt('请输入 B 端公司 ID', wxOrgFilter || '') || 0)
+        : Number(meAdmin.organizationId)
+      if (!organizationId) {
+        document.getElementById('appErr').textContent = '请先选择公司'
+        return
+      }
+      api('/api/admin/wx-coupons/create-today', 'POST', { maxCoupons, force: true, organizationId })
         .then((data) => {
           wxCouponTab = 'acts'
           document.getElementById('appErr').textContent = '已创建 ' + ((data.created || []).map((item) => item.stockId).join('、'))
@@ -1570,14 +1684,29 @@
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
+    if (t.dataset.wxRelease) {
+      if (!confirm('将剩余冻结退回该公司可用余额？')) return
+      api('/api/admin/wx-coupons/release-remain', 'POST', { id: t.dataset.wxRelease })
+        .then((data) => {
+          document.getElementById('appErr').textContent = `已释放 ¥${Number(data.releasedYuan || 0).toFixed(2)}`
+          return renderWxCoupons()
+        })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
     if (t.id === 'openCreateStock') {
-      api('/api/admin/bend-merchants').then((data) => {
+      const orgPromise = (meAdmin.isSuper || meAdmin.isOpsOrg)
+        ? api('/api/admin/organizations')
+        : Promise.resolve({ list: [] })
+      Promise.all([api('/api/admin/bend-merchants'), orgPromise]).then(([data, orgsData]) => {
         const list = (data.list || []).filter((item) => item.status !== 'off')
         const boxes = list.map((item) => `
           <label style="display:flex;gap:8px;align-items:center;margin:4px 0">
-            <input type="checkbox" class="cs-mch" value="${field(item.subMchid)}" checked />
+            <input type="checkbox" class="cs-mch" value="${field(item.subMchid)}" checked data-org="${item.organizationId || ''}" />
             <span>${field(item.stallName || item.name)} <span class="mono">${field(item.subMchid)}</span></span>
           </label>`).join('')
+        const orgOpts = ((orgsData && orgsData.list) || []).filter((o) => !o.isOps)
+          .map((o) => `<option value="${o.id}" ${String(wxOrgFilter)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
         const pad = (n) => String(n).padStart(2, '0')
         const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
         const begin = new Date(Date.now() + 5 * 60 * 1000)
@@ -1586,7 +1715,8 @@
         if (end <= begin) end.setDate(end.getDate() + 1)
         openModal(`<div class="modal"><header><h2>创建预充值批次</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
-            <p class="hint">提交后调用微信创建并激活。营销经费锁定为预充值，归属商户 1118007658。激活时从运营账户锁定「面额 × 张数」。时间按北京时间。</p>
+            <p class="hint">先冻本地钱包「面额×张数」，再向微信 1118007658 激活。本地有余额但微信运营账户不足时会失败并解冻。</p>
+            ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>所属公司</label><select id="csOrg" class="field">${orgOpts}</select>` : ''}
             <label>批次名称</label><input id="csName" class="field" placeholder="乐多多3元" maxlength="20" />
             <div class="grid-2" style="margin-top:12px">
               <div><label>面额（元）</label><input id="csFace" class="field" type="number" step="0.01" value="3" /></div>
@@ -1608,7 +1738,7 @@
               <label><input id="csPerson" type="checkbox" /> 自然人限领</label>
               <label><input id="csCombine" type="checkbox" /> 可叠加其他券</label>
             </div>
-            <label style="margin-top:12px">可用商户</label>
+            <label style="margin-top:12px">可用商户（本公司）</label>
             <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。先到商户管理登记摊位已有商户号。</p>'}</div>
           </div>
           <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并激活</button></footer></div>`)
@@ -1617,7 +1747,9 @@
     }
     if (t.id === 'submitCreateStock') {
       const mchids = Array.from(document.querySelectorAll('.cs-mch:checked')).map((el) => el.value)
+      const csOrg = document.getElementById('csOrg')
       api('/api/admin/wx-coupons/create-stock', 'POST', {
+        organizationId: csOrg ? Number(csOrg.value) : Number(meAdmin.organizationId || 0),
         stockName: document.getElementById('csName').value,
         faceYuan: Number(document.getElementById('csFace').value),
         thresholdYuan: Number(document.getElementById('csTh').value),
@@ -1639,9 +1771,87 @@
       }).then((data) => {
         closeModal()
         wxCouponTab = 'acts'
-        document.getElementById('appErr').textContent = '已创建并激活 ' + (data.stockId || '')
+        document.getElementById('appErr').textContent = '已创建并激活 ' + (data.stockId || '') + (data.frozenYuan != null ? `，冻结 ¥${Number(data.frozenYuan).toFixed(2)}` : '')
         return renderWxCoupons()
       }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      return
+    }
+    if (t.id === 'openApplyRecharge') {
+      let meta = { orgId: '', orgs: [], payee: {} }
+      try { meta = JSON.parse(document.getElementById('walletMeta').innerHTML) } catch (_) {}
+      const orgOpts = (meta.orgs || []).map((o) => `<option value="${o.id}" ${String(meta.orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
+      openModal(`<div class="modal"><header><h2>发起充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <p class="hint">转账到平台主体账户并填写附言识别码。运营核对流水后才会入账。税务以财务制度与合同为准。</p>
+          ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司</label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
+          <label>金额（元）</label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
+          <label>付款户名</label><input id="rcPayer" class="field" />
+          <label>回单图片路径（可先点下方上传）</label>
+          <div class="img-cell" id="rcReceiptCell">
+            <div class="img-empty">无图</div>
+            <div class="img-actions"><button class="ghost" type="button" id="rcUploadReceipt">上传回单</button></div>
+            <input type="hidden" id="rcReceipt" value="" />
+          </div>
+          <label><input id="rcInvoice" type="checkbox" /> 需要开票</label>
+          <label>备注</label><input id="rcRemark" class="field" />
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitApplyRecharge">提交申请</button></footer></div>`)
+      return
+    }
+    if (t.id === 'rcUploadReceipt') {
+      uploadImage('recharges').then((data) => {
+        const saved = toStoragePath(data.path || data.url || '') || (data.path || data.url || '')
+        const input = document.getElementById('rcReceipt')
+        const cell = document.getElementById('rcReceiptCell')
+        if (input) input.value = saved
+        if (cell) {
+          let img = cell.querySelector('img')
+          const empty = cell.querySelector('.img-empty')
+          if (!img) {
+            img = document.createElement('img')
+            img.className = 'thumb'
+            if (empty) empty.replaceWith(img)
+            else cell.insertBefore(img, cell.firstChild)
+          }
+          img.src = displayImage(saved)
+        }
+      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.id === 'submitApplyRecharge') {
+      const rcOrg = document.getElementById('rcOrg')
+      api('/api/admin/wallet/recharges', 'POST', {
+        organizationId: rcOrg ? Number(rcOrg.value) : Number(meAdmin.organizationId || 0),
+        amountYuan: Number(document.getElementById('rcAmount').value),
+        payerName: document.getElementById('rcPayer').value,
+        receiptPath: document.getElementById('rcReceipt').value,
+        invoiceNeeded: document.getElementById('rcInvoice').checked,
+        remark: document.getElementById('rcRemark').value
+      }).then((data) => {
+        closeModal()
+        document.getElementById('appErr').textContent = data.tip || '已提交，待运营确认到账'
+        return renderWxWallet()
+      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.confirmRecharge) {
+      const bankSerial = window.prompt('银行流水号 / 回单号（与回单二选一必填）', '')
+      const arrived = window.prompt('实到金额（元）', '')
+      if (arrived === null) return
+      api('/api/admin/wallet/recharges/confirm', 'POST', {
+        id: t.dataset.confirmRecharge,
+        bankSerial: bankSerial || undefined,
+        arrivedAmountYuan: Number(arrived) || undefined
+      }).then(() => renderWxWallet())
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.rejectRecharge) {
+      const reason = window.prompt('驳回原因', '')
+      if (!reason) return
+      api('/api/admin/wallet/recharges/reject', 'POST', { id: t.dataset.rejectRecharge, reason })
+        .then(() => renderWxWallet())
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
     if (t.id === 'openWxAct' || t.dataset.wxActEdit) {
@@ -1912,6 +2122,12 @@
             <div><label>手机号</label><input id="editOrgPhone" class="field" value="${field(org.phone || '')}" /></div>
           </div>
           <label>简介</label><textarea id="editOrgBrief" class="field" rows="2">${field(org.brief || '')}</textarea>
+          <div class="grid-2">
+            <div><label>发票抬头</label><input id="editOrgInvoice" class="field" value="${field(org.invoiceTitle || '')}" /></div>
+            <div><label>税号</label><input id="editOrgTax" class="field" value="${field(org.taxNo || '')}" /></div>
+            <div><label>开户行</label><input id="editOrgBank" class="field" value="${field(org.bankName || '')}" /></div>
+            <div><label>银行账号</label><input id="editOrgBankAcc" class="field" value="${field(org.bankAccount || '')}" /></div>
+          </div>
           <label>公司 Logo</label>
           <div class="img-cell" id="editLogoCell">
             ${logoSrc ? `<img class="thumb" src="${field(logoSrc)}" />` : '<div class="img-empty">无图</div>'}
@@ -1933,7 +2149,11 @@
         contact: document.getElementById('editOrgContact').value,
         phone: document.getElementById('editOrgPhone').value,
         brief: document.getElementById('editOrgBrief').value,
-        logo: document.getElementById('editOrgLogo').value
+        logo: document.getElementById('editOrgLogo').value,
+        invoiceTitle: document.getElementById('editOrgInvoice').value,
+        taxNo: document.getElementById('editOrgTax').value,
+        bankName: document.getElementById('editOrgBank').value,
+        bankAccount: document.getElementById('editOrgBankAcc').value
       }).then(() => { closeModal(); return renderBendUsers() })
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
@@ -2153,6 +2373,14 @@
       } else {
         syncBendScopeUi(root)
       }
+    }
+    if (el && el.id === 'wxOrgFilter') {
+      wxOrgFilter = el.value || ''
+      renderWxCoupons().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+    }
+    if (el && el.id === 'walletOrgFilter') {
+      walletOrgFilter = el.value || ''
+      renderWxWallet().catch((e)=>{document.getElementById('appErr').textContent=e.message})
     }
   })
 

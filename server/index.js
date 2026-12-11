@@ -14,6 +14,7 @@ const materials = require('./materials')
 const blessings = require('./blessings')
 const wxCoupons = require('./wxCoupons')
 const wxpay = require('./wxpay')
+const orgWallet = require('./orgWallet')
 
 const routes = {
   'GET /api/state': (openid) => logic.state(openid),
@@ -110,6 +111,10 @@ async function handleConsole(req, res, url) {
     sendFile(res, path.join(__dirname, 'public/admin/rich-editor.js'), 'application/javascript; charset=utf-8')
     return true
   }
+  if (req.method === 'GET' && url === '/admin/brand-logo.png') {
+    sendFile(res, path.join(__dirname, 'public/admin/brand-logo.png'), 'image/png')
+    return true
+  }
   if (req.method === 'GET' && url === '/api/catalog') {
     send(res, 200, { code: 0, data: await content.publicDoc(await content.readDoc(), requestOrigin(req)) })
     return true
@@ -185,8 +190,14 @@ async function handleConsole(req, res, url) {
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/upload') {
-    if (!admin.isSuper && !admin.isOpsOrg) {
-      send(res, 403, { code: 403, msg: '公司账号不能上传全站图片' })
+    const canUpload =
+      admin.isSuper ||
+      admin.isOpsOrg ||
+      (admin.permissions || []).includes('wxWallet') ||
+      (admin.permissions || []).includes('wxCoupons') ||
+      (admin.permissions || []).includes('bendUsers')
+    if (!canUpload) {
+      send(res, 403, { code: 403, msg: '无权限上传' })
       return true
     }
     const body = await readBody(req, 6 * 1024 * 1024)
@@ -338,12 +349,12 @@ async function handleConsole(req, res, url) {
   }
   if (req.method === 'GET' && url === '/api/admin/wx-coupons/dashboard') {
     const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
-    send(res, 200, { code: 0, data: await wxCoupons.dashboard(query) })
+    send(res, 200, { code: 0, data: await wxCoupons.dashboard(query, admin) })
     return true
   }
   if (req.method === 'GET' && url === '/api/admin/wx-coupons/activities') {
     const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
-    send(res, 200, { code: 0, data: await wxCoupons.listActivities(query) })
+    send(res, 200, { code: 0, data: await wxCoupons.listActivities(query, admin) })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/activities') {
@@ -384,16 +395,48 @@ async function handleConsole(req, res, url) {
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/create-today') {
-    send(res, 200, { code: 0, data: await wxCoupons.createTodayStocks(await readBody(req)) })
+    send(res, 200, { code: 0, data: await wxCoupons.createTodayStocks(await readBody(req), admin) })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/create-stock') {
-    send(res, 200, { code: 0, data: await wxCoupons.createStock(await readBody(req)) })
+    send(res, 200, { code: 0, data: await wxCoupons.createStock(await readBody(req), admin) })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/refresh-stat') {
     const body = await readBody(req)
     send(res, 200, { code: 0, data: await wxCoupons.refreshDailyStat(body.date) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/release-remain') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: await wxCoupons.releaseActivityRemain(body.id || body.activityId, admin) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/wallet') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await orgWallet.getWallet(admin, query) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/wallet/ledgers') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await orgWallet.listLedgers(admin, query) })
+    return true
+  }
+  if (req.method === 'GET' && url === '/api/admin/wallet/recharges') {
+    const query = Object.fromEntries(new URL(req.url, 'http://local').searchParams.entries())
+    send(res, 200, { code: 0, data: await orgWallet.listRecharges(admin, query) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wallet/recharges') {
+    send(res, 200, { code: 0, data: await orgWallet.applyRecharge(await readBody(req), admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wallet/recharges/confirm') {
+    send(res, 200, { code: 0, data: await orgWallet.confirmRecharge(await readBody(req), admin) })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/admin/wallet/recharges/reject') {
+    send(res, 200, { code: 0, data: await orgWallet.rejectRecharge(await readBody(req), admin) })
     return true
   }
   return false

@@ -97,18 +97,29 @@ function mapActivity(row) {
     wxStatus: row.wx_status || 'running',
     status: row.status === 'off' ? 'off' : 'on',
     sortOrder: Number(row.sort_order) || 0,
+    organizationId: Number(row.organization_id) || 0,
+    frozenCent: Number(row.frozen_cent) || 0,
+    consumedCent: Number(row.consumed_cent) || 0,
     meta,
     createdAt: Number(row.created_at) || 0,
     updatedAt: Number(row.updated_at) || 0
   }
 }
 
-async function listActivities(query = {}) {
+async function listActivities(query = {}, admin) {
   const where = ['1=1']
   const params = []
   if (query.status === 'on' || query.status === 'off') {
     where.push('status=?')
     params.push(query.status)
+  }
+  const orgFilter = Number(query.organizationId || query.organization_id) || 0
+  if (admin && !isOpsAdmin(admin)) {
+    where.push('organization_id=?')
+    params.push(Number(admin.organizationId) || 0)
+  } else if (orgFilter) {
+    where.push('organization_id=?')
+    params.push(orgFilter)
   }
   const rows = await q(
     `SELECT * FROM wx_coupon_activity WHERE ${where.join(' AND ')} ORDER BY sort_order ASC, updated_at DESC LIMIT 200`,
@@ -139,10 +150,16 @@ async function saveActivity(body = {}) {
   const stalls = parseStallList(body.stallMchids != null ? body.stallMchids : body.stall_mchids)
   const meta = Object.assign({}, parseJson(body.meta, {}), typeof body.meta === 'object' && body.meta ? body.meta : {})
 
-  const existing = await q('SELECT id FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
+  const organizationId = Math.max(0, Math.round(Number(body.organizationId || body.organization_id) || 0))
+  const frozenCent = Math.max(0, Math.round(Number(body.frozenCent || body.frozen_cent) || 0))
+  const consumedCent = Math.max(0, Math.round(Number(body.consumedCent || body.consumed_cent) || 0))
+  const existing = await q('SELECT id, organization_id, frozen_cent, consumed_cent FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
   const fields = [
     name,
     stockId,
+    existing[0] && body.organizationId == null && body.organization_id == null
+      ? (Number(existing[0].organization_id) || 0)
+      : organizationId,
     faceAmount,
     threshold,
     weight,
@@ -155,6 +172,12 @@ async function saveActivity(body = {}) {
     Math.max(0, Math.round(Number(body.maxAmountByDay || body.max_amount_by_day) || 0)),
     Math.max(1, Math.round(Number(body.perUserLimit || body.per_user_limit) || 1)),
     Math.max(0, Math.round(Number(body.budgetFuseCent || body.budget_fuse_cent) || 0)),
+    body.frozenCent != null || body.frozen_cent != null
+      ? frozenCent
+      : (existing[0] ? Number(existing[0].frozen_cent) || 0 : frozenCent),
+    body.consumedCent != null || body.consumed_cent != null
+      ? consumedCent
+      : (existing[0] ? Number(existing[0].consumed_cent) || 0 : consumedCent),
     JSON.stringify(stalls),
     String(body.displayTitle || body.display_title || name).slice(0, 80),
     String(body.displayHint || body.display_hint || '').slice(0, 160),
@@ -168,9 +191,10 @@ async function saveActivity(body = {}) {
   if (existing[0]) {
     await q(
       `UPDATE wx_coupon_activity SET
-        name=?, stock_id=?, face_amount=?, threshold=?, probability_weight=?,
+        name=?, stock_id=?, organization_id=?, face_amount=?, threshold=?, probability_weight=?,
         available_begin_time=?, available_end_time=?, open_begin_hm=?, open_end_hm=?,
         max_coupons=?, max_amount=?, max_amount_by_day=?, per_user_limit=?, budget_fuse_cent=?,
+        frozen_cent=?, consumed_cent=?,
         stall_mchids=?, display_title=?, display_hint=?, wx_status=?, status=?, sort_order=?,
         meta_json=?, updated_at=?
        WHERE id=?`,
@@ -179,12 +203,13 @@ async function saveActivity(body = {}) {
   } else {
     await q(
       `INSERT INTO wx_coupon_activity
-       (id, name, stock_id, face_amount, threshold, probability_weight,
+       (id, name, stock_id, organization_id, face_amount, threshold, probability_weight,
         available_begin_time, available_end_time, open_begin_hm, open_end_hm,
         max_coupons, max_amount, max_amount_by_day, per_user_limit, budget_fuse_cent,
+        frozen_cent, consumed_cent,
         stall_mchids, display_title, display_hint, wx_status, status, sort_order,
         meta_json, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [id].concat(fields.slice(0, -1)).concat([now, now])
     )
   }
@@ -653,6 +678,24 @@ async function ingestRedeems(items, source = 'notify') {
         ]
       )
       inserted += 1
+      const subsidy = Number(item.otherContribute) || 0
+      const stockId = String(item.stockId || '')
+      if (subsidy > 0 && stockId) {
+        try {
+          const acts = await q('SELECT id, organization_id, frozen_cent, consumed_cent FROM wx_coupon_activity WHERE stock_id=? LIMIT 1', [stockId])
+          const act = acts[0]
+          if (act && Number(act.organization_id)) {
+            const orgWallet = require('./orgWallet')
+            await orgWallet.consumeFromFrozen(act.organization_id, subsidy, id, '核销补贴 other_contribute')
+            const nextFrozen = Math.max(0, (Number(act.frozen_cent) || 0) - subsidy)
+            const nextConsumed = (Number(act.consumed_cent) || 0) + subsidy
+            await q(
+              'UPDATE wx_coupon_activity SET frozen_cent=?, consumed_cent=?, updated_at=? WHERE id=?',
+              [nextFrozen, nextConsumed, Date.now(), act.id]
+            )
+          }
+        } catch (_) {}
+      }
     } catch (err) {
       if (err && (err.code === 'ER_DUP_ENTRY' || String(err.message || '').indexOf('Duplicate') >= 0)) {
         skipped += 1
@@ -747,26 +790,39 @@ async function refreshDailyStat(statDate) {
   return { ok: true, statDate: ymd }
 }
 
-async function dashboard(query = {}) {
+async function dashboard(query = {}, admin) {
   const ymd = String(query.date || todayYmd())
   await refreshDailyStat(ymd)
+  const orgFilter = Number(query.organizationId || query.organization_id) || 0
+  const scopedOrg = admin && !isOpsAdmin(admin)
+    ? (Number(admin.organizationId) || 0)
+    : orgFilter
+  const orgClause = scopedOrg ? ' AND a.organization_id=?' : ''
+  const orgParams = scopedOrg ? [scopedOrg] : []
   const stats = await q(
-    `SELECT s.*, a.name AS activity_name, a.face_amount, a.probability_weight, a.status AS act_status
+    `SELECT s.*, a.name AS activity_name, a.face_amount, a.probability_weight, a.status AS act_status, a.organization_id
      FROM wx_coupon_daily_stat s
      LEFT JOIN wx_coupon_activity a ON a.stock_id=s.stock_id
-     WHERE s.stat_date=?
+     WHERE s.stat_date=?${orgClause}
      ORDER BY s.subsidy_amount DESC`,
-    [ymd]
+    [ymd].concat(orgParams)
   )
   const recentRecv = await q(
     `SELECT r.*, a.name AS activity_name FROM wx_coupon_receive r
      LEFT JOIN wx_coupon_activity a ON a.id=r.activity_id
-     WHERE r.send_result='SUCCESS'
-     ORDER BY r.receive_time DESC LIMIT 30`
+     WHERE r.send_result='SUCCESS'${orgClause}
+     ORDER BY r.receive_time DESC LIMIT 30`,
+    orgParams
   )
-  const recentRedeem = await q(
-    `SELECT * FROM wx_coupon_redeem ORDER BY redeem_time DESC LIMIT 30`
-  )
+  const recentRedeem = scopedOrg
+    ? await q(
+      `SELECT r.* FROM wx_coupon_redeem r
+       INNER JOIN wx_coupon_activity a ON a.stock_id=r.stock_id
+       WHERE a.organization_id=?
+       ORDER BY r.redeem_time DESC LIMIT 30`,
+      [scopedOrg]
+    )
+    : await q(`SELECT * FROM wx_coupon_redeem ORDER BY redeem_time DESC LIMIT 30`)
   const sum = stats.reduce(
     (acc, row) => {
       acc.receiveCnt += Number(row.receive_cnt) || 0
@@ -818,8 +874,22 @@ async function dashboard(query = {}) {
       redeemTime: Number(row.redeem_time) || 0,
       source: row.source
     })),
-    setupChecklist: setupChecklist()
+    setupChecklist: setupChecklist(),
+    organizationId: scopedOrg || 0
   }
+}
+
+async function releaseActivityRemain(activityId, admin) {
+  if (!admin || !isOpsAdmin(admin)) throw fail('仅平台运营可释放剩余冻结', 403)
+  const rows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [String(activityId || '')])
+  const act = rows[0]
+  if (!act) throw fail('批次不存在')
+  const remain = Number(act.frozen_cent) || 0
+  if (remain <= 0) return { ok: true, releasedYuan: 0 }
+  const orgWallet = require('./orgWallet')
+  await orgWallet.releaseStockRemain(act.organization_id, remain, act.stock_id || act.id, admin.id)
+  await q('UPDATE wx_coupon_activity SET frozen_cent=0, updated_at=? WHERE id=?', [Date.now(), act.id])
+  return { ok: true, releasedYuan: remain / 100, organizationId: Number(act.organization_id) || 0 }
 }
 
 function setupChecklist() {
@@ -943,9 +1013,30 @@ function todayWindow() {
   return { beginStamp, endStamp }
 }
 
-async function activeMerchantIds() {
-  const list = (await listMerchants()).list.filter((item) => item.status !== 'off')
-  return [...new Set(list.map((item) => item.subMchid).filter(Boolean))]
+async function activeMerchantIds(organizationId) {
+  const orgId = Number(organizationId) || 0
+  let sql = "SELECT sub_mchid FROM wx_coupon_merchant WHERE status!='off'"
+  const params = []
+  if (orgId) {
+    sql += ' AND organization_id=?'
+    params.push(orgId)
+  }
+  const rows = await q(sql, params)
+  return [...new Set(rows.map((item) => item.sub_mchid).filter(Boolean))]
+}
+
+async function resolveIssueOrg(admin, body = {}) {
+  if (admin && !isOpsAdmin(admin)) {
+    const id = Number(admin.organizationId) || 0
+    if (!id) throw fail('当前账号没有所属公司')
+    return id
+  }
+  const id = Number(body.organizationId || body.organization_id) || 0
+  if (!id) throw fail('请选择所属 B 端公司')
+  const rows = await q('SELECT id, is_ops, status FROM cms_organization WHERE id=? LIMIT 1', [id])
+  if (!rows[0] || Number(rows[0].is_ops)) throw fail('请选择 B 端公司')
+  if (rows[0].status !== 'active') throw fail('公司已停用')
+  return id
 }
 
 /** 查看核销回调和已映射批次在微信侧的状态。 */
@@ -1012,14 +1103,16 @@ async function setMarketingCallback() {
  * 可用商户取后台已登记的号，创建接口一次最多 50 个。
  * 预充值即制券方出资；微信创建接口没有单独的「出资方」展示字段。
  */
-async function createTodayStocks(body = {}) {
+async function createTodayStocks(body = {}, admin) {
+  const orgWallet = require('./orgWallet')
   const pay = wxpay.status()
   if (!pay.apiReady) throw fail(pay.hint, 503)
-  const merchants = await activeMerchantIds()
-  if (!merchants.length) throw fail('请先在商户管理创建并启用商户')
+  const organizationId = await resolveIssueOrg(admin, body)
+  const merchants = await activeMerchantIds(organizationId)
+  if (!merchants.length) throw fail('请先为本公司登记并启用摊位商户')
   if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户，请先停用多余的')
-  const existing = (await listActivities({ status: 'on' })).list
-  if (existing.length && !body.force) throw fail('已有上架档位。确认要再新建今日三档时请带 force')
+  const existing = (await listActivities({ status: 'on', organizationId }, admin)).list
+  if (existing.length && !body.force) throw fail('本公司已有上架档位。确认要再新建今日三档时请带 force')
   const maxCoupons = Math.max(5, Math.round(Number(body.maxCoupons) || 100))
   const { beginStamp, endStamp } = todayWindow()
   const faces = [
@@ -1030,51 +1123,65 @@ async function createTodayStocks(body = {}) {
   const created = []
   for (const face of faces) {
     const fen = face.yuan * 100
-    const stockId = await submitAndActivate(pay, {
-      stock_name: `乐多多${face.yuan}元`,
-      comment: '乐多多直连预充值全场券',
-      belong_merchant: pay.mchId,
-      available_begin_time: beginStamp,
-      available_end_time: endStamp,
-      stock_use_rule: {
-        max_coupons: maxCoupons,
-        max_amount: fen * maxCoupons,
-        max_amount_by_day: fen * maxCoupons,
-        max_coupons_per_user: 1,
-        natural_person_limit: false,
-        prevent_api_abuse: true
-      },
-      pattern_info: {
-        description: `满${((fen + 1) / 100).toFixed(2)}元可用，扫摊位收款码抵扣`
-      },
-      coupon_use_rule: {
-        fixed_normal_coupon: {
-          coupon_amount: fen,
-          transaction_minimum: fen + 1
+    const faceFreeze = fen * maxCoupons
+    const freezeRef = `today_${organizationId}_${face.yuan}_${Date.now()}`
+    await orgWallet.freezeForStock(organizationId, faceFreeze, freezeRef, admin && admin.id, `今日${face.yuan}元档冻结`)
+    let stockId = ''
+    try {
+      stockId = await submitAndActivate(pay, {
+        stock_name: `乐多多${face.yuan}元`,
+        comment: '乐多多直连预充值全场券',
+        belong_merchant: pay.mchId,
+        available_begin_time: beginStamp,
+        available_end_time: endStamp,
+        stock_use_rule: {
+          max_coupons: maxCoupons,
+          max_amount: fen * maxCoupons,
+          max_amount_by_day: fen * maxCoupons,
+          max_coupons_per_user: 1,
+          natural_person_limit: false,
+          prevent_api_abuse: true
         },
-        available_merchants: merchants,
-        combine_use: false
-      },
-      no_cash: false,
-      stock_type: 'NORMAL',
-      out_request_no: `${pay.mchId}${beginStamp.slice(0, 10).replace(/-/g, '')}${face.yuan}${crypto.randomBytes(3).toString('hex')}`
-    })
+        pattern_info: {
+          description: `满${((fen + 1) / 100).toFixed(2)}元可用，扫摊位收款码抵扣`
+        },
+        coupon_use_rule: {
+          fixed_normal_coupon: {
+            coupon_amount: fen,
+            transaction_minimum: fen + 1
+          },
+          available_merchants: merchants,
+          combine_use: false
+        },
+        no_cash: false,
+        stock_type: 'NORMAL',
+        out_request_no: `${pay.mchId}${beginStamp.slice(0, 10).replace(/-/g, '')}${face.yuan}${crypto.randomBytes(3).toString('hex')}`
+      })
+    } catch (err) {
+      await orgWallet.unfreezeForStock(organizationId, faceFreeze, freezeRef, admin && admin.id, `今日${face.yuan}元档失败解冻`)
+      throw err
+    }
     const activity = await saveActivity({
       name: `今日${face.yuan}元券`,
       stockId,
+      organizationId,
+      frozenCent: faceFreeze,
       faceYuan: face.yuan,
       thresholdYuan: (fen + 1) / 100,
       probabilityWeight: face.weight,
       perUserLimit: 1,
+      maxCoupons,
+      maxAmount: fen * maxCoupons,
       displayTitle: `${face.yuan}元优惠`,
       displayHint: '扫摊位收款码自动抵扣',
       stallMchids: merchants,
       wxStatus: 'running',
-      status: 'on'
+      status: 'on',
+      meta: { freezeRef }
     })
     created.push({ stockId, faceYuan: face.yuan, activityId: activity.id })
   }
-  return { ok: true, created, merchantCount: merchants.length, begin: beginStamp, end: endStamp }
+  return { ok: true, created, organizationId, merchantCount: merchants.length, begin: beginStamp, end: endStamp }
 }
 
 function stockNameOf(raw) {
@@ -1111,9 +1218,11 @@ async function submitAndActivate(pay, payload) {
  * 按后台填写的基本字段创建并激活一个预充值全场券。
  * 营销经费固定预充值：免充值不能跨摊位，也不能改成平台事后向摊位扣款。
  */
-async function createStock(body = {}) {
+async function createStock(body = {}, admin) {
+  const orgWallet = require('./orgWallet')
   const pay = wxpay.status()
   if (!pay.apiReady) throw fail(pay.hint, 503)
+  const organizationId = await resolveIssueOrg(admin, body)
   const stockName = stockNameOf(body.stockName || body.stock_name || body.name)
   const description = String(body.description || '').trim()
   if (!description) throw fail('请填写使用说明')
@@ -1134,13 +1243,18 @@ async function createStock(body = {}) {
   if (end.ms <= begin.ms) throw fail('结束时间必须晚于开始时间')
   if (end.ms - begin.ms > 90 * 24 * 60 * 60 * 1000) throw fail('可用时间最长 90 天')
   if (begin.ms > Date.now() + 365 * 24 * 60 * 60 * 1000) throw fail('不能创建 365 天后才开始的批次')
+  const allowed = await activeMerchantIds(organizationId)
   const picked = parseStallList(body.mchids || body.availableMerchants || body.stallMchids)
-  const merchants = picked.length ? picked : await activeMerchantIds()
-  if (!merchants.length) throw fail('请先在商户管理登记并启用摊位已有的商户号')
+  const merchants = picked.length ? picked.filter((id) => allowed.indexOf(id) >= 0) : allowed
+  if (picked.length && merchants.length !== picked.length) throw fail('只能选择本公司已启用的摊位商户号')
+  if (!merchants.length) throw fail('请先为本公司登记并启用摊位商户号')
   if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户')
   merchants.forEach((id) => {
     if (!/^\d{8,20}$/.test(id)) throw fail(`可用商户号无效：${id}`)
   })
+  const freezeCent = faceFen * maxCoupons
+  const freezeRef = `stock_pending_${organizationId}_${Date.now()}`
+  await orgWallet.freezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, `建批冻结 ${stockName}`)
   const comment = String(body.comment || '').trim().slice(0, 60)
   const payload = {
     stock_name: stockName,
@@ -1168,10 +1282,18 @@ async function createStock(body = {}) {
     out_request_no: `${pay.mchId}${begin.stamp.slice(0, 10).replace(/-/g, '')}${crypto.randomBytes(4).toString('hex')}`
   }
   if (comment) payload.comment = comment
-  const stockId = await submitAndActivate(pay, payload)
+  let stockId = ''
+  try {
+    stockId = await submitAndActivate(pay, payload)
+  } catch (err) {
+    await orgWallet.unfreezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, '微信建批失败解冻')
+    throw err
+  }
   const activity = await saveActivity({
     name: stockName,
     stockId,
+    organizationId,
+    frozenCent: freezeCent,
     faceYuan: faceFen / 100,
     thresholdYuan: thresholdFen / 100,
     probabilityWeight: Math.max(0, Math.round(Number(body.probabilityWeight) || 100)),
@@ -1187,17 +1309,19 @@ async function createStock(body = {}) {
     stallMchids: merchants,
     wxStatus: 'running',
     status: 'on',
-    meta: { description, comment, noCash: false }
+    meta: { description, comment, noCash: false, freezeRef }
   })
   return {
     ok: true,
     stockId,
     activityId: activity.id,
+    organizationId,
     noCash: false,
     merchantCount: merchants.length,
     begin: begin.stamp,
     end: end.stamp,
-    maxAmountFen: faceFen * maxCoupons
+    maxAmountFen: faceFen * maxCoupons,
+    frozenYuan: freezeCent / 100
   }
 }
 
@@ -1209,6 +1333,7 @@ module.exports = {
   saveMerchant,
   saveMerchantsBulk,
   removeMerchant,
+  releaseActivityRemain,
   todayOffer,
   prepareClaim,
   confirmClaim,

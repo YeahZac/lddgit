@@ -13,6 +13,7 @@ const OPS_ORG_NAME = '乐多多'
 const MODULES = [
   { key: 'overview', group: '工作台', label: '工作台' },
   { key: 'wxCoupons', group: '运营商管理', label: '发券统计 / 微信发券' },
+  { key: 'wxWallet', group: '运营商管理', label: '钱包与充值' },
   { key: 'bendMerchants', group: '运营商管理', label: '摊位商户' },
   { key: 'bendCoupons', group: '运营商管理', label: '门店发券' },
   { key: 'coupons', group: '乐豆', label: '首页消费券' },
@@ -37,18 +38,18 @@ const MODULES = [
 
 const CONTENT_KEYS = ['home', 'banners', 'articles', 'materials', 'steps', 'goods', 'coupons', 'checkin', 'lottery', 'draws']
 /** 公司数据展示权限可选栏目（无投票/活动；对齐本后台实际模块） */
-const BEND_DATA_MODULE_KEYS = ['bendMerchants', 'bendCoupons', 'users']
+const BEND_DATA_MODULE_KEYS = ['bendMerchants', 'bendCoupons', 'users', 'wxCoupons', 'wxWallet']
 const ALL_MODULE_KEYS = MODULES.map((item) => item.key)
 
 const BUILTIN_ROLES = {
   super_admin: { name: '超级管理员', modules: ALL_MODULE_KEYS },
   ops: {
     name: '运营',
-    modules: ALL_MODULE_KEYS.filter((key) => key !== 'staff')
+    modules: ALL_MODULE_KEYS.filter((key) => key !== 'staff') // 含 wxCoupons、wxWallet
   },
   company: {
     name: '公司管理员',
-    modules: ['overview', 'bendMerchants', 'bendCoupons', 'users', 'bendUsers', 'bendStaff']
+    modules: ['overview', 'wxCoupons', 'wxWallet', 'bendMerchants', 'bendCoupons', 'users', 'bendUsers', 'bendStaff']
   }
 }
 
@@ -164,6 +165,10 @@ async function getOrganization(id) {
     brief: row.brief || '',
     contact: row.contact || '',
     phone: row.phone || '',
+    invoiceTitle: row.invoice_title || '',
+    taxNo: row.tax_no || '',
+    bankName: row.bank_name || '',
+    bankAccount: row.bank_account || '',
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at)
   }
@@ -357,9 +362,22 @@ async function updateOrganization(id, body, actor) {
   const brief = body.brief != null ? String(body.brief || '').trim().slice(0, 255) : org.brief
   const contact = body.contact != null ? String(body.contact || '').trim().slice(0, 40) : org.contact
   const phone = body.phone != null ? String(body.phone || '').trim().slice(0, 20) : org.phone
+  const invoiceTitle = body.invoiceTitle != null || body.invoice_title != null
+    ? String(body.invoiceTitle || body.invoice_title || '').trim().slice(0, 120)
+    : org.invoiceTitle
+  const taxNo = body.taxNo != null || body.tax_no != null
+    ? String(body.taxNo || body.tax_no || '').trim().slice(0, 40)
+    : org.taxNo
+  const bankName = body.bankName != null || body.bank_name != null
+    ? String(body.bankName || body.bank_name || '').trim().slice(0, 80)
+    : org.bankName
+  const bankAccount = body.bankAccount != null || body.bank_account != null
+    ? String(body.bankAccount || body.bank_account || '').trim().slice(0, 40)
+    : org.bankAccount
   await q(
-    'UPDATE cms_organization SET name=?, status=?, logo=?, brief=?, contact=?, phone=?, updated_at=? WHERE id=?',
-    [name, org.isOps ? 'active' : status, logo, brief, contact, phone, Date.now(), org.id]
+    `UPDATE cms_organization SET name=?, status=?, logo=?, brief=?, contact=?, phone=?,
+     invoice_title=?, tax_no=?, bank_name=?, bank_account=?, updated_at=? WHERE id=?`,
+    [name, org.isOps ? 'active' : status, logo, brief, contact, phone, invoiceTitle, taxNo, bankName, bankAccount, Date.now(), org.id]
   )
   return getOrganization(org.id)
 }
@@ -665,6 +683,10 @@ function guard(method, url, admin) {
   if (url.startsWith('/api/admin/wx-coupons')) {
     assertModule(admin, 'wxCoupons')
     return
+  }
+  if (url.startsWith('/api/admin/wallet')) {
+    if (admin.isSuper || (admin.permissions || []).includes('wxWallet') || (admin.permissions || []).includes('wxCoupons')) return
+    throw fail('无权限访问该模块', 403)
   }
   if (url.startsWith('/api/admin/bend-coupons') || url.startsWith('/api/admin/org-qrcode')) {
     assertModule(admin, 'bendCoupons')
