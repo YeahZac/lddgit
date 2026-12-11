@@ -1,0 +1,14 @@
+---
+description: Always commit and push finished work to origin/main without asking
+alwaysApply: true
+---
+
+# Auto push to main
+
+When local code changes are complete for a task (or the user implies work is done), **do not ask** whether to commit or push.
+
+1. Commit relevant changes on `main` with a clear message.
+2. Push to `origin/main` immediately.
+3. Only skip if there is nothing to commit, secrets/credentials would be included, or git push fails (then report the error).
+
+Do not use force push. Do not amend unless the existing amend safety rules allow it.
