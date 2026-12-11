@@ -102,14 +102,14 @@ async function overview(admin) {
           { view: 'wxActs', label: '微信发券' },
           { view: 'bendMerchants', label: '摊位商户' },
           { view: 'bendCoupons', label: '门店发券' },
-          { view: 'bendUsers', label: '运营商公司' },
+          { view: 'bendUsers', label: 'B端公司维护' },
           { view: 'users', label: '小程序用户' }
         ]
       : [
           { view: 'bendMerchants', label: '摊位商户' },
           { view: 'bendCoupons', label: '门店发券' },
           { view: 'users', label: '用户' },
-          { view: 'bendStaff', label: '运营商账号' }
+          { view: 'bendStaff', label: 'B端账号' }
         ]
   }
 }

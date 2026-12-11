@@ -15,8 +15,6 @@ const MODULES = [
   { key: 'wxCoupons', group: '运营商管理', label: '发券统计 / 微信发券' },
   { key: 'bendMerchants', group: '运营商管理', label: '摊位商户' },
   { key: 'bendCoupons', group: '运营商管理', label: '门店发券' },
-  { key: 'bendUsers', group: '运营商管理', label: '运营商公司' },
-  { key: 'bendStaff', group: '运营商管理', label: '运营商账号' },
   { key: 'coupons', group: '乐豆', label: '首页消费券' },
   { key: 'checkin', group: '乐豆', label: '签到' },
   { key: 'steps', group: '乐豆', label: '步数兑换' },
@@ -32,11 +30,14 @@ const MODULES = [
   { key: 'moods', group: '小程序', label: '心情标签' },
   { key: 'memo', group: '小程序', label: '备忘说明' },
   { key: 'users', group: '用户', label: '小程序用户' },
-  { key: 'staff', group: '平台', label: '账号与权限' }
+  { key: 'bendUsers', group: '系统设置', label: 'B端公司维护' },
+  { key: 'bendStaff', group: '系统设置', label: 'B端账号与权限' },
+  { key: 'staff', group: '系统设置', label: '账号与权限' }
 ]
 
 const CONTENT_KEYS = ['home', 'banners', 'articles', 'materials', 'steps', 'goods', 'coupons', 'checkin', 'lottery', 'draws']
-const BEND_DATA_MODULE_KEYS = ['goods', 'coupons', 'lottery', 'draws', 'bendMerchants', 'bendCoupons', 'users', 'wxCoupons']
+/** 公司数据展示权限可选栏目（无投票/活动；对齐本后台实际模块） */
+const BEND_DATA_MODULE_KEYS = ['bendMerchants', 'bendCoupons', 'users']
 const ALL_MODULE_KEYS = MODULES.map((item) => item.key)
 
 const BUILTIN_ROLES = {
@@ -47,7 +48,7 @@ const BUILTIN_ROLES = {
   },
   company: {
     name: '公司管理员',
-    modules: ['overview', 'bendUsers', 'bendStaff', 'bendMerchants', 'bendCoupons', 'users']
+    modules: ['overview', 'bendMerchants', 'bendCoupons', 'users', 'bendUsers', 'bendStaff']
   }
 }
 
@@ -139,6 +140,14 @@ async function setRolePerms(roleId, modules) {
   })
 }
 
+function orgLogoPath(value) {
+  try {
+    return require('./cos').toStoragePath(value).slice(0, 512)
+  } catch (_) {
+    return String(value || '').trim().slice(0, 512)
+  }
+}
+
 async function getOrganization(id) {
   const rows = await q('SELECT * FROM cms_organization WHERE id=? LIMIT 1', [Number(id) || 0])
   const row = rows[0]
@@ -151,6 +160,10 @@ async function getOrganization(id) {
     status: row.status,
     channelCode: row.channel_code || row.code || '',
     qrPath: row.qr_path || '',
+    logo: row.logo || '',
+    brief: row.brief || '',
+    contact: row.contact || '',
+    phone: row.phone || '',
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at)
   }
@@ -340,7 +353,14 @@ async function updateOrganization(id, body, actor) {
   if (!name) throw fail('请填写公司名称')
   const status = body.status != null ? String(body.status) : org.status
   if (status !== 'active' && status !== 'disabled') throw fail('状态无效')
-  await q('UPDATE cms_organization SET name=?, status=?, updated_at=? WHERE id=?', [name, org.isOps ? 'active' : status, Date.now(), org.id])
+  const logo = body.logo != null ? orgLogoPath(body.logo) : org.logo
+  const brief = body.brief != null ? String(body.brief || '').trim().slice(0, 255) : org.brief
+  const contact = body.contact != null ? String(body.contact || '').trim().slice(0, 40) : org.contact
+  const phone = body.phone != null ? String(body.phone || '').trim().slice(0, 20) : org.phone
+  await q(
+    'UPDATE cms_organization SET name=?, status=?, logo=?, brief=?, contact=?, phone=?, updated_at=? WHERE id=?',
+    [name, org.isOps ? 'active' : status, logo, brief, contact, phone, Date.now(), org.id]
+  )
   return getOrganization(org.id)
 }
 
@@ -574,17 +594,28 @@ async function listBendUsers(actor) {
 
 async function createBendUser(body, actor) {
   if (!isOpsAdmin(actor)) throw fail('仅运营组织可新建 B 端公司', 403)
-  const org = await createOrganization({ name: body.organizationName || body.name, code: body.code }, actor)
+  let org = await createOrganization({ name: body.organizationName || body.name, code: body.code }, actor)
+  if (body.logo != null || body.brief != null || body.contact != null || body.phone != null) {
+    org = await updateOrganization(org.id, {
+      logo: body.logo,
+      brief: body.brief,
+      contact: body.contact,
+      phone: body.phone
+    }, actor)
+  }
+  if (!body.username) return { organization: org, admin: null }
   const roleRows = await q('SELECT * FROM cms_role WHERE code=? LIMIT 1', ['company'])
   if (!roleRows[0]) throw fail('缺少公司管理员角色')
   const admin = await createAdmin({
     username: body.username,
     password: body.password,
-    displayName: body.displayName || body.organizationName,
+    displayName: body.displayName || body.organizationName || org.name,
     roleId: Number(body.roleId || roleRows[0].id),
     organizationId: org.id,
-    bendDataScope: 'company',
-    bendCompanyModules: BEND_DATA_MODULE_KEYS.slice()
+    bendDataScope: body.bendDataScope || 'company',
+    bendCompanyModules: Array.isArray(body.bendCompanyModules) && body.bendCompanyModules.length
+      ? body.bendCompanyModules
+      : BEND_DATA_MODULE_KEYS.slice()
   }, actor)
   return { organization: org, admin }
 }
@@ -644,8 +675,10 @@ function guard(method, url, admin) {
     return
   }
   if (url === '/api/admin/upload' || url === '/api/admin/media/remove') {
-    if (!isOpsAdmin(admin)) throw fail('公司账号不能改全站图片', 403)
-    return
+    if (isOpsAdmin(admin)) return
+    const perms = admin.permissions || []
+    if (perms.includes('bendUsers') || perms.includes('staff') || perms.includes('bendStaff')) return
+    throw fail('无权限上传图片', 403)
   }
   if (url === '/api/admin/catalog' && method === 'GET' && !isOpsAdmin(admin)) throw fail('无权限访问该模块', 403)
   if (url === '/api/admin/catalog' && method === 'PUT') {

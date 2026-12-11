@@ -6,7 +6,7 @@
     overview: '工作台',
     wxBoard: '发券统计', wxActs: '微信发券', wxNotify: '核销回调', wxCoupons: '发券统计',
     bendMerchants: '摊位商户', bendCoupons: '门店发券',
-    bendUsers: '运营商公司', bendStaff: '运营商账号',
+    bendUsers: 'B端公司维护', bendStaff: 'B端账号与权限',
     home: '首页文案', banners: '轮播', articles: '文章', materials: '物料', mine: '我的页',
     blessings: '祝福模板', moods: '心情标签', memo: '备忘说明',
     coupons: '首页消费券', checkin: '签到', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖', draws: '中奖记录',
@@ -35,10 +35,11 @@
     lottery: '消耗、每日次数与奖品。',
     draws: '已抽出的记录。',
     users: '点开一行可看备忘、心情与订单。',
-    bendUsers: '开通公司并分配渠道码。',
-    bendStaff: '公司侧可登录后台的账号。',
-    staff: '平台角色与菜单可见范围。'
+    bendUsers: '维护合作公司资料与登录账号；公司名建议与短信报备一致。',
+    bendStaff: '各公司后台账号；公司数据可见范围由「仅自己 / 勾选栏目」决定。',
+    staff: '平台运营角色与登录账号；控制菜单可见范围。'
   }
+  const BEND_DATA_KEYS = ['bendMerchants', 'bendCoupons', 'users']
   const HOME_FIELDS = {
     searchPlaceholder: { label: '搜索框提示', hint: '首页搜索框灰色提示文字', wide: true },
     brandMark: { label: '品牌角标', hint: '通常一个字，如「乐」', narrow: true },
@@ -83,12 +84,17 @@
       key: 'ops',
       label: '运营商管理',
       icon: 'org',
-      children: ['wxBoard', 'wxActs', 'bendMerchants', 'bendCoupons', 'bendUsers', 'bendStaff']
+      children: ['wxBoard', 'wxActs', 'bendMerchants', 'bendCoupons']
     },
     { key: 'mini', label: '小程序', icon: 'phone', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
     { key: 'beans', label: '乐豆', icon: 'bean', children: ['coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws'] },
     { key: 'users', label: '小程序用户', icon: 'users', solo: true },
-    { key: 'staff', label: '账号与权限', icon: 'shield', solo: true }
+    {
+      key: 'system',
+      label: '系统设置',
+      icon: 'shield',
+      children: ['bendUsers', 'bendStaff', 'staff']
+    }
   ]
   const VIEW_ICON = {
     overview: 'home', wxBoard: 'board', wxActs: 'batch', wxNotify: 'bell', bendMerchants: 'shop',
@@ -133,7 +139,9 @@
   let moduleCatalog = []
   let doc = null
   let view = 'overview'
-  let openGroups = { ops: true, mini: false, beans: false }
+  let openGroups = { ops: true, mini: false, beans: false, system: true }
+  let bendOrgCache = []
+  let bendStaffCache = []
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
   let bendMerchantCache = []
@@ -381,9 +389,12 @@
       ['wxBoard', '看今天领取、核销和补贴'],
       ['wxActs', '创建微信代金券批次'],
       ['bendMerchants', '登记摊位已有商户号'],
-      ['bendCoupons', '发门店券'],
-      ['bendUsers', '开通运营商公司'],
-      ['bendStaff', '给运营商加人']
+      ['bendCoupons', '发门店券']
+    ]},
+    { title: '系统设置', items: [
+      ['bendUsers', '维护 B 端公司资料'],
+      ['bendStaff', '开 B 端登录账号'],
+      ['staff', '运营角色与权限']
     ]},
     { title: '小程序与乐豆', items: [
       ['users', '查看小程序用户'],
@@ -392,6 +403,49 @@
       ['lottery', '改抽奖']
     ]}
   ]
+
+  function bendScopeText(user) {
+    if (!user) return '仅自己'
+    if (user.bendDataScope === 'company' && (user.bendCompanyModules || []).length) {
+      return (user.bendCompanyModules || []).map((key) => {
+        const hit = moduleCatalog.find((item) => item.key === key)
+        return hit ? hit.label : key
+      }).join('、')
+    }
+    return '仅自己'
+  }
+
+  function bendScopeControls(selectedModules) {
+    const selected = new Set(selectedModules || [])
+    const selfOn = !selected.size
+    const boxes = BEND_DATA_KEYS.map((key) => {
+      const hit = moduleCatalog.find((item) => item.key === key)
+      const label = hit ? hit.label : key
+      return `<label class="check-pill"><input type="checkbox" data-bend="${key}" ${selected.has(key) ? 'checked' : ''} /><span>${field(label)}</span></label>`
+    }).join('')
+    return `
+      <div class="scope-box">
+        <div class="scope-title">公司数据展示权限 <em>*</em></div>
+        <p class="hint">与下方栏目互斥：选「仅自己」则清空栏目；勾选任一栏目则取消「仅自己」，可看本公司对应数据。本后台无投票/活动栏目。</p>
+        <label class="check-pill"><input type="radio" name="bendScopeSelf" id="bendScopeSelf" ${selfOn ? 'checked' : ''} /><span>仅自己创建的数据</span></label>
+        <div class="scope-mods">${boxes}</div>
+      </div>`
+  }
+
+  function syncBendScopeUi(root) {
+    const box = root || document
+    const self = box.querySelector('#bendScopeSelf')
+    const mods = [...box.querySelectorAll('[data-bend]')]
+    if (!self || !mods.length) return
+    const any = mods.some((input) => input.checked)
+    if (document.activeElement === self || (self.checked && !any)) {
+      mods.forEach((input) => { input.checked = false })
+      self.checked = true
+      return
+    }
+    if (any) self.checked = false
+    else self.checked = true
+  }
 
   async function renderOverview() {
     const data = await api('/api/admin/overview')
@@ -909,47 +963,84 @@
 
   async function renderBendUsers() {
     const data = await api('/api/admin/bend-users')
-    const rows = (data.list || []).map((item) => `
-      <tr>
-        <td>${field(item.organization.name)}</td>
-        <td>${field(item.organization.channelCode || item.organization.code)}</td>
-        <td>${field(item.organization.status === 'active' ? '正常' : '停用')}</td>
-        <td>${(item.staff || []).map((user) => field(user.username)).join('、') || '—'}</td>
+    bendOrgCache = data.list || []
+    const rows = bendOrgCache.map((item) => {
+      const org = item.organization || {}
+      const accounts = (item.staff || []).map((user) => field(user.username)).join('、') || '未建账号'
+      const logo = org.logo ? `<img class="thumb org-logo" src="${field(displayImage(org.logo))}" alt="" />` : '<div class="img-empty org-logo">无</div>'
+      return `<tr>
         <td>
-          ${item.organization.isOps ? '' : `<button class="ghost" type="button" data-org-qr="${item.organization.id}">渠道码</button>`}
-          ${item.organization.isOps ? '' : `<button class="danger" type="button" data-del-org="${item.organization.id}">删除</button>`}
+          <div class="org-cell">${logo}<div>
+            <strong>${field(org.name)}</strong>
+            <div class="hint">#${org.id}-${field(org.code)}</div>
+            ${org.brief ? `<div class="hint">${field(org.brief)}</div>` : ''}
+          </div></div>
         </td>
-      </tr>`).join('')
+        <td>${accounts}</td>
+        <td>${field(org.contact || '—')}<div class="hint">${field(org.phone || '')}</div></td>
+        <td><span class="tag ${org.status === 'active' ? 'ok' : ''}">${org.status === 'active' ? '启用' : '停用'}</span></td>
+        <td>
+          <button class="ghost" type="button" data-edit-org="${org.id}">编辑资料</button>
+          <button class="ghost" type="button" data-org-qr="${org.id}">渠道码</button>
+          <button class="danger" type="button" data-del-org="${org.id}">删除组织</button>
+        </td>
+      </tr>`
+    }).join('')
     host().innerHTML = `
-      ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openCreateBend">开通公司</button></div>` : ''}
-      <div class="panel" style="padding:0;overflow:auto">
-        <table><thead><tr><th>公司</th><th>渠道码</th><th>状态</th><th>账号</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="5">还没有公司</td></tr>'}</tbody></table>
-      </div>`
+      <div class="table-card">
+        <div class="table-head">
+          <div>
+            <h2>B端公司维护</h2>
+            <p class="hint" style="margin:4px 0 0">维护合作组织与后台登录归属。可编辑 Logo、简介与联系方式；无投票/活动能力。</p>
+          </div>
+          ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? '<button class="primary" type="button" id="openCreateBend">开通公司账号</button>' : ''}
+        </div>
+        <table>
+          <thead><tr><th>公司/组织</th><th>后台账号</th><th>联系方式</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="5">还没有公司。点右上角开通。</td></tr>'}</tbody>
+        </table>
+      </div>
+      <template id="bendOrgCache">${field(JSON.stringify(bendOrgCache))}</template>`
   }
 
   async function renderBendStaff() {
     const [staff, orgs, roles] = await Promise.all([
       api('/api/admin/staff?kind=bend'), api('/api/admin/organizations'), api('/api/admin/roles')
     ])
-    const rows = (staff.list || []).map((user) => `
+    bendStaffCache = staff.list || []
+    const rows = bendStaffCache.map((user) => `
       <tr>
-        <td>${field(user.username)}</td><td>${field(user.displayName)}</td><td>${field(user.organizationName)}</td>
-        <td>${field(user.roleName)}</td><td>${user.status === 'active' ? '正常' : '停用'}</td>
+        <td>${field(user.username)}</td>
+        <td>${field(user.displayName)}</td>
+        <td>${field(user.organizationName)}</td>
+        <td>${field(user.roleName)}</td>
+        <td>${field(bendScopeText(user))}</td>
+        <td><span class="tag ${user.status === 'active' ? 'ok' : ''}">${user.status === 'active' ? '启用' : '停用'}</span></td>
+        <td>${user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : '—'}</td>
         <td>
+          <button class="ghost" type="button" data-edit-staff="${user.id}">编辑</button>
           <button class="ghost" type="button" data-off-user="${user.id}" data-status="${user.status==='active'?'disabled':'active'}">${user.status==='active'?'停用':'启用'}</button>
           <button class="danger" type="button" data-del-user="${user.id}">删除</button>
         </td>
       </tr>`).join('')
     host().innerHTML = `
-      <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openCreateStaff">添加账号</button></div>
-      <div class="panel" style="padding:0;overflow:auto">
-        <table><thead><tr><th>账号</th><th>姓名</th><th>公司</th><th>角色</th><th>状态</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="6">还没有 B 端账号</td></tr>'}</tbody></table>
+      <div class="table-card">
+        <div class="table-head">
+          <div>
+            <h2>B端账号与权限</h2>
+            <p class="hint" style="margin:4px 0 0">管理各合作公司登录账号；「公司数据权限」决定看仅自己还是本公司勾选栏目。</p>
+          </div>
+          <button class="primary" type="button" id="openCreateStaff">新建账号</button>
+        </div>
+        <table>
+          <thead><tr><th>用户名</th><th>显示名</th><th>组织</th><th>角色</th><th>公司数据权限</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="8">还没有 B 端账号</td></tr>'}</tbody>
+        </table>
       </div>
       <template id="staffMeta">${field(JSON.stringify({
         orgs: (orgs.list || []).filter((org) => !org.isOps),
-        roles: (roles.list || []).filter((role) => role.code !== 'super_admin')
+        roles: (roles.list || []).filter((role) => role.code !== 'super_admin'),
+        staff: bendStaffCache
       }))}</template>`
   }
 
@@ -957,21 +1048,47 @@
     const [roles, staff] = await Promise.all([api('/api/admin/roles'), api('/api/admin/staff?kind=ops')])
     const roleRows = (roles.list || []).map((role) => `
       <tr>
-        <td>${field(role.name)}${role.builtin ? '（内置）' : ''}</td>
-        <td>${(role.modules || []).map((key) => { const hit = moduleCatalog.find((item) => item.key === key); return hit ? hit.label : key }).join('、')}</td>
-        <td>${role.builtin ? '' : `<button class="danger" type="button" data-del-role="${role.id}">删除</button>`}</td>
+        <td>${field(role.name)}${role.builtin ? '（内置）' : ''}<div class="hint">${field(role.code)}</div></td>
+        <td>${(role.modules || []).map((key) => { const hit = moduleCatalog.find((item) => item.key === key); return hit ? hit.label : key }).join('、') || '—'}</td>
+        <td>
+          ${role.builtin && role.code === 'super_admin' ? '' : `<button class="ghost" type="button" data-edit-role="${role.id}">编辑</button>`}
+          ${role.builtin ? '' : `<button class="danger" type="button" data-del-role="${role.id}">删除</button>`}
+        </td>
       </tr>`).join('')
     const userRows = (staff.list || []).map((user) => `
-      <tr><td>${field(user.username)}</td><td>${field(user.displayName)}</td><td>${field(user.roleName)}</td><td>${user.isSuper ? '是' : ''}</td></tr>`).join('')
+      <tr>
+        <td>${field(user.username)}</td>
+        <td>${field(user.displayName)}</td>
+        <td>${field(user.roleName)}</td>
+        <td>${user.isSuper ? '<span class="tag ok">超管</span>' : '—'}</td>
+        <td><span class="tag ${user.status === 'active' ? 'ok' : ''}">${user.status === 'active' ? '启用' : '停用'}</span></td>
+        <td>${user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : '—'}</td>
+        <td>
+          ${user.isSuper ? '' : `<button class="ghost" type="button" data-edit-ops="${user.id}">编辑</button>
+          <button class="danger" type="button" data-del-user="${user.id}">删除</button>`}
+        </td>
+      </tr>`).join('')
     host().innerHTML = `
-      <div class="tools" style="margin:0 0 12px"><button class="primary" type="button" id="openCreateRole">添加角色</button></div>
-      <div class="panel" style="padding:0;overflow:auto;margin-bottom:16px">
-        <table><thead><tr><th>角色</th><th>权限</th><th></th></tr></thead><tbody>${roleRows}</tbody></table>
+      <div class="tools">
+        <button class="primary" type="button" id="openCreateRole">添加角色</button>
+        <button class="ghost" type="button" id="openCreateOps">新建运营账号</button>
       </div>
-      <div class="panel" style="padding:0;overflow:auto">
-        <table><thead><tr><th>账号</th><th>姓名</th><th>角色</th><th>超管</th></tr></thead>
-        <tbody>${userRows || '<tr><td colspan="4">还没有运营账号</td></tr>'}</tbody></table>
-      </div>`
+      <div class="table-card" style="margin-bottom:12px">
+        <div class="table-head"><h2>角色与菜单权限</h2></div>
+        <table><thead><tr><th>角色</th><th>可访问模块</th><th></th></tr></thead><tbody>${roleRows}</tbody></table>
+      </div>
+      <div class="table-card">
+        <div class="table-head"><h2>运营后台账号</h2></div>
+        <table>
+          <thead><tr><th>用户名</th><th>显示名</th><th>角色</th><th>超管</th><th>状态</th><th>最近登录</th><th></th></tr></thead>
+          <tbody>${userRows || '<tr><td colspan="7">还没有运营账号</td></tr>'}</tbody>
+        </table>
+      </div>
+      <template id="opsMeta">${field(JSON.stringify({
+        roles: (roles.list || []).filter((role) => role.code !== 'super_admin'),
+        allRoles: roles.list || [],
+        staff: staff.list || []
+      }))}</template>`
   }
 
   function readTable() {
@@ -1731,22 +1848,130 @@
     }
 
     if (t.id === 'openCreateBend') {
-      openModal(`<div class="modal"><header><h2>开通 B 端公司</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal wide"><header><h2>开通公司账号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <label>公司名称</label><input id="bendOrgName" class="field" />
-          <label>登录账号</label><input id="bendUser" class="field" />
-          <label>初始密码</label><input id="bendPass" class="field" type="password" />
+          <div class="grid-2">
+            <div><label>公司名称</label><input id="bendOrgName" class="field" /></div>
+            <div><label>联系人</label><input id="bendContact" class="field" /></div>
+            <div><label>手机号</label><input id="bendPhone" class="field" /></div>
+            <div><label>状态</label><select id="bendStatus" class="field"><option value="active">启用</option><option value="disabled">停用</option></select></div>
+          </div>
+          <label>简介</label><textarea id="bendBrief" class="field" rows="2"></textarea>
+          <label>公司 Logo</label>
+          <div class="img-cell" id="bendLogoCell">
+            <div class="img-empty">无图</div>
+            <div class="img-actions">
+              <button class="ghost" type="button" data-upload-org-logo>上传</button>
+              <button class="danger" type="button" data-clear-org-logo>清除</button>
+            </div>
+            <input type="hidden" id="bendLogo" value="" />
+          </div>
+          <div class="grid-2" style="margin-top:12px">
+            <div><label>登录账号（可留空，稍后再建）</label><input id="bendUser" class="field" /></div>
+            <div><label>初始密码</label><input id="bendPass" class="field" type="password" /></div>
+          </div>
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBend">开通</button></footer></div>`)
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBend">保存</button></footer></div>`)
       return
     }
     if (t.id === 'submitBend') {
-      api('/api/admin/bend-users', 'POST', {
+      const username = document.getElementById('bendUser').value.trim()
+      const payload = {
         organizationName: document.getElementById('bendOrgName').value,
-        username: document.getElementById('bendUser').value,
-        password: document.getElementById('bendPass').value
+        contact: document.getElementById('bendContact').value,
+        phone: document.getElementById('bendPhone').value,
+        brief: document.getElementById('bendBrief').value,
+        logo: document.getElementById('bendLogo').value,
+        username: username || undefined,
+        password: document.getElementById('bendPass').value || undefined
+      }
+      api('/api/admin/bend-users', 'POST', payload)
+        .then(async (data) => {
+          const orgId = data.organization && data.organization.id
+          const status = document.getElementById('bendStatus').value
+          if (orgId && status === 'disabled') {
+            await api('/api/admin/organizations/update', 'POST', { id: orgId, status })
+          }
+          closeModal()
+          return renderBendUsers()
+        })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.editOrg) {
+      const id = Number(t.dataset.editOrg)
+      const hit = bendOrgCache.find((item) => Number(item.organization.id) === id)
+      const org = (hit && hit.organization) || {}
+      const logoSrc = org.logo ? displayImage(org.logo) : ''
+      openModal(`<div class="modal wide"><header><h2>编辑公司资料</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <div class="grid-2">
+            <div><label>公司名称</label><input id="editOrgName" class="field" value="${field(org.name)}" /></div>
+            <div><label>状态</label><select id="editOrgStatus" class="field"><option value="active" ${org.status==='active'?'selected':''}>启用</option><option value="disabled" ${org.status!=='active'?'selected':''}>停用</option></select></div>
+            <div><label>联系人</label><input id="editOrgContact" class="field" value="${field(org.contact || '')}" /></div>
+            <div><label>手机号</label><input id="editOrgPhone" class="field" value="${field(org.phone || '')}" /></div>
+          </div>
+          <label>简介</label><textarea id="editOrgBrief" class="field" rows="2">${field(org.brief || '')}</textarea>
+          <label>公司 Logo</label>
+          <div class="img-cell" id="editLogoCell">
+            ${logoSrc ? `<img class="thumb" src="${field(logoSrc)}" />` : '<div class="img-empty">无图</div>'}
+            <div class="img-actions">
+              <button class="ghost" type="button" data-upload-org-logo>上传</button>
+              <button class="danger" type="button" data-clear-org-logo>清除</button>
+            </div>
+            <input type="hidden" id="editOrgLogo" value="${field(org.logo || '')}" />
+          </div>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitEditOrg" data-id="${id}">保存资料</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitEditOrg') {
+      api('/api/admin/organizations/update', 'POST', {
+        id: Number(t.dataset.id),
+        name: document.getElementById('editOrgName').value,
+        status: document.getElementById('editOrgStatus').value,
+        contact: document.getElementById('editOrgContact').value,
+        phone: document.getElementById('editOrgPhone').value,
+        brief: document.getElementById('editOrgBrief').value,
+        logo: document.getElementById('editOrgLogo').value
       }).then(() => { closeModal(); return renderBendUsers() })
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.uploadOrgLogo != null || t.hasAttribute('data-upload-org-logo')) {
+      uploadImage('orgs').then((data) => {
+        const saved = toStoragePath(data.path || data.url || '') || (data.path || data.url || '')
+        const input = document.getElementById('editOrgLogo') || document.getElementById('bendLogo')
+        const cell = document.getElementById('editLogoCell') || document.getElementById('bendLogoCell')
+        if (input) input.value = saved
+        if (cell) {
+          const preview = displayImage(saved)
+          let img = cell.querySelector('img')
+          const empty = cell.querySelector('.img-empty')
+          if (!img) {
+            img = document.createElement('img')
+            img.className = 'thumb'
+            if (empty) empty.replaceWith(img)
+            else cell.insertBefore(img, cell.firstChild)
+          }
+          img.src = preview
+        }
+      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+    if (t.dataset.clearOrgLogo != null || t.hasAttribute('data-clear-org-logo')) {
+      const input = document.getElementById('editOrgLogo') || document.getElementById('bendLogo')
+      const cell = document.getElementById('editLogoCell') || document.getElementById('bendLogoCell')
+      if (input) input.value = ''
+      if (cell) {
+        const img = cell.querySelector('img')
+        if (img) {
+          const empty = document.createElement('div')
+          empty.className = 'img-empty'
+          empty.textContent = '无图'
+          img.replaceWith(empty)
+        }
+      }
       return
     }
     if (t.dataset.orgQr) {
@@ -1764,67 +1989,133 @@
       return
     }
     if (t.dataset.delOrg) {
-      if (!confirm('确认删除该公司？')) return
+      if (!confirm('确认删除该公司？其下账号也会删除。')) return
       api('/api/admin/organizations/remove', 'POST', { id: Number(t.dataset.delOrg) })
         .then(() => renderBendUsers()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
 
-    if (t.id === 'openCreateStaff') {
-      let meta = { orgs: [], roles: [] }
+    if (t.id === 'openCreateStaff' || t.dataset.editStaff) {
+      let meta = { orgs: [], roles: [], staff: [] }
       try { meta = JSON.parse(document.getElementById('staffMeta').innerHTML) } catch (_) {}
-      openModal(`<div class="modal wide"><header><h2>添加 B 端账号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      const editing = t.dataset.editStaff ? meta.staff.find((user) => Number(user.id) === Number(t.dataset.editStaff)) : null
+      openModal(`<div class="modal wide"><header><h2>${editing ? '编辑' : '新建'} B 端账号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <label>公司</label><select id="staffOrg" class="field">${meta.orgs.map((org)=>`<option value="${org.id}">${field(org.name)}</option>`).join('')}</select>
-          <label>角色</label><select id="staffRole" class="field">${meta.roles.map((role)=>`<option value="${role.id}">${field(role.name)}</option>`).join('')}</select>
-          <label>姓名</label><input id="staffName" class="field" />
-          <label>账号</label><input id="staffUser" class="field" />
-          <label>密码</label><input id="staffPass" class="field" type="password" />
-          <label>公司数据权限</label>
-          <div>${checks('bend', [], ['goods','coupons','lottery','draws','bendMerchants','bendCoupons','users','wxCoupons'])}</div>
+          <div class="grid-2">
+            <div><label>用户名</label><input id="staffUser" class="field" value="${field(editing ? editing.username : '')}" ${editing ? 'disabled' : ''} /></div>
+            <div><label>显示名</label><input id="staffName" class="field" value="${field(editing ? editing.displayName : '')}" /></div>
+            <div><label>角色</label><select id="staffRole" class="field">${meta.roles.map((role)=>`<option value="${role.id}" ${editing && Number(editing.roleId)===Number(role.id)?'selected':''}>${field(role.name)}</option>`).join('')}</select></div>
+            <div><label>状态</label><select id="staffStatus" class="field"><option value="active" ${!editing || editing.status==='active'?'selected':''}>启用</option><option value="disabled" ${editing && editing.status!=='active'?'selected':''}>停用</option></select></div>
+          </div>
+          <label>所属组织</label>
+          <select id="staffOrg" class="field">${meta.orgs.map((org)=>`<option value="${org.id}" ${editing && Number(editing.organizationId)===Number(org.id)?'selected':''}>${field(org.name)}</option>`).join('')}</select>
+          ${bendScopeControls(editing ? editing.bendCompanyModules : [])}
+          <label>密码${editing ? '（留空不改）' : '（新建必填）'}</label>
+          <input id="staffPass" class="field" type="password" />
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitStaff">添加</button></footer></div>`)
+        <footer><button class="ghost" type="button" data-close-modal>关闭</button><button class="primary" type="button" id="submitStaff" data-id="${editing ? editing.id : ''}">保存账号</button></footer></div>`)
       return
     }
     if (t.id === 'submitStaff') {
       const modules = [...document.querySelectorAll('[data-bend]:checked')].map((input) => input.dataset.bend)
-      api('/api/admin/staff', 'POST', {
+      const self = document.getElementById('bendScopeSelf')
+      const id = t.dataset.id
+      const body = {
         organizationId: Number(document.getElementById('staffOrg').value),
         roleId: Number(document.getElementById('staffRole').value),
         displayName: document.getElementById('staffName').value,
-        username: document.getElementById('staffUser').value,
-        password: document.getElementById('staffPass').value,
-        bendDataScope: modules.length ? 'company' : 'self',
-        bendCompanyModules: modules
-      }).then(() => { closeModal(); return renderBendStaff() })
+        status: document.getElementById('staffStatus').value,
+        bendDataScope: (self && self.checked) || !modules.length ? 'self' : 'company',
+        bendCompanyModules: (self && self.checked) ? [] : modules,
+        password: document.getElementById('staffPass').value || undefined
+      }
+      const req = id
+        ? api('/api/admin/staff/update', 'POST', { id: Number(id), ...body })
+        : api('/api/admin/staff', 'POST', {
+            ...body,
+            username: document.getElementById('staffUser').value,
+            password: document.getElementById('staffPass').value
+          })
+      req.then(() => { closeModal(); return renderBendStaff() })
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
     if (t.dataset.offUser) {
+      const refresh = view === 'staff' ? renderStaff : renderBendStaff
       api('/api/admin/staff/update', 'POST', { id: Number(t.dataset.offUser), status: t.dataset.status })
-        .then(() => renderBendStaff()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => refresh()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
     if (t.dataset.delUser) {
+      if (!confirm('确认删除该账号？')) return
+      const refresh = view === 'staff' ? renderStaff : renderBendStaff
       api('/api/admin/staff/remove', 'POST', { id: Number(t.dataset.delUser) })
-        .then(() => renderBendStaff()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => refresh()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
 
-    if (t.id === 'openCreateRole') {
-      openModal(`<div class="modal wide"><header><h2>添加角色</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+    if (t.id === 'openCreateOps' || t.dataset.editOps) {
+      let meta = { roles: [], staff: [] }
+      try { meta = JSON.parse(document.getElementById('opsMeta').innerHTML) } catch (_) {}
+      const editing = t.dataset.editOps ? meta.staff.find((user) => Number(user.id) === Number(t.dataset.editOps)) : null
+      openModal(`<div class="modal"><header><h2>${editing ? '编辑' : '新建'}运营账号</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <label>角色名称</label><input id="roleName" class="field" />
-          <div style="margin-top:12px">${checks('role', [])}</div>
+          <div class="grid-2">
+            <div><label>用户名</label><input id="opsUser" class="field" value="${field(editing ? editing.username : '')}" ${editing ? 'disabled' : ''} /></div>
+            <div><label>显示名</label><input id="opsName" class="field" value="${field(editing ? editing.displayName : '')}" /></div>
+          </div>
+          <label>角色</label>
+          <select id="opsRole" class="field">${meta.roles.map((role)=>`<option value="${role.id}" ${editing && Number(editing.roleId)===Number(role.id)?'selected':''}>${field(role.name)}</option>`).join('')}</select>
+          <label>状态</label>
+          <select id="opsStatus" class="field"><option value="active" ${!editing || editing.status==='active'?'selected':''}>启用</option><option value="disabled" ${editing && editing.status!=='active'?'selected':''}>停用</option></select>
+          <label>密码${editing ? '（留空不改）' : ''}</label>
+          <input id="opsPass" class="field" type="password" />
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitRole">添加</button></footer></div>`)
+        <footer><button class="ghost" type="button" data-close-modal>关闭</button><button class="primary" type="button" id="submitOps" data-id="${editing ? editing.id : ''}">保存</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitOps') {
+      const id = t.dataset.id
+      const body = {
+        displayName: document.getElementById('opsName').value,
+        roleId: Number(document.getElementById('opsRole').value),
+        status: document.getElementById('opsStatus').value,
+        password: document.getElementById('opsPass').value || undefined
+      }
+      const req = id
+        ? api('/api/admin/staff/update', 'POST', { id: Number(id), ...body })
+        : api('/api/admin/staff', 'POST', {
+            ...body,
+            username: document.getElementById('opsUser').value,
+            password: document.getElementById('opsPass').value
+          })
+      req.then(() => { closeModal(); return renderStaff() })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      return
+    }
+
+    if (t.id === 'openCreateRole' || t.dataset.editRole) {
+      let meta = { allRoles: [] }
+      try { meta = JSON.parse(document.getElementById('opsMeta').innerHTML) } catch (_) {}
+      const editing = t.dataset.editRole ? meta.allRoles.find((role) => Number(role.id) === Number(t.dataset.editRole)) : null
+      openModal(`<div class="modal wide"><header><h2>${editing ? '编辑' : '添加'}角色</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <label>角色名称</label><input id="roleName" class="field" value="${field(editing ? editing.name : '')}" />
+          <div style="margin-top:12px">${checks('role', editing ? editing.modules : [])}</div>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitRole" data-id="${editing ? editing.id : ''}">保存</button></footer></div>`)
       return
     }
     if (t.id === 'submitRole') {
-      api('/api/admin/roles', 'POST', {
+      const id = t.dataset.id
+      const body = {
         name: document.getElementById('roleName').value,
         modules: [...document.querySelectorAll('[data-role]:checked')].map((input) => input.dataset.role)
-      }).then(() => { closeModal(); return renderStaff() })
+      }
+      const req = id
+        ? api('/api/admin/roles/update', 'POST', { id: Number(id), ...body })
+        : api('/api/admin/roles', 'POST', body)
+      req.then(() => { closeModal(); return renderStaff() })
         .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
@@ -1851,6 +2142,17 @@
           (type === 'miniprogram' && (key === 'appId' || key === 'mpPath'))
         node.hidden = !show
       })
+    }
+    if (el && (el.id === 'bendScopeSelf' || (el.dataset && el.dataset.bend))) {
+      const root = el.closest('.modal') || document
+      if (el.id === 'bendScopeSelf' && el.checked) {
+        root.querySelectorAll('[data-bend]').forEach((input) => { input.checked = false })
+      } else if (el.dataset && el.dataset.bend && el.checked) {
+        const self = root.querySelector('#bendScopeSelf')
+        if (self) self.checked = false
+      } else {
+        syncBendScopeUi(root)
+      }
     }
   })
 

@@ -614,6 +614,44 @@ tr:last-child td { border-bottom: 0; }
   background: #f3f4f6;
 }
 .thumb.wide { width: 96px; height: 48px; }
+.thumb.org-logo, .img-empty.org-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  flex: 0 0 auto;
+}
+.org-cell { display: flex; align-items: flex-start; gap: 10px; min-width: 200px; }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #EEF1F6;
+  color: var(--color-muted);
+}
+.tag.ok { background: #E7F7EF; color: var(--tone-green); }
+.scope-box {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: #F8FAFC;
+}
+.scope-title { font-size: 13px; font-weight: 650; margin-bottom: 4px; }
+.scope-title em { color: var(--color-danger); font-style: normal; }
+.scope-mods { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 8px 4px 0;
+  font-size: 13px;
+  color: var(--color-ink);
+}
+.check-pill input { width: auto; height: auto; min-height: 0; }
 .img-cell { display: flex; align-items: center; gap: 8px; min-width: 180px; }
 .img-actions { display: flex; flex-direction: column; gap: 4px; }
 .img-actions button { height: 28px; padding: 0 10px; font-size: 12px; }
