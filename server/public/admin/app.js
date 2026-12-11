@@ -40,14 +40,52 @@
   }
   const SAVE_VIEWS = ['home', 'banners', 'coupons', 'checkin', 'steps', 'goods', 'lottery', 'moods', 'mine']
   const NAV_TREE = [
-    { key: 'overview', label: '工作台', solo: true },
-    { key: 'pay', label: '微信支付', children: ['wxBoard', 'wxActs', 'wxNotify', 'bendMerchants'] },
-    { key: 'store', label: '门店券', children: ['bendCoupons', 'coupons'] },
-    { key: 'mini', label: '小程序', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
-    { key: 'beans', label: '乐豆', children: ['checkin', 'steps', 'goods', 'lottery', 'draws'] },
-    { key: 'people', label: '用户', children: ['users'] },
-    { key: 'org', label: '组织', children: ['bendUsers', 'bendStaff', 'staff'] }
+    { key: 'overview', label: '工作台', icon: 'home', solo: true },
+    { key: 'pay', label: '微信支付', icon: 'wallet', children: ['wxBoard', 'wxActs', 'wxNotify', 'bendMerchants'] },
+    { key: 'store', label: '门店券', icon: 'ticket', children: ['bendCoupons', 'coupons'] },
+    { key: 'mini', label: '小程序', icon: 'phone', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
+    { key: 'beans', label: '乐豆', icon: 'bean', children: ['checkin', 'steps', 'goods', 'lottery', 'draws'] },
+    { key: 'people', label: '用户', icon: 'users', children: ['users'] },
+    { key: 'org', label: '组织', icon: 'org', children: ['bendUsers', 'bendStaff', 'staff'] }
   ]
+  const VIEW_ICON = {
+    overview: 'home', wxBoard: 'board', wxActs: 'batch', wxNotify: 'bell', bendMerchants: 'shop',
+    bendCoupons: 'ticket', coupons: 'coupon', home: 'home', banners: 'image', articles: 'doc',
+    materials: 'box', mine: 'user', blessings: 'heart', moods: 'smile', memo: 'note',
+    checkin: 'check', steps: 'steps', goods: 'gift', lottery: 'dice', draws: 'list',
+    users: 'users', bendUsers: 'org', bendStaff: 'key', staff: 'shield'
+  }
+  const ICON_PATH = {
+    home: '<path d="M4 11.2 12 4l8 7.2"/><path d="M7 10.2V20h10V10.2"/>',
+    wallet: '<rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="M3.5 10h17"/><circle cx="16" cy="14.5" r=".8"/>',
+    ticket: '<path d="M5 7.5h14v3a2 2 0 0 0 0 4v3H5v-3a2 2 0 0 0 0-4v-3z"/>',
+    phone: '<rect x="7" y="3.5" width="10" height="17" rx="2"/><path d="M11 17.5h2"/>',
+    bean: '<ellipse cx="12" cy="12" rx="6.5" ry="8"/><path d="M12 8.5v7"/>',
+    users: '<circle cx="9" cy="9" r="2.6"/><path d="M4.5 18.5c.5-2.8 2.4-4.2 4.5-4.2s4 1.4 4.5 4.2"/><circle cx="16.5" cy="9.2" r="2"/><path d="M15.2 14.4c1.7.3 3 1.4 3.5 3.1"/>',
+    org: '<path d="M4.5 20V8.5L12 4l7.5 4.5V20"/><path d="M9.5 20v-5h5v5"/>',
+    board: '<path d="M5 19V10M10 19V6M15 19v-6M20 19H4"/>',
+    batch: '<rect x="5" y="4.5" width="14" height="15" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+    bell: '<path d="M6.5 16V11a5.5 5.5 0 0 1 11 0v5l1.2 2H5.3l1.2-2z"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+    shop: '<path d="M4.5 10h15l-1.2 8.5H5.7L4.5 10z"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/>',
+    coupon: '<rect x="4" y="7" width="16" height="10" rx="2"/><path d="M9 7v10M4 12h2M18 12h2"/>',
+    image: '<rect x="4.5" y="5.5" width="15" height="13" rx="2"/><circle cx="9" cy="10" r="1.2"/><path d="M5 16.5 9 12l3 3 2.2-2 5.3 4"/>',
+    doc: '<path d="M7 3.5h7l4 4V20H7z"/><path d="M14 3.5V8h4M9.5 12.5h5M9.5 16h3.5"/>',
+    box: '<path d="M4 8.5 12 4.5l8 4-8 4-8-4z"/><path d="M4 8.5V16l8 4 8-4V8.5"/><path d="M12 12.5V20"/>',
+    user: '<circle cx="12" cy="8.5" r="3"/><path d="M5.5 19.5c.8-3.2 3-4.8 6.5-4.8s5.7 1.6 6.5 4.8"/>',
+    heart: '<path d="M12 19s-6.2-3.7-6.2-7.4A3.3 3.3 0 0 1 12 8.6a3.3 3.3 0 0 1 6.2 3C18.2 15.3 12 19 12 19z"/>',
+    smile: '<circle cx="12" cy="12" r="7.5"/><path d="M9 10.5h.01M15 10.5h.01M9 14.2c.9 1.1 5.1 1.1 6 0"/>',
+    note: '<path d="M7 4h8l4 4v12H7z"/><path d="M15 4v4h4M9.5 12.5h5M9.5 16h3"/>',
+    check: '<circle cx="12" cy="12" r="7.5"/><path d="M8.5 12.2 11 14.6l4.2-4.6"/>',
+    steps: '<path d="M4 18h4v-3.5h4V11h4V7.5h4"/>',
+    gift: '<rect x="4.5" y="10" width="15" height="8.5" rx="1.2"/><path d="M4 10h16V7.2H4V10zM12 7.2V18.5"/><path d="M12 7.2c-1.6 0-2.8-1.6-1.8-2.7C11.2 3.4 12 5.4 12 7.2zM12 7.2c1.6 0 2.8-1.6 1.8-2.7C12.8 3.4 12 5.4 12 7.2z"/>',
+    dice: '<rect x="5" y="5" width="14" height="14" rx="2.5"/><circle cx="9" cy="9" r=".8"/><circle cx="15" cy="15" r=".8"/><circle cx="12" cy="12" r=".8"/>',
+    list: '<path d="M8 7h11M8 12h11M8 17h11"/><circle cx="5" cy="7" r=".7"/><circle cx="5" cy="12" r=".7"/><circle cx="5" cy="17" r=".7"/>',
+    key: '<circle cx="8" cy="14" r="3"/><path d="M11 14h8M16.5 14v2.2M19 14v2.2"/>',
+    shield: '<path d="M12 3.5 5.5 6.2v5.6c0 3.6 2.7 5.8 6.5 7.2 3.8-1.4 6.5-3.6 6.5-7.2V6.2L12 3.5z"/>'
+  }
+  function icon(name) {
+    return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATH[name] || ICON_PATH.home}</svg>`
+  }
 
   let meAdmin = null
   let moduleCatalog = []
@@ -249,21 +287,23 @@
   }
 
   function renderNav() {
+    const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
     const nav = document.getElementById('sideNav')
     nav.innerHTML = NAV_TREE.map((group) => {
       if (group.solo) {
         if (!canSee(group.key)) return ''
-        return `<button class="nav-solo ${view === group.key ? 'on' : ''}" type="button" data-view="${group.key}">${group.label}</button>`
+        return `<button class="nav-solo ${view === group.key ? 'on' : ''}" type="button" data-view="${group.key}">${icon(group.icon)}<span>${group.label}</span></button>`
       }
       const kids = group.children.filter(canSee)
       if (!kids.length) return ''
       const open = openGroups[group.key]
+      const childOn = kids.indexOf(view) >= 0
       return `<div class="nav-group ${open ? 'open' : ''}" data-group="${group.key}">
-        <button class="nav-l1 ${open ? 'open' : ''}" type="button" data-toggle="${group.key}">
-          <span>${group.label}</span><span class="chev">▾</span>
+        <button class="nav-l1 ${open ? 'open' : ''} ${childOn ? 'current' : ''}" type="button" data-toggle="${group.key}">
+          <span class="nav-label">${icon(group.icon)}<span>${group.label}</span></span>${chev}
         </button>
         <div class="nav-l2">
-          ${kids.map((key) => `<button type="button" data-view="${key}" class="${view === key ? 'on' : ''}">${titles[key]}</button>`).join('')}
+          ${kids.map((key) => `<button type="button" data-view="${key}" class="${view === key ? 'on' : ''}">${icon(VIEW_ICON[key] || 'home')}<span>${titles[key]}</span></button>`).join('')}
         </div>
       </div>`
     }).join('')
@@ -313,8 +353,17 @@
 
   async function renderOverview() {
     const data = await api('/api/admin/overview')
-    const metrics = (data.metrics || []).map((item) => `
-      <div class="metric"><div class="label">${field(item.label)}</div><div class="value">${item.value}</div></div>`).join('')
+    const tones = ['blue', 'orange', 'green', 'rose']
+    const metricIcon = {
+      usersTotal: 'users', usersToday: 'user', usersActive7: 'steps',
+      couponsOn: 'ticket', claimsTotal: 'coupon', claimsToday: 'ticket',
+      drawsToday: 'dice', drawsTotal: 'list', ordersPending: 'box', orgsTotal: 'org'
+    }
+    const metrics = (data.metrics || []).map((item, index) => `
+      <div class="metric tone-${tones[index % tones.length]}">
+        <span class="metric-ico">${icon(metricIcon[item.key] || 'board')}</span>
+        <div><div class="label">${field(item.label)}</div><div class="value">${item.value}</div></div>
+      </div>`).join('')
     const blocks = WORK.map((block) => {
       const rows = block.items.filter((item) => canSee(item[0])).map((item) => `
         <button class="task-row" type="button" data-view="${item[0]}">
@@ -328,13 +377,21 @@
         <span>${field(item.label)}</span>
         ${item.view ? `<button class="ghost" type="button" data-view="${item.view}">${item.value}</button>` : `<strong>${item.value}</strong>`}
       </div>`).join('')
+    const tiles = WORK.flatMap((block) => block.items).filter((item) => canSee(item[0])).slice(0, 6).map((item) => `
+      <button class="shortcut" type="button" data-view="${item[0]}">${icon(VIEW_ICON[item[0]] || 'home')}<span>${field(titles[item[0]])}</span></button>`).join('')
     host().innerHTML = `
       <div class="grid-metrics">${metrics}</div>
       <div class="layout-2">
         <div class="panel">${blocks || '<p class="hint">这个账号还没有可进入的菜单。</p>'}</div>
-        <div class="panel">
-          <h2 style="margin:0 0 8px;font-size:15px">${data.scope === 'ops' ? '全站待看' : field(data.organizationName || '本公司')}</h2>
-          ${todos || '<p class="hint">今天没有待看的数。</p>'}
+        <div class="side-stack">
+          <div class="panel">
+            <h2>常用功能</h2>
+            <div class="shortcut-grid">${tiles || '<p class="hint">暂无入口</p>'}</div>
+          </div>
+          <div class="panel">
+            <h2>${data.scope === 'ops' ? '全站待看' : field(data.organizationName || '本公司')}</h2>
+            ${todos || '<p class="hint">今天没有待看的数。</p>'}
+          </div>
         </div>
       </div>`
   }
@@ -1750,7 +1807,9 @@
     const session = await api('/api/admin/me')
     meAdmin = session.admin
     moduleCatalog = session.modules || []
-    document.getElementById('who').textContent = `${meAdmin.displayName || meAdmin.username} · ${meAdmin.roleName || ''} · ${meAdmin.organizationName || ''}`
+    const person = meAdmin.displayName || meAdmin.username || '乐'
+    const roleLine = [meAdmin.roleName, meAdmin.organizationName].filter(Boolean).join(' · ')
+    document.getElementById('who').innerHTML = `<span class="avatar">${field(String(person).slice(0, 1))}</span><span class="who-copy"><b>${field(person)}</b><small>${field(roleLine)}</small></span>`
     if (meAdmin.isSuper || meAdmin.isOpsOrg) {
       const data = await api('/api/admin/catalog')
       doc = data.doc

@@ -6,7 +6,7 @@
   <title>乐多多后台</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <!-- 绝对路径：避免访问 /admin 无尾斜杠时样式丢失 -->
   <link rel="stylesheet" href="/admin/admin.css" />
   <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
@@ -29,17 +29,20 @@
 
   <div class="app" id="app" hidden>
     <aside class="sidebar">
-      <div class="brand"><strong>乐多多</strong><span>运营台</span></div>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">乐</span>
+        <div><strong>乐多多</strong><span>运营后台</span></div>
+      </div>
       <nav class="nav" id="sideNav"></nav>
     </aside>
     <div class="main">
       <header class="topbar">
-        <div>
+        <div class="top-title">
           <h1 id="title">工作台</h1>
           <p class="lead" id="lead"></p>
-          <div class="who" id="who"></div>
         </div>
         <div class="top-actions">
+          <div class="who" id="who"></div>
           <button class="primary" id="saveBtn" type="button" hidden>保存</button>
           <button class="ghost" id="logoutBtn" type="button">退出</button>
         </div>
