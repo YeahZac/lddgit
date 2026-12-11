@@ -45,7 +45,7 @@
     { key: 'store', label: '门店券', icon: 'ticket', children: ['bendCoupons', 'coupons'] },
     { key: 'mini', label: '小程序', icon: 'phone', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
     { key: 'beans', label: '乐豆', icon: 'bean', children: ['checkin', 'steps', 'goods', 'lottery', 'draws'] },
-    { key: 'people', label: '用户', icon: 'users', children: ['users'] },
+    { key: 'users', label: '小程序用户', icon: 'users', solo: true },
     { key: 'org', label: '组织', icon: 'org', children: ['bendUsers', 'bendStaff', 'staff'] }
   ]
   const VIEW_ICON = {
@@ -91,7 +91,7 @@
   let moduleCatalog = []
   let doc = null
   let view = 'overview'
-  let openGroups = { pay: true, store: true, mini: false, beans: false, people: true, org: false }
+  let openGroups = { pay: true, store: false, mini: false, beans: false, org: false }
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
   let bendMerchantCache = []
@@ -296,10 +296,14 @@
       }
       const kids = group.children.filter(canSee)
       if (!kids.length) return ''
-      const open = openGroups[group.key]
+      if (kids.length === 1) {
+        const only = kids[0]
+        return `<button class="nav-solo ${view === only ? 'on' : ''}" type="button" data-view="${only}">${icon(VIEW_ICON[only] || group.icon)}<span>${titles[only]}</span></button>`
+      }
+      const open = !!openGroups[group.key]
       const childOn = kids.indexOf(view) >= 0
       return `<div class="nav-group ${open ? 'open' : ''}" data-group="${group.key}">
-        <button class="nav-l1 ${open ? 'open' : ''} ${childOn ? 'current' : ''}" type="button" data-toggle="${group.key}">
+        <button class="nav-l1 ${open ? 'open' : ''} ${childOn ? 'current' : ''}" type="button" data-toggle="${group.key}" aria-expanded="${open ? 'true' : 'false'}">
           <span class="nav-label">${icon(group.icon)}<span>${group.label}</span></span>${chev}
         </button>
         <div class="nav-l2">
@@ -981,7 +985,10 @@
     else if (name === 'wxActs') wxCouponTab = 'acts'
     view = name === 'wxCoupons' || name === 'wxNotify' ? 'wxBoard' : name
     const group = NAV_TREE.find((item) => item.children && item.children.indexOf(view) >= 0)
-    if (group) openGroups[group.key] = true
+    if (group) {
+      Object.keys(openGroups).forEach((key) => { openGroups[key] = key === group.key })
+      openGroups[group.key] = true
+    }
     render()
   }
 
@@ -1020,7 +1027,17 @@
     const toggle = t.closest && t.closest('[data-toggle]')
     if (toggle) {
       const key = toggle.dataset.toggle
-      openGroups[key] = !openGroups[key]
+      const willOpen = !openGroups[key]
+      Object.keys(openGroups).forEach((name) => { openGroups[name] = false })
+      openGroups[key] = willOpen
+      if (willOpen) {
+        const group = NAV_TREE.find((item) => item.key === key)
+        const kids = ((group && group.children) || []).filter(canSee)
+        if (kids.length && kids.indexOf(view) < 0) {
+          go(kids[0])
+          return
+        }
+      }
       renderNav()
       return
     }
