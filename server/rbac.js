@@ -14,6 +14,7 @@ const MODULES = [
   { key: 'overview', group: '工作台', label: '工作台' },
   { key: 'wxBoard', group: '运营商管理', label: '发券统计' },
   { key: 'wxActs', group: '运营商管理', label: '微信发券' },
+  { key: 'wxNotify', group: '运营商管理', label: '核销回调' },
   { key: 'wxWallet', group: '运营商管理', label: '钱包与充值' },
   { key: 'bendMerchants', group: '运营商管理', label: '市场经营商户' },
   { key: 'bendCoupons', group: '运营商管理', label: '门店发券' },
@@ -836,7 +837,7 @@ function guard(method, url, admin) {
     return
   }
   if (url.startsWith('/api/admin/wx-coupons')) {
-    if (!hasAnyModule(admin, ['wxBoard', 'wxActs'])) throw fail('无权限访问该模块', 403)
+    if (!hasAnyModule(admin, ['wxBoard', 'wxActs', 'wxNotify'])) throw fail('无权限访问该模块', 403)
     return
   }
   if (url.startsWith('/api/admin/wallet')) {

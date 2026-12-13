@@ -27,7 +27,13 @@ Page({
     const mood = this.data.mood
     const posts = store.read().posts
       .filter((item) => mood === 'all' || item.mood === mood)
-      .map((item) => Object.assign({}, item, { timeText: formatTime(item.time) }))
+      .map((item) => {
+        const nick = String(item.nickName || '乐')
+        return Object.assign({}, item, {
+          timeText: formatTime(item.time),
+          nickLetter: nick.slice(0, 1) || '乐'
+        })
+      })
     this.setData({ posts })
   },
 

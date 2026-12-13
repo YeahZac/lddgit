@@ -2,7 +2,7 @@
   <view class="head" data-url="/pages/profile/profile" bindtap="open">
     <view class="avatar">
       <image wx:if="{{profile.avatar}}" src="{{profile.avatar}}" mode="aspectFill" />
-      <text wx:else>{{(profile.nickName || '乐')[0]}}</text>
+      <text wx:else>{{avatarLetter}}</text>
     </view>
     <view class="who">
       <text class="name">{{profile.nickName || '乐多多用户'}}</text>

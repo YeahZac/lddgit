@@ -12,7 +12,8 @@ Page({
     postCount: 0,
     noteCount: 0,
     copy: catalog.homeCopy(),
-    loggedIn: false
+    loggedIn: false,
+    avatarLetter: '乐'
   },
 
   async onShow() {
@@ -23,9 +24,12 @@ Page({
     await remote.pull()
     const data = store.read()
     const copy = catalog.homeCopy()
+    const profile = data.profile || {}
+    const nick = String(profile.nickName || '乐多多用户')
     this.setData({
       copy,
-      profile: data.profile || {},
+      profile,
+      avatarLetter: nick.slice(0, 1) || '乐',
       points: data.points,
       couponCount: (data.coupons || []).filter((item) => !item.used).length,
       orderCount: (data.orders || []).length,

@@ -19,7 +19,7 @@
     <view class="side">
       <view class="avatar">
         <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="aspectFill" />
-        <text wx:else>{{item.nickName[0]}}</text>
+        <text wx:else>{{item.nickLetter}}</text>
       </view>
       <text class="nick">{{item.nickName}}</text>
       <view class="like {{item.liked ? 'on' : ''}}" data-id="{{item.id}}" catchtap="like">{{item.likes}}</view>

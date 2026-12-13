@@ -87,7 +87,7 @@
       key: 'ops',
       label: '运营商管理',
       icon: 'org',
-      children: ['wxBoard', 'wxActs', 'wxWallet', 'bendMerchants', 'bendCoupons']
+      children: ['wxBoard', 'wxActs', 'wxNotify', 'wxWallet', 'bendMerchants', 'bendCoupons']
     },
     { key: 'mini', label: '小程序', icon: 'phone', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
     { key: 'beans', label: '乐豆', icon: 'bean', children: ['coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws'] },
@@ -263,7 +263,7 @@
   }
 
   function permKey(name) {
-    if (name === 'wxNotify' || name === 'wxCoupons') return 'wxBoard'
+    if (name === 'wxCoupons') return 'wxBoard'
     return name
   }
 
@@ -286,7 +286,7 @@
     if (meAdmin.isSuper) return true
     const perms = meAdmin.permissions || []
     if (perms.indexOf(key) >= 0) return true
-    if ((key === 'wxBoard' || key === 'wxActs') && perms.indexOf('wxCoupons') >= 0) return true
+    if ((key === 'wxBoard' || key === 'wxActs' || key === 'wxNotify') && perms.indexOf('wxCoupons') >= 0) return true
     return false
   }
 
@@ -851,6 +851,11 @@
         <td>${item.redeemTime ? new Date(item.redeemTime).toLocaleString() : ''}</td>
         <td>${field(item.source)}</td>
       </tr>`).join('')
+    const checklist = (board.setupChecklist || []).map((item) => `
+      <div class="todo-row">
+        <span>${item.done ? '✓' : '○'} ${field(item.label)}</span>
+        <span class="hint">${field(item.owner || '')}</span>
+      </div>`).join('')
 
     host().innerHTML = `
       ${wxCouponTab === 'board' ? `
@@ -858,6 +863,11 @@
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<select id="wxOrgFilter" class="field" style="width:auto;min-width:160px"><option value="">全部公司</option>${orgOptions}</select>` : ''}
           <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
           <span class="hint">发券签名 ${pay.pluginReady ? '已就绪' : '未就绪'} · 制券商户 ${field(pay.mchId || '1118007658')} · 本地钱包与微信运营账户是两套账</span>
+        </div>
+        <div class="panel" style="margin-bottom:12px">
+          <div class="table-head"><h2>发券接入清单</h2></div>
+          ${checklist || '<p class="hint">暂无清单</p>'}
+          <p class="hint" style="margin-top:8px">核销回调配置请到左侧「核销回调」。商家准入请到「市场经营商户」。</p>
         </div>
         <div class="metric-strip">
           <div class="metric"><div><div class="label">领取张数</div><div class="value">${sum.receiveCnt || 0}</div></div></div>
@@ -906,6 +916,22 @@
         </div>
         <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
         <template id="wxOrgOptions">${orgOptions}</template>
+      ` : ''}
+      ${wxCouponTab === 'notify' ? `
+        <div class="panel page-intro" style="margin-bottom:12px">
+          <p>营销事件推送整商户号只配一次。回调地址：<code>https://ldd.linyio.com/api/wxpay/notify</code>，AppID 必填。需云托管已配 <code>WX_PAY_APIV3_KEY</code> 与商户 API 证书。</p>
+        </div>
+        <div class="tools">
+          <button class="ghost" type="button" id="wxRemoteStatus">查询微信当前回调</button>
+          <button class="primary" type="button" id="wxSetCallback">写入本服务回调地址</button>
+        </div>
+        <div class="panel">
+          <div id="wxNotifyResult" class="hint">点上方按钮查询或写入。写入成功后，新建批次会走本服务核销入库。</div>
+        </div>
+        <div class="panel" style="margin-top:12px">
+          <div class="table-head"><h2>发券接入清单</h2></div>
+          ${checklist || '<p class="hint">暂无清单</p>'}
+        </div>
       ` : ''}`
   }
 
@@ -1325,7 +1351,12 @@
       else if (view === 'moods') renderMoods()
       else if (view === 'goods') renderGoods()
       else if (view === 'coupons') renderCoupons()
-      else if (view === 'wxCoupons' || view === 'wxBoard' || view === 'wxActs' || view === 'wxNotify') await renderWxCoupons()
+      else if (view === 'wxCoupons' || view === 'wxBoard' || view === 'wxActs' || view === 'wxNotify') {
+        if (view === 'wxNotify') wxCouponTab = 'notify'
+        else if (view === 'wxActs') wxCouponTab = 'acts'
+        else if (view === 'wxBoard' || view === 'wxCoupons') wxCouponTab = 'board'
+        await renderWxCoupons()
+      }
       else if (view === 'wxWallet') await renderWxWallet()
       else if (view === 'walletApprove') await renderWalletApprove()
       else if (view === 'checkin') renderCheckin()
@@ -1345,9 +1376,10 @@
   function go(name) {
     if (!canSee(name)) return
     if (SAVE_VIEWS.indexOf(view) >= 0) readTable()
-    if (name === 'wxBoard' || name === 'wxCoupons' || name === 'wxNotify') wxCouponTab = 'board'
+    if (name === 'wxBoard' || name === 'wxCoupons') wxCouponTab = 'board'
     else if (name === 'wxActs') wxCouponTab = 'acts'
-    view = name === 'wxCoupons' || name === 'wxNotify' ? 'wxBoard' : name
+    else if (name === 'wxNotify') wxCouponTab = 'notify'
+    view = name === 'wxCoupons' ? 'wxBoard' : name
     const group = NAV_TREE.find((item) => item.children && item.children.indexOf(view) >= 0)
     if (group) {
       Object.keys(openGroups).forEach((key) => { openGroups[key] = key === group.key })
@@ -2481,7 +2513,7 @@
       openModal(`<div class="modal wide"><header><h2>${editing ? '编辑' : '添加'}角色</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <label>角色名称</label><input id="roleName" class="field" value="${field(editing ? editing.name : '')}" />
-          <p class="hint" style="margin:8px 0 0">运营商管理勾选项与左侧菜单一一对应：发券统计、微信发券、钱包与充值、市场经营商户、门店发券。</p>
+          <p class="hint" style="margin:8px 0 0">运营商管理勾选项与左侧菜单一一对应：发券统计、微信发券、核销回调、钱包与充值、市场经营商户、门店发券。</p>
           <div style="margin-top:12px">${checks('role', expandSelectedModules(editing ? editing.modules : []))}</div>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitRole" data-id="${editing ? editing.id : ''}">保存</button></footer></div>`)
