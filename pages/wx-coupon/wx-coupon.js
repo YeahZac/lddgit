@@ -39,17 +39,9 @@ Page({
 
   async reload() {
     try {
-      const geo = await location.resolveCity()
-      if (!geo.allowed) {
-        this.setData({
-          open: false,
-          canShowPlugin: false,
-          readyToSend: false,
-          regionAllowed: false,
-          closedReason: geo.message || '今日券仅对广州、佛山菜市场开放，请先授权定位'
-        })
-        return
-      }
+      // 测试期：关闭地域限制
+      // const geo = await location.resolveCity()
+      // if (!geo.allowed) { ... }
       const offer = take(await remote.invoke('/api/wx-coupons/today', 'GET'))
       let mine = []
       try {
@@ -90,11 +82,7 @@ Page({
 
   async prepare() {
     if (this.data.busy) return
-    const geo = await location.resolveCity()
-    if (!geo.allowed) {
-      wx.showToast({ title: geo.message || '仅广州/佛山可领', icon: 'none' })
-      return
-    }
+    // 测试期：关闭地域限制
     this.setData({ busy: true })
     try {
       const data = take(await remote.invoke('/api/wx-coupons/prepare', 'POST', { scene: 'today' }))

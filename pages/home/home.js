@@ -25,7 +25,7 @@ Page({
     stepsHint: '',
     stepsReady: false,
     stepsGranted: false,
-    showTodayCoupon: false,
+    showTodayCoupon: true,
     locHint: ''
   },
 
@@ -40,7 +40,9 @@ Page({
       const st = remote.status && remote.status()
       if (st && st.message) console.warn('[ldd catalog]', st.message)
     }
-    this.refreshLocation()
+    // 测试期：关闭广州/佛山地缘限制，始终展示今日券
+    this.setData({ showTodayCoupon: true, locHint: '' })
+    // this.refreshLocation()
     this.syncSteps()
     this.tick()
     this.timer = setInterval(() => this.tick(), 1000)
