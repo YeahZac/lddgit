@@ -3,6 +3,7 @@ const catalog = require('../../utils/catalog')
 const calendar = require('../../utils/calendar')
 const werun = require('../../utils/werun')
 const remote = require('../../utils/lddRemote')
+const location = require('../../utils/location')
 
 Page({
   data: {
@@ -23,7 +24,9 @@ Page({
     stepsCta: '授权后兑换',
     stepsHint: '',
     stepsReady: false,
-    stepsGranted: false
+    stepsGranted: false,
+    showTodayCoupon: false,
+    locHint: ''
   },
 
   async onShow() {
@@ -33,13 +36,11 @@ Page({
     await store.ready()
     const catalogDoc = await remote.pull()
     this.refresh()
-    // 开发期：配置没拉到时给提示，避免误以为后台没生效
     if (!catalogDoc) {
       const st = remote.status && remote.status()
-      if (st && st.message) {
-        console.warn('[ldd catalog]', st.message)
-      }
+      if (st && st.message) console.warn('[ldd catalog]', st.message)
     }
+    this.refreshLocation()
     this.syncSteps()
     this.tick()
     this.timer = setInterval(() => this.tick(), 1000)
@@ -51,6 +52,39 @@ Page({
 
   onUnload() {
     clearInterval(this.timer)
+  },
+
+  async refreshLocation() {
+    const result = await location.resolveCity()
+    this.applyLocation(result)
+  },
+
+  applyLocation(result) {
+    const allowed = !!(result && result.allowed)
+    let locHint = ''
+    if (!result || !result.ok) {
+      locHint = '点此授权定位：广州/佛山可领今日券'
+    } else if (!allowed) {
+      locHint = result.message || '今日券仅对广州、佛山菜市场开放'
+    }
+    this.setData({
+      showTodayCoupon: allowed,
+      locHint
+    })
+  },
+
+  async askLocation() {
+    const picked = await location.pickCity()
+    if (picked.allowed) {
+      this.applyLocation(picked)
+      wx.showToast({ title: `已定位 ${picked.city}`, icon: 'none' })
+      return
+    }
+    const again = await location.resolveCity({ forcePick: true })
+    this.applyLocation(again)
+    if (!again.allowed) {
+      wx.showToast({ title: again.message || '未在广州/佛山', icon: 'none' })
+    }
   },
 
   refresh() {

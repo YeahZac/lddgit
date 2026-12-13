@@ -5,14 +5,10 @@
     <text class="bean">{{points}} {{copy.pointsName}}</text>
   </view>
 
-  <swiper class="banner" indicator-dots circular autoplay interval="4000">
+  <swiper class="banner" indicator-dots circular autoplay interval="4000" wx:if="{{banners.length}}">
     <swiper-item wx:for="{{banners}}" wx:key="id">
       <view class="slide theme-{{item.theme}}" data-id="{{item.id}}" bindtap="openBanner">
         <image wx:if="{{item.image}}" class="slide-img" src="{{item.image}}" mode="aspectFill" />
-        <view class="slide-mask" wx:if="{{item.image}}"></view>
-        <text class="kicker">{{item.kicker}}</text>
-        <text class="slide-title">{{item.title}}</text>
-        <text class="slide-sub">{{item.sub}}</text>
       </view>
     </swiper-item>
   </swiper>
@@ -23,32 +19,28 @@
   </view>
 
   <view class="entries">
-    <view class="entry" data-url="/pages/wx-coupon/wx-coupon" bindtap="open">
-      <view class="entry-icon coupon">惠</view>
+    <view class="entry" wx:if="{{showTodayCoupon}}" data-url="/pages/wx-coupon/wx-coupon" bindtap="open">
+      <image class="entry-img" src="/assets/home/icon-coupon.png" mode="aspectFit" />
       <text class="entry-name">今日券</text>
       <text class="entry-desc">扫码结账抵现</text>
     </view>
-    <view class="entry" data-url="/pages/coupon/coupon" bindtap="open">
-      <view class="entry-icon coupon">券</view>
-      <text class="entry-name">{{copy.couponEntry}}</text>
-      <text class="entry-desc">{{copy.couponEntryDesc}}</text>
-    </view>
     <view class="entry" data-url="/pages/checkin/checkin" bindtap="open">
-      <view class="entry-icon check">签</view>
+      <image class="entry-img" src="/assets/home/icon-checkin.png" mode="aspectFit" />
       <text class="entry-name">{{copy.checkinEntry}}</text>
       <text class="entry-desc">{{checked ? '今日已领' : '今日 +' + gain}}</text>
     </view>
     <view class="entry" data-url="/pages/exchange/exchange" bindtap="open">
-      <view class="entry-icon flash">换</view>
+      <image class="entry-img" src="/assets/home/icon-exchange.png" mode="aspectFit" />
       <text class="entry-name">{{copy.exchangeEntry}}</text>
       <text class="entry-desc">{{clock}}</text>
     </view>
     <view class="entry" data-url="/pages/lottery/lottery" bindtap="open">
-      <view class="entry-icon lot">奖</view>
+      <image class="entry-img" src="/assets/home/icon-lottery.png" mode="aspectFit" />
       <text class="entry-name">{{copy.lotteryEntry}}</text>
       <text class="entry-desc">{{copy.lotteryEntryDesc}}</text>
     </view>
   </view>
+  <view class="loc-hint" wx:if="{{locHint}}" bindtap="askLocation">{{locHint}}</view>
 
   <view class="card">
     <view class="between">
