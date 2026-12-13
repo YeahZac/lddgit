@@ -1,9 +1,19 @@
 const store = require('../../utils/store')
 const catalog = require('../../utils/catalog')
 const remote = require('../../utils/lddRemote')
+const api = require('../../utils/remote')
 
 Page({
-  data: { profile: {}, points: 0, couponCount: 0, orderCount: 0, postCount: 0, noteCount: 0, copy: catalog.homeCopy() },
+  data: {
+    profile: {},
+    points: 0,
+    couponCount: 0,
+    orderCount: 0,
+    postCount: 0,
+    noteCount: 0,
+    copy: catalog.homeCopy(),
+    loggedIn: false
+  },
 
   async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
@@ -15,12 +25,13 @@ Page({
     const copy = catalog.homeCopy()
     this.setData({
       copy,
-      profile: data.profile,
+      profile: data.profile || {},
       points: data.points,
-      couponCount: data.coupons.filter((item) => !item.used).length,
-      orderCount: data.orders.length,
-      postCount: data.posts.length,
-      noteCount: data.notes.length + data.countdowns.length
+      couponCount: (data.coupons || []).filter((item) => !item.used).length,
+      orderCount: (data.orders || []).length,
+      postCount: (data.posts || []).length,
+      noteCount: (data.notes || []).length + (data.countdowns || []).length,
+      loggedIn: !!api.getToken()
     })
   },
 

@@ -88,7 +88,7 @@ Page({
   async syncSteps(event) {
     const force = !!(event && event.type === 'tap')
     const result = await werun.syncSteps({ force })
-    if (result.count) store.setSteps(result.count, result.source)
+    if (result.count) await store.setSteps(result.count, result.source)
     const hint = result.source === 'mock'
       ? '开发者工具里是模拟步数。真机授权后才会读微信运动'
       : (result.message || catalog.homeCopy().stepsHint)
@@ -99,7 +99,7 @@ Page({
 
   async claimSteps() {
     const result = await store.claimSteps()
-    wx.showToast({ title: result.message, icon: 'none' })
+    wx.showToast({ title: (result && result.message) || '完成', icon: 'none' })
     this.refresh()
   },
 

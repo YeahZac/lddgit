@@ -2,13 +2,13 @@
   <view class="head" data-url="/pages/profile/profile" bindtap="open">
     <view class="avatar">
       <image wx:if="{{profile.avatar}}" src="{{profile.avatar}}" mode="aspectFill" />
-      <text wx:else>{{profile.nickName[0]}}</text>
+      <text wx:else>{{(profile.nickName || '乐')[0]}}</text>
     </view>
     <view class="who">
-      <text class="name">{{profile.nickName}}</text>
-      <text class="sign">{{profile.signature}}</text>
+      <text class="name">{{profile.nickName || '乐多多用户'}}</text>
+      <text class="sign">{{profile.phone ? ('手机 ' + profile.phone) : (profile.signature || '完善头像、昵称与手机号')}}</text>
     </view>
-    <text class="edit">编辑</text>
+    <text class="edit">{{profile.phone ? '编辑' : '去完善'}}</text>
   </view>
   <view class="stats">
     <view data-url="/pages/ledger/ledger" bindtap="open"><text>{{points}}</text><text>{{copy.pointsName}}</text></view>
@@ -24,6 +24,6 @@
   </view>
   <view class="card hint">
     <text>备忘 {{noteCount}} 条 · 心情 {{postCount}} 条</text>
-    <text class="muted">{{copy.mineNote}}</text>
+    <text class="muted">{{loggedIn ? '资料与乐豆已同步账号；头像昵称手机号可在上方编辑。' : (copy.mineNote || '')}}</text>
   </view>
 </view>

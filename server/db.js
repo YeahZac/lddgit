@@ -107,6 +107,7 @@ async function ensureColumns(target) {
     ['users', 'organization_name', "VARCHAR(80) NOT NULL DEFAULT ''"],
     ['users', 'status', "VARCHAR(16) NOT NULL DEFAULT 'active'"],
     ['users', 'last_active_at', 'BIGINT NOT NULL DEFAULT 0'],
+    ['users', 'session_key', "VARCHAR(128) NOT NULL DEFAULT ''"],
     ['cms_organization', 'channel_code', "VARCHAR(64) NOT NULL DEFAULT ''"],
     ['cms_organization', 'qr_path', "VARCHAR(512) NOT NULL DEFAULT ''"],
     ['cms_organization', 'logo', "VARCHAR(512) NOT NULL DEFAULT ''"],

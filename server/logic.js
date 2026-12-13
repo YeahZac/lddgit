@@ -1,5 +1,6 @@
 const catalog = require('./catalog')
 const db = require('./db')
+const cos = require('./cos')
 
 const GAINS = catalog.CHECKIN_GAINS
 
@@ -39,9 +40,10 @@ async function ensureUser(conn, openid) {
   }
 }
 
-async function loadState(conn, openid) {
+async function loadState(conn, openid, origin = '') {
   const user = rows(await conn.query('SELECT * FROM users WHERE openid = ?', [openid]))[0]
   const addressRow = rows(await conn.query('SELECT * FROM addresses WHERE openid = ?', [openid]))[0]
+  const stepsRow = rows(await conn.query('SELECT * FROM user_steps WHERE openid = ?', [openid]))[0]
   const coupons = rows(await conn.query(
     'SELECT coupon_id, claimed_at, used, order_id FROM user_coupons WHERE openid = ? ORDER BY claimed_at DESC',
     [openid]
@@ -75,12 +77,20 @@ async function loadState(conn, openid) {
   stockRows.forEach((item) => {
     stock[item.goods_id] = item.left_count
   })
+  let claimed = []
+  try {
+    claimed = JSON.parse((stepsRow && stepsRow.claimed_json) || '[]')
+  } catch (_) {
+    claimed = []
+  }
+  if (!Array.isArray(claimed)) claimed = []
   return {
+    openid,
     profile: {
-      nickName: user.nick_name,
-      signature: user.signature,
-      avatar: user.avatar,
-      phone: user.phone
+      nickName: user.nick_name || '乐多多用户',
+      signature: user.signature || '把今天过清楚',
+      avatar: cos.resolveDisplayUrl(user.avatar || '', origin),
+      phone: user.phone || ''
     },
     points: user.points,
     checkin: { last: user.checkin_last, streak: user.checkin_streak },
@@ -107,7 +117,7 @@ async function loadState(conn, openid) {
       id: item.id,
       title: item.title,
       content: item.content,
-      image: item.image,
+      image: cos.resolveDisplayUrl(item.image, origin),
       remind: item.remind,
       updatedAt: Number(item.updated_at)
     })),
@@ -124,13 +134,18 @@ async function loadState(conn, openid) {
       moodName: item.mood_name,
       color: item.color,
       text: item.body,
-      image: item.image,
+      image: cos.resolveDisplayUrl(item.image, origin),
       likes: item.likes,
       liked: !!item.liked,
       nickName: item.nick_name,
-      avatar: item.avatar,
+      avatar: cos.resolveDisplayUrl(item.avatar, origin),
       time: Number(item.created_at)
     })),
+    steps: {
+      date: (stepsRow && stepsRow.step_date) || '',
+      count: Number(stepsRow && stepsRow.step_count) || 0,
+      claimed
+    },
     stock,
     ledger: ledger.map((item) => ({
       id: item.id,
@@ -141,7 +156,7 @@ async function loadState(conn, openid) {
   }
 }
 
-async function run(openid, fn) {
+async function run(openid, fn, origin = '') {
   return db.withConnection(async (conn) => {
     await conn.beginTransaction()
     try {
@@ -153,7 +168,7 @@ async function run(openid, fn) {
         await ensureUser(conn, openid)
       }
       await conn.commit()
-      const data = await loadState(conn, openid)
+      const data = await loadState(conn, openid, origin)
       return Object.assign({ ok: true }, result, { data })
     } catch (err) {
       await conn.rollback()
@@ -162,8 +177,8 @@ async function run(openid, fn) {
   })
 }
 
-async function state(openid) {
-  return run(openid, async () => ({ ok: true }))
+async function state(openid, _body, ctx = {}) {
+  return run(openid, async () => ({ ok: true }), ctx.origin || '')
 }
 
 async function checkin(openid) {
@@ -266,17 +281,89 @@ async function exchange(openid, payload) {
   })
 }
 
-async function saveProfile(openid, partial) {
+async function saveProfile(openid, partial, ctx = {}) {
   return run(openid, async (conn) => {
     const nickName = (partial.nickName || '').trim()
     if (!nickName) return { ok: false, message: '请填写名字' }
     if (partial.phone && !/^1\d{10}$/.test(partial.phone)) return { ok: false, message: '手机号是 11 位' }
+    const avatar = cos.toStoragePath(partial.avatar || '')
+    const current = rows(await conn.query('SELECT phone FROM users WHERE openid = ? LIMIT 1', [openid]))[0]
+    const phone = partial.phone != null && String(partial.phone).trim()
+      ? String(partial.phone).trim()
+      : String((current && current.phone) || '')
     await conn.query(
-      'UPDATE users SET nick_name = ?, signature = ?, avatar = ?, phone = ? WHERE openid = ?',
-      [nickName, (partial.signature || '').trim(), partial.avatar || '', partial.phone || '', openid]
+      'UPDATE users SET nick_name = ?, signature = ?, avatar = ?, phone = ?, last_active_at = ? WHERE openid = ?',
+      [nickName.slice(0, 64), (partial.signature || '').trim().slice(0, 120), avatar.slice(0, 512), phone, Date.now(), openid]
     )
     return { ok: true, message: '已保存' }
-  })
+  }, ctx.origin || '')
+}
+
+async function syncSteps(openid, body = {}, ctx = {}) {
+  return run(openid, async (conn) => {
+    const today = ymd(new Date())
+    const count = Math.max(0, Math.round(Number(body.count) || 0))
+    const existing = rows(await conn.query('SELECT * FROM user_steps WHERE openid = ? LIMIT 1', [openid]))[0]
+    let claimed = []
+    if (existing && existing.step_date === today) {
+      try {
+        claimed = JSON.parse(existing.claimed_json || '[]')
+      } catch (_) {
+        claimed = []
+      }
+    }
+    if (!Array.isArray(claimed)) claimed = []
+    await conn.query(
+      `INSERT INTO user_steps (openid, step_date, step_count, claimed_json, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         step_date=VALUES(step_date),
+         step_count=VALUES(step_count),
+         claimed_json=IF(step_date=VALUES(step_date), claimed_json, VALUES(claimed_json)),
+         updated_at=VALUES(updated_at)`,
+      [openid, today, count, JSON.stringify(claimed), Date.now()]
+    )
+    return { ok: true, count, date: today }
+  }, ctx.origin || '')
+}
+
+async function claimSteps(openid, _body = {}, ctx = {}) {
+  return run(openid, async (conn) => {
+    const today = ymd(new Date())
+    const tiers = catalog.STEPS || catalog.stepTiers || []
+    const stepTiers = Array.isArray(tiers) && tiers.length
+      ? tiers
+      : [{ steps: 3000, gain: 5 }, { steps: 6000, gain: 10 }, { steps: 10000, gain: 20 }]
+    const row = rows(await conn.query('SELECT * FROM user_steps WHERE openid = ? LIMIT 1 FOR UPDATE', [openid]))[0]
+    if (!row || row.step_date !== today) return { ok: false, message: '请先同步今日步数' }
+    let claimed = []
+    try {
+      claimed = JSON.parse(row.claimed_json || '[]')
+    } catch (_) {
+      claimed = []
+    }
+    if (!Array.isArray(claimed)) claimed = []
+    const next = stepTiers.find((tier) => claimed.indexOf(tier.steps) < 0)
+    if (!next) return { ok: false, message: '今日档位已兑完' }
+    if (Number(row.step_count) < next.steps) {
+      return { ok: false, message: `还差 ${next.steps - Number(row.step_count)} 步` }
+    }
+    claimed = claimed.concat(next.steps)
+    await conn.query(
+      'UPDATE user_steps SET claimed_json = ?, updated_at = ? WHERE openid = ?',
+      [JSON.stringify(claimed), Date.now(), openid]
+    )
+    await conn.query('UPDATE users SET points = points + ?, last_active_at = ? WHERE openid = ?', [
+      next.gain,
+      Date.now(),
+      openid
+    ])
+    await conn.query(
+      'INSERT INTO ledger (id, openid, title, delta, created_at) VALUES (?, ?, ?, ?, ?)',
+      [uid('lg'), openid, `步数兑换 ${next.steps} 步`, next.gain, Date.now()]
+    )
+    return { ok: true, message: `+${next.gain} 乐豆`, gain: next.gain }
+  }, ctx.origin || '')
 }
 
 async function saveAddress(openid, address) {
@@ -401,5 +488,7 @@ module.exports = {
   removeCountdown,
   savePost,
   toggleLike,
-  removePost
+  removePost,
+  syncSteps,
+  claimSteps
 }

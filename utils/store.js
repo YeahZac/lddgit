@@ -126,7 +126,7 @@ async function commit(path, body) {
 }
 
 async function ready() {
-  // 先保证本机有 clientId，HTTPS 模式才能带 x-openid
+  // 先保证本机有 clientId，再登录拿 token，再拉远端状态
   if (!cache) {
     try {
       cache = readStored()
@@ -139,10 +139,34 @@ async function ready() {
     return ensure()
   }
   try {
+    const login = await remote.ensureLogin(false)
+    if (login && login.openid) {
+      cache.openid = login.openid
+      try {
+        wx.setStorageSync(KEY, cache)
+      } catch (_) {}
+    }
     const res = await remote.invoke('/api/state', 'GET')
+    if (res && res.status === 401) {
+      await remote.ensureLogin(true)
+      const retry = await remote.invoke('/api/state', 'GET')
+      if (retry && retry.ok && retry.data) {
+        cache = retry.data
+        if (!cache.clientId) cache.clientId = uid('u')
+        if (login && login.openid) cache.openid = login.openid
+        try {
+          wx.setStorageSync(KEY, cache)
+        } catch (_) {}
+        return cache
+      }
+    }
     if (res && res.ok && res.data) {
       cache = res.data
       if (!cache.clientId) cache.clientId = uid('u')
+      if (login && login.openid) cache.openid = login.openid
+      if (cache.steps) {
+        // 远端步数覆盖本地展示
+      }
       try {
         wx.setStorageSync(KEY, cache)
       } catch (_) {}
@@ -517,17 +541,34 @@ function stepsView(data) {
   }
 }
 
-function setSteps(count, source) {
+async function setSteps(count, source) {
   const data = read()
   const state = todaySteps(data)
   state.count = Math.max(0, Number(count) || 0)
   state.source = source || ''
   data.steps = state
   write(data)
-  return stepsView(data)
+  if (remote.enabled()) {
+    try {
+      const res = await commit('/api/steps/sync', { count: state.count })
+      if (res && res.data && res.data.steps) data.steps = res.data.steps
+      else if (res && res.data) cache = res.data
+    } catch (_) {}
+  }
+  return stepsView(read())
 }
 
-function claimSteps() {
+async function claimSteps() {
+  if (remote.enabled()) {
+    const res = await commit('/api/steps/claim', {})
+    if (res && res.ok === false) return res
+    return {
+      ok: true,
+      message: (res && res.message) || '兑换成功',
+      gain: res && res.gain,
+      data: res && res.data
+    }
+  }
   const data = read()
   const state = todaySteps(data)
   const next = stepTiers().find((tier) => state.claimed.indexOf(tier.steps) < 0)

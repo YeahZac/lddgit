@@ -104,4 +104,4 @@ async function getWxaCodeUnlimited({ scene, page, envVersion = '' } = {}) {
   return raw.buffer
 }
 
-module.exports = { getWxaCodeUnlimited, APPID }
+module.exports = { getWxaCodeUnlimited, getAccessToken, APPID, requestRaw }

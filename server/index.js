@@ -15,13 +15,14 @@ const blessings = require('./blessings')
 const wxCoupons = require('./wxCoupons')
 const wxpay = require('./wxpay')
 const orgWallet = require('./orgWallet')
+const auth = require('./auth')
 
 const routes = {
-  'GET /api/state': (openid) => logic.state(openid),
+  'GET /api/state': (openid, body, ctx) => logic.state(openid, body, ctx),
   'POST /api/checkin': (openid) => logic.checkin(openid),
   'POST /api/coupons/claim': (openid, body) => logic.claimCoupon(openid, body.id),
   'POST /api/exchange': (openid, body) => logic.exchange(openid, body),
-  'POST /api/profile': (openid, body) => logic.saveProfile(openid, body),
+  'POST /api/profile': (openid, body, ctx) => logic.saveProfile(openid, body, ctx),
   'POST /api/address': (openid, body) => logic.saveAddress(openid, body),
   'POST /api/notes/save': (openid, body) => logic.saveNote(openid, body),
   'POST /api/notes/remove': (openid, body) => logic.removeNote(openid, body.id),
@@ -37,7 +38,9 @@ const routes = {
   'GET /api/wx-coupons/today': (openid) => wxCoupons.todayOffer(openid),
   'POST /api/wx-coupons/prepare': (openid, body) => wxCoupons.prepareClaim(openid, body),
   'POST /api/wx-coupons/confirm': (openid, body) => wxCoupons.confirmClaim(openid, body),
-  'GET /api/wx-coupons/mine': (openid) => wxCoupons.myReceives(openid)
+  'GET /api/wx-coupons/mine': (openid) => wxCoupons.myReceives(openid),
+  'POST /api/steps/sync': (openid, body, ctx) => logic.syncSteps(openid, body, ctx),
+  'POST /api/steps/claim': (openid, body, ctx) => logic.claimSteps(openid, body, ctx)
 }
 
 function send(res, status, body) {
@@ -151,6 +154,75 @@ async function handleConsole(req, res, url) {
     const result = await content.draw(await readBody(req))
     if (!result.ok) send(res, 400, { code: 400, msg: result.msg || '抽奖失败' })
     else send(res, 200, { code: 0, data: result })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/auth/login') {
+    const body = await readBody(req)
+    const origin = requestOrigin(req)
+    try {
+      let result
+      if (body.code) result = await auth.loginWithCode(body.code, origin)
+      else if (req.headers['x-wx-openid']) result = await auth.loginWithOpenid(req.headers['x-wx-openid'], origin)
+      else {
+        send(res, 400, { ok: false, message: '请先 wx.login 获取 code' })
+        return true
+      }
+      send(res, 200, { ok: true, ...result })
+    } catch (err) {
+      send(res, err.status || 500, { ok: false, message: err.message || '登录失败' })
+    }
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/auth/phone') {
+    try {
+      const identity = await auth.resolveOpenid(req)
+      const body = await readBody(req)
+      const result = await auth.bindPhone(identity.openid, body.code || body.phoneCode)
+      send(res, 200, result)
+    } catch (err) {
+      send(res, err.status || 500, { ok: false, message: err.message || '绑定手机号失败' })
+    }
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/auth/logout') {
+    await auth.logout(auth.bearer(req))
+    send(res, 200, { ok: true })
+    return true
+  }
+  if (req.method === 'POST' && url === '/api/upload') {
+    try {
+      const identity = await auth.resolveOpenid(req)
+      const body = await readBody(req, 6 * 1024 * 1024)
+      const folder = String(body.folder || 'avatars').replace(/[^a-z0-9_\-]/gi, '') || 'avatars'
+      const filename = String(body.filename || 'image.jpg')
+      const mime = String(body.mime || cos.guessMime(filename))
+      if (!String(mime).startsWith('image/')) {
+        send(res, 400, { ok: false, message: '只能上传图片' })
+        return true
+      }
+      const raw = String(body.data || '')
+      const base64 = raw.replace(/^data:[^;]+;base64,/, '')
+      if (!base64) {
+        send(res, 400, { ok: false, message: '没有图片数据' })
+        return true
+      }
+      const buffer = Buffer.from(base64, 'base64')
+      if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+        send(res, 400, { ok: false, message: '图片过大或为空' })
+        return true
+      }
+      const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : mime === 'image/gif' ? 'gif' : 'jpg'
+      const safe = `${identity.openid.slice(-8)}_${Date.now()}`
+      const key = `${folder}/${safe}.${ext}`
+      const put = await cos.putObject({ key, buffer, mime, originalName: `${safe}.${ext}` })
+      const fileUrl = cos.resolveDisplayUrl(put.path, requestOrigin(req))
+      send(res, 200, {
+        ok: true,
+        data: { path: put.path, key: put.cosKey, url: fileUrl, bytes: put.bytes }
+      })
+    } catch (err) {
+      send(res, err.status || 500, { ok: false, message: err.message || '上传失败' })
+    }
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/login') {
@@ -571,14 +643,11 @@ const server = http.createServer(async (req, res) => {
     send(res, 404, { ok: false, message: '没有这个接口' })
     return
   }
-  const openid = req.headers['x-wx-openid'] || req.headers['x-openid']
-  if (!openid) {
-    send(res, 401, { ok: false, message: '缺少用户身份' })
-    return
-  }
   try {
+    const identity = await auth.resolveOpenid(req)
     const body = req.method === 'GET' ? {} : await readBody(req)
-    const result = await handler(openid, body)
+    const ctx = { origin: requestOrigin(req), via: identity.via }
+    const result = await handler(identity.openid, body, ctx)
     send(res, 200, result)
   } catch (err) {
     const status = err.status || 500

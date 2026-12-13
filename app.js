@@ -24,7 +24,10 @@ App({
     if (config.env && wx.cloud) {
       wx.cloud.init({ env: config.env, traceUser: true })
     }
-    store.ready().then(() => remote.pull())
+    // 登录拿 token → 拉用户态 → 同步后台目录
+    store.ready()
+      .then(() => remote.pull())
+      .catch((err) => console.warn('[ldd boot]', err && err.message))
     this.handleEntry(options || {})
   },
 

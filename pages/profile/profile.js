@@ -1,47 +1,90 @@
 const store = require('../../utils/store')
 const media = require('../../utils/media')
+const remote = require('../../utils/remote')
 
 Page({
-  data: { nickName: '', signature: '', phone: '', avatar: '' },
+  data: { nickName: '乐多多用户', signature: '', phone: '', avatar: '', saving: false },
 
   async onLoad() {
     await store.ready()
-    this.setData(store.read().profile)
+    const profile = store.read().profile || {}
+    this.setData({
+      nickName: profile.nickName || '乐多多用户',
+      signature: profile.signature || '',
+      phone: profile.phone || '',
+      avatar: profile.avatar || ''
+    })
   },
 
   onInput(event) {
     this.setData({ [event.currentTarget.dataset.key]: event.detail.value })
   },
 
-  async changeAvatar() {
+  async onChooseAvatar(event) {
+    const temp = event.detail && event.detail.avatarUrl
+    if (!temp) return
+    wx.showLoading({ title: '上传中', mask: true })
     try {
-      const avatar = await media.chooseImage()
+      const avatar = await media.uploadLocalPath(temp, 'avatars')
       this.setData({ avatar })
     } catch (err) {
-      /* 取消 */
+      wx.showToast({ title: (err && err.message) || '头像上传失败', icon: 'none' })
+    } finally {
+      wx.hideLoading()
+    }
+  },
+
+  async onGetPhoneNumber(event) {
+    const detail = event.detail || {}
+    if (detail.errMsg && detail.errMsg.indexOf('ok') < 0) {
+      wx.showToast({ title: '需要授权手机号才能一键填写', icon: 'none' })
+      return
+    }
+    const code = detail.code
+    if (!code) {
+      wx.showToast({ title: '未拿到授权码，请升级微信后重试', icon: 'none' })
+      return
+    }
+    wx.showLoading({ title: '绑定中', mask: true })
+    try {
+      await remote.ensureLogin(false)
+      const res = await remote.bindPhone(code)
+      if (!res.ok) throw new Error(res.message || '绑定失败')
+      this.setData({ phone: res.phone || '' })
+      await store.ready()
+      wx.showToast({ title: '手机号已绑定', icon: 'none' })
+    } catch (err) {
+      wx.showToast({ title: (err && err.message) || '绑定失败', icon: 'none' })
+    } finally {
+      wx.hideLoading()
     }
   },
 
   async save() {
-    const nickName = (this.data.nickName || '').trim()
-    if (!nickName) {
-      wx.showToast({ title: '请填写名字', icon: 'none' })
-      return
+    if (this.data.saving) return
+    const nickName = (this.data.nickName || '').trim() || '乐多多用户'
+    this.setData({ saving: true })
+    try {
+      let avatar = this.data.avatar || ''
+      if (avatar && !/^https?:\/\//i.test(avatar) && avatar.indexOf('/api/media') < 0) {
+        avatar = await media.uploadLocalPath(avatar, 'avatars')
+      }
+      const result = await store.updateProfile({
+        nickName,
+        signature: (this.data.signature || '').trim(),
+        phone: this.data.phone || '',
+        avatar
+      })
+      if (result && result.ok === false) {
+        wx.showToast({ title: result.message, icon: 'none' })
+        return
+      }
+      wx.showToast({ title: '已保存', icon: 'success' })
+      setTimeout(() => wx.navigateBack(), 400)
+    } catch (err) {
+      wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' })
+    } finally {
+      this.setData({ saving: false })
     }
-    if (this.data.phone && !/^1\d{10}$/.test(this.data.phone)) {
-      wx.showToast({ title: '手机号是 11 位', icon: 'none' })
-      return
-    }
-    const result = await store.updateProfile({
-      nickName,
-      signature: (this.data.signature || '').trim(),
-      phone: this.data.phone,
-      avatar: this.data.avatar
-    })
-    if (result && result.ok === false) {
-      wx.showToast({ title: result.message, icon: 'none' })
-      return
-    }
-    wx.navigateBack()
   }
 })

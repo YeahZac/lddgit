@@ -462,3 +462,20 @@ CREATE TABLE IF NOT EXISTS wx_coupon_merchant (
   KEY idx_wx_mch_org (organization_id),
   KEY idx_wx_mch_creator (created_by, organization_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS user_token (
+  token VARCHAR(64) NOT NULL PRIMARY KEY,
+  openid VARCHAR(64) NOT NULL,
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  KEY idx_user_token_openid (openid),
+  KEY idx_user_token_exp (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS user_steps (
+  openid VARCHAR(64) NOT NULL PRIMARY KEY,
+  step_date CHAR(10) NOT NULL DEFAULT '',
+  step_count INT NOT NULL DEFAULT 0,
+  claimed_json VARCHAR(255) NOT NULL DEFAULT '[]',
+  updated_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
