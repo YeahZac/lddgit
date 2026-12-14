@@ -847,6 +847,38 @@ tr:last-child td { border-bottom: 0; }
 .ql-container.ql-snow.rich-host-hidden { display: none !important; }
 .article-editor-label { margin: 12px 0 6px; color: var(--color-muted); font-size: 12px; }
 
+.pay-methods { margin: 10px 0; }
+.pay-tabs {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--color-paper);
+  margin-bottom: 12px;
+}
+.pay-tab {
+  flex: 1;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pay-tab + .pay-tab { border-left: 1px solid var(--color-line); }
+.pay-tab.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.pay-pane {
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-paper-2);
+}
+
 @media (max-width: 1200px) {
   .metric-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .metric-strip .metric:nth-child(3) { border-right: 0; }

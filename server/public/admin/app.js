@@ -221,28 +221,33 @@
     return `${BASE}/api/media?key=${encodeURIComponent(key)}`
   }
 
-  /** 充值打款方式：对公转账（账户信息标红）+ 微信扫码 */
+  /** 充值打款方式：对公 / 微信扫码 单选 Tab */
   function payMethodsHtml(payee, remittanceCode) {
     const p = payee || {}
     const code = String(remittanceCode || '').trim()
     const qr = BASE + (p.wxpayQrPath || '/admin/assets/haichuan-wxpay-qr.jpg')
+    const uid = 'paytab_' + Math.random().toString(36).slice(2, 9)
     return `
-      <div class="panel" style="margin:10px 0;padding:12px">
-        <strong>方式一：对公转账</strong>
-        ${code ? `<p class="hint" style="margin:6px 0 0">附言请填写识别码 <span class="mono">${field(code)}</span></p>` : '<p class="hint" style="margin:6px 0 0">提交后会生成汇款识别码，附言请填写该码</p>'}
-        <p style="margin:8px 0 0;color:#c62828;font-weight:700;line-height:1.7">
-          户名：${field(p.accountName || '—')}<br/>
-          开户行：${field(p.bankName || '—')}<br/>
-          账号：<span class="mono" style="font-size:18px">${field(p.bankAccount || '—')}</span>
-        </p>
-      </div>
-      <div class="panel" style="margin:10px 0;padding:12px">
-        <strong>方式二：微信扫码支付</strong>
-        <p class="hint" style="margin:6px 0 8px">使用微信扫下方收款码付款，金额与申请一致；付款后务必上传转账截图。</p>
-        <img src="${field(qr)}" alt="微信收款码" style="display:block;max-width:260px;width:100%;height:auto;border-radius:8px;background:#fff" />
-      </div>
-      <p class="hint" style="margin:0">${field(p.etaHint || '')}</p>
-      <p class="hint" style="margin:4px 0 0">技术支持电话 ${field(p.supportPhone || '15918651523')}</p>`
+      <div class="pay-methods" data-pay-methods="${uid}">
+        <div class="pay-tabs" role="tablist">
+          <button type="button" class="pay-tab is-active" role="tab" aria-selected="true" data-pay-tab="bank" data-pay-group="${uid}">对公转账</button>
+          <button type="button" class="pay-tab" role="tab" aria-selected="false" data-pay-tab="wx" data-pay-group="${uid}">微信扫码支付</button>
+        </div>
+        <div class="pay-pane is-active" data-pay-pane="bank" data-pay-group="${uid}">
+          ${code ? `<p class="hint" style="margin:0 0 8px">附言请填写识别码 <span class="mono">${field(code)}</span></p>` : '<p class="hint" style="margin:0 0 8px">提交后会生成汇款识别码，附言请填写该码</p>'}
+          <p style="margin:0;color:#c62828;font-weight:700;line-height:1.7">
+            户名：${field(p.accountName || '—')}<br/>
+            开户行：${field(p.bankName || '—')}<br/>
+            账号：<span class="mono" style="font-size:18px">${field(p.bankAccount || '—')}</span>
+          </p>
+        </div>
+        <div class="pay-pane" data-pay-pane="wx" data-pay-group="${uid}" hidden>
+          <p class="hint" style="margin:0 0 8px">使用微信扫下方收款码付款，金额与申请一致；付款后务必上传转账截图。</p>
+          <img src="${field(qr)}" alt="微信收款码" style="display:block;max-width:260px;width:100%;height:auto;border-radius:8px;background:#fff" />
+        </div>
+        <p class="hint" style="margin:10px 0 0">${field(p.etaHint || '')}</p>
+        <p class="hint" style="margin:4px 0 0">技术支持电话 ${field(p.supportPhone || '15918651523')}</p>
+      </div>`
   }
 
   function imgCell(value, attrs, wide) {
@@ -1431,6 +1436,22 @@
   document.body.addEventListener('click', async (event) => {
     const t = event.target
     if (t.closest && t.closest('[data-close-modal]')) { closeModal(); return }
+    if (t.closest && t.closest('[data-pay-tab]')) {
+      const btn = t.closest('[data-pay-tab]')
+      const group = btn.getAttribute('data-pay-group') || ''
+      const key = btn.getAttribute('data-pay-tab') || 'bank'
+      document.querySelectorAll(`[data-pay-tab][data-pay-group="${group}"]`).forEach((el) => {
+        const on = el === btn
+        el.classList.toggle('is-active', on)
+        el.setAttribute('aria-selected', on ? 'true' : 'false')
+      })
+      document.querySelectorAll(`[data-pay-pane][data-pay-group="${group}"]`).forEach((el) => {
+        const on = el.getAttribute('data-pay-pane') === key
+        el.classList.toggle('is-active', on)
+        el.hidden = !on
+      })
+      return
+    }
     if (t.closest && t.closest('[data-close-drawer]')) { closeDrawer(); return }
     if (t.id === 'modalHost' || t.id === 'drawerHost') {
       if (t.id === 'modalHost') closeModal()
