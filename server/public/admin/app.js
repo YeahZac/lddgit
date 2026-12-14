@@ -18,8 +18,8 @@
     overview: '今日概览与常用入口。',
     wxBoard: '今日领取、核销与补贴（按公司隔离）。',
     wxActs: '预充值代金券；建批先冻本地钱包，再锁微信运营账户。',
-    wxWallet: '发起充值后按单转账到微信运营账户；到账后同步写入本公司发券额度。',
-    walletApprove: '同步微信充值结果；到账成功后自动入本地额度，也可驳回异常单。',
+    wxWallet: '按公司隔离额度：充值只进本公司账，建批/核销也只扣本公司。',
+    walletApprove: '按公司同步微信充值；到账只写入该充值单所属公司额度。',
     wxNotify: '营销事件推送地址（整商户号配一次）。',
     bendMerchants: '参加发券活动的商家须先开通微信支付商户号；个人收款码无效，开通后再登记到此。',
     bendCoupons: '门店自有券，不经微信支付核销。',
@@ -990,7 +990,9 @@
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
       </tr>`).join('')
     host().innerHTML = `
-      ${showAll ? '<div class="panel page-intro" style="margin-bottom:12px"><p class="hint" style="margin:0">当前为全部公司汇总；切换公司可看单户余额与流水。</p></div>' : ''}
+      <div class="panel page-intro" style="margin-bottom:12px">
+        <p class="hint" style="margin:0">A/B 公司额度互相隔离：充值单绑定公司，建批只冻本公司钱包，可用商户也只选本公司登记的档口。微信运营账户共用收款，本地按公司记账防串用。${showAll ? '当前为全部汇总，请切换公司查看单户。' : ''}</p>
+      </div>
       <div class="tools">
         ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect}</select>` : ''}
         <button class="primary" type="button" id="openApplyRecharge">发起充值</button>
@@ -1912,11 +1914,12 @@
         const tr = data.transfer || (data.recharge && data.recharge.transfer) || {}
         openModal(`<div class="modal wide"><header><h2>请转账到微信运营账户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
+            <p><strong>入账公司</strong> ${field(data.organizationName || (data.recharge && data.recharge.organizationName) || '—')}</p>
             <p>金额 <strong>¥ ${Number((data.recharge && data.recharge.amountYuan) || 0).toFixed(2)}</strong> · 单号 <span class="mono">${field(tr.outRechargeNo || (data.recharge && data.recharge.remittanceCode) || '')}</span></p>
             <p class="hint" style="margin-top:8px">户名 ${field(tr.accountName || '—')}</p>
             <p class="hint">开户行 ${field(tr.bankName || '—')}</p>
             <p><strong class="mono" style="font-size:18px">${field(tr.accountNo || '—')}</strong></p>
-            <p class="hint" style="margin-top:10px">${field(data.tip || '转账完成后回到列表点「同步到账」。')}</p>
+            <p class="hint" style="margin-top:10px">${field(data.tip || '转账完成后点「同步到账」。此额度仅该公司可用。')}</p>
           </div>
           <footer>
             <button class="ghost" type="button" data-close-modal>稍后转账</button>
@@ -1937,11 +1940,12 @@
       const tr = cur.transfer || {}
       openModal(`<div class="modal wide"><header><h2>收款信息</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
+          <p><strong>入账公司</strong> ${field(cur.organizationName || '—')}</p>
           <p>金额 <strong>¥ ${Number(cur.amountYuan || 0).toFixed(2)}</strong> · 单号 <span class="mono">${field(tr.outRechargeNo || cur.remittanceCode || '')}</span></p>
           <p class="hint" style="margin-top:8px">户名 ${field(tr.accountName || '—')}</p>
           <p class="hint">开户行 ${field(tr.bankName || '—')}</p>
           <p><strong class="mono" style="font-size:18px">${field(tr.accountNo || '—')}</strong></p>
-          <p class="hint" style="margin-top:10px">状态：${field(cur.wxRechargeStateLabel || '待转账')}</p>
+          <p class="hint" style="margin-top:10px">状态：${field(cur.wxRechargeStateLabel || '待转账')} · 仅该公司额度</p>
         </div>
         <footer>
           <button class="ghost" type="button" data-close-modal>关闭</button>

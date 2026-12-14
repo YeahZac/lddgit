@@ -315,14 +315,25 @@ async function applyRecharge(body, admin) {
   if (amountCent > 100000000) throw fail('单笔充值过大')
   const orgRows = await q('SELECT code, name FROM cms_organization WHERE id=? LIMIT 1', [orgId])
   if (!orgRows[0]) throw fail('公司不存在')
-  const code = String(orgRows[0].code || 'org').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toUpperCase() || 'ORG'
-  const remittanceCode = `LDD${code}${Date.now().toString(36).toUpperCase().slice(-8)}${crypto.randomBytes(2).toString('hex').toUpperCase()}`
+  const orgName = String(orgRows[0].name || '').trim()
+  const code = String(orgRows[0].code || 'org').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase() || 'ORG'
+  // 单号嵌入公司 ID + 编码，便于微信侧流水与本地对账区分 A/B
+  const remittanceCode = `LDDO${orgId}${code}${Date.now().toString(36).toUpperCase().slice(-6)}${crypto
+    .randomBytes(2)
+    .toString('hex')
+    .toUpperCase()}`
   const outRechargeNo = remittanceCode.replace(/[^a-zA-Z0-9]/g, '')
   const now = Date.now()
   const id = `rc_${crypto.randomBytes(6).toString('hex')}`
   const receiptPath = String(body.receiptPath || body.receipt_path || '').trim().slice(0, 512)
   const payerName = String(body.payerName || '').trim().slice(0, 80)
-  const remark = String(body.remark || '').trim().slice(0, 255)
+  const remark = [
+    `公司:${orgName}#${orgId}`,
+    String(body.remark || '').trim()
+  ]
+    .filter(Boolean)
+    .join('；')
+    .slice(0, 255)
 
   const wxpay = require('./wxpay')
   let wxResult
@@ -382,10 +393,11 @@ async function applyRecharge(body, admin) {
   const recharge = mapRecharge(rows[0], rows[0].organization_name || '')
   return {
     recharge,
-    organizationName: orgRows[0].name,
+    organizationId: orgId,
+    organizationName: orgName,
     payee: platformPayee(),
     transfer: recharge.transfer,
-    tip: `请向微信运营账户收款账号转账 ¥${centToYuan(amountCent).toFixed(2)}（单号 ${outRechargeNo}）。到账后点「同步到账」写入本公司额度。`
+    tip: `本单仅计入「${orgName}」额度。请转账 ¥${centToYuan(amountCent).toFixed(2)}（单号 ${outRechargeNo}），到账后点「同步到账」。其它公司不能共用此额度。`
   }
 }
 
@@ -460,7 +472,7 @@ async function creditPendingRecharge(row, admin, extra = {}) {
         refType: 'recharge',
         refId: id,
         operatorAdminId: Number(admin && admin.id) || 0,
-        remark: `运营账户充值入账 ¥${centToYuan(arrivedAmountCent).toFixed(2)}`
+        remark: `运营账户充值入账 ¥${centToYuan(arrivedAmountCent).toFixed(2)}（仅公司#${orgId}）`
       })
       await conn.query('COMMIT')
     } catch (err) {
@@ -476,6 +488,8 @@ async function creditPendingRecharge(row, admin, extra = {}) {
   return {
     recharge: mapRecharge(next[0], next[0].organization_name || ''),
     wallet: await ensureWallet(next[0].organization_id),
+    organizationId: Number(next[0].organization_id) || 0,
+    organizationName: next[0].organization_name || '',
     credited: true
   }
 }

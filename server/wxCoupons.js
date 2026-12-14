@@ -441,8 +441,19 @@ async function userReceivedToday(openid, stockId) {
   return Number(rows[0] && rows[0].n) || 0
 }
 
-async function todaySubsidyCent() {
+async function todaySubsidyCent(organizationId = 0) {
   const { start, end } = dayBounds()
+  const orgId = Number(organizationId) || 0
+  if (orgId) {
+    const rows = await q(
+      `SELECT IFNULL(SUM(r.other_contribute),0) AS n
+       FROM wx_coupon_redeem r
+       INNER JOIN wx_coupon_activity a ON a.stock_id=r.stock_id
+       WHERE a.organization_id=? AND r.redeem_time>=? AND r.redeem_time<=?`,
+      [orgId, start, end]
+    )
+    return Number(rows[0] && rows[0].n) || 0
+  }
   const rows = await q(
     `SELECT IFNULL(SUM(other_contribute),0) AS n FROM wx_coupon_redeem WHERE redeem_time>=? AND redeem_time<=?`,
     [start, end]
@@ -450,16 +461,39 @@ async function todaySubsidyCent() {
   return Number(rows[0] && rows[0].n) || 0
 }
 
-/** 小程序今日领券页：活动态 + 是否可领 */
+async function userOrganizationId(openid) {
+  if (!openid) return 0
+  const rows = await q('SELECT organization_id FROM users WHERE openid=? LIMIT 1', [String(openid)])
+  return Number(rows[0] && rows[0].organization_id) || 0
+}
+
+/** 小程序今日领券页：活动态 + 是否可领（仅用户所属 B 端公司的批次） */
 async function todayOffer(openid) {
   const pay = wxpay.status()
-  const acts = (await listActivities({ status: 'on' })).list.filter(
+  const organizationId = await userOrganizationId(openid)
+  if (!organizationId) {
+    return {
+      ok: true,
+      title: '领取今日券',
+      hint: '请从所属市场/公司入口进入后再领券',
+      pluginReady: pay.pluginReady,
+      payHint: pay.hint,
+      fused: false,
+      subsidyYuan: 0,
+      fuseYuan: 0,
+      open: false,
+      tiers: [],
+      organizationId: 0,
+      ymd: todayYmd()
+    }
+  }
+  const acts = (await listActivities({ status: 'on', organizationId })).list.filter(
     (item) => item.wxStatus === 'running' || item.wxStatus === 'paused'
   )
   const now = Date.now()
   const fuseLines = acts.map((a) => a.budgetFuseCent).filter((n) => n > 0)
   const fuse = fuseLines.length ? Math.min(...fuseLines) : 0
-  const subsidy = await todaySubsidyCent()
+  const subsidy = await todaySubsidyCent(organizationId)
   const fused = fuse > 0 && subsidy >= fuse
 
   const tiers = []
@@ -512,6 +546,7 @@ async function todayOffer(openid) {
     fuseYuan: fuse / 100,
     open: drawable.length > 0,
     tiers,
+    organizationId,
     ymd: todayYmd()
   }
 }
@@ -539,6 +574,10 @@ async function prepareClaim(openid, body = {}) {
   const actRows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [picked.id])
   const act = mapActivity(actRows[0])
   if (!act) return { ok: false, message: '活动不存在' }
+  const userOrgId = await userOrganizationId(openid)
+  if (!userOrgId || Number(act.organizationId) !== userOrgId) {
+    return { ok: false, message: '当前渠道无此优惠，请从所属市场入口进入', offer }
+  }
 
   const outRequestNo = `ldd${todayYmd().replace(/-/g, '')}${crypto.randomBytes(8).toString('hex')}`.slice(0, 64)
   const createMch = wxpay.createCouponMerchant()
@@ -1149,6 +1188,10 @@ async function createTodayStocks(body = {}, admin) {
   const pay = wxpay.status()
   if (!pay.apiReady) throw fail(pay.hint, 503)
   const organizationId = await resolveIssueOrg(admin, body)
+  const orgMeta = await q('SELECT name, code FROM cms_organization WHERE id=? LIMIT 1', [organizationId])
+  const orgLabel = String((orgMeta[0] && (orgMeta[0].code || orgMeta[0].name)) || organizationId)
+    .replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
+    .slice(0, 6)
   const merchants = await activeMerchantIds(organizationId)
   if (!merchants.length) {
     throw fail('参加活动须先登记并启用已开通微信支付商户号的市场经营商户；个人收款码不能参加')
@@ -1172,8 +1215,8 @@ async function createTodayStocks(body = {}, admin) {
     let stockId = ''
     try {
       stockId = await submitAndActivate(pay, {
-        stock_name: `乐多多${face.yuan}元`,
-        comment: '乐多多直连预充值全场券',
+        stock_name: `${orgLabel}${face.yuan}元`.slice(0, 9),
+        comment: `公司#${organizationId}预充值券`,
         belong_merchant: pay.mchId,
         available_begin_time: beginStamp,
         available_end_time: endStamp,
@@ -1303,7 +1346,7 @@ async function createStock(body = {}, admin) {
   const freezeCent = faceFen * maxCoupons
   const freezeRef = `stock_pending_${organizationId}_${Date.now()}`
   await orgWallet.freezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, `建批冻结 ${stockName}`)
-  const comment = String(body.comment || '').trim().slice(0, 60)
+  const comment = String(body.comment || `公司#${organizationId}`).trim().slice(0, 60)
   const payload = {
     stock_name: stockName,
     belong_merchant: pay.mchId,
