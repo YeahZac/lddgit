@@ -1,45 +1,45 @@
 <view class="page home">
   <swiper class="banner" indicator-dots circular autoplay interval="4000" wx:if="{{banners.length}}">
     <swiper-item wx:for="{{banners}}" wx:key="id">
-      <view class="slide theme-{{item.theme}}" data-id="{{item.id}}" bindtap="openBanner">
+      <view class="slide theme-{{item.theme}} tap" hover-class="tap-card-hover" hover-stay-time="80" data-id="{{item.id}}" bindtap="openBanner">
         <image wx:if="{{item.image}}" class="slide-img" src="{{item.image}}" mode="aspectFill" />
       </view>
     </swiper-item>
   </swiper>
 
-  <view class="today" bindtap="goMemo">
+  <view class="today tap" hover-class="tap-hover" hover-stay-time="80" bindtap="goMemo">
     <text>{{todayText}}</text>
     <text class="today-next">{{nextText}}</text>
   </view>
 
   <view class="entries">
-    <view class="entry" wx:if="{{showTodayCoupon}}" data-url="/pages/wx-coupon/wx-coupon" bindtap="open">
+    <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" wx:if="{{showTodayCoupon}}" data-url="/pages/wx-coupon/wx-coupon" bindtap="open">
       <image class="entry-img" src="/assets/home/icon-coupon.png" mode="aspectFit" />
       <text class="entry-name">今日券</text>
       <text class="entry-desc">{{wxCouponCount ? ('可领 ' + wxCouponCount + ' 张') : '扫码结账抵现'}}</text>
     </view>
-    <view class="entry" data-url="/pages/checkin/checkin" bindtap="open">
+    <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/checkin/checkin" bindtap="open">
       <image class="entry-img" src="/assets/home/icon-checkin.png" mode="aspectFit" />
       <text class="entry-name">{{copy.checkinEntry}}</text>
       <text class="entry-desc">{{checked ? '今日已领' : '今日 +' + gain}}</text>
     </view>
-    <view class="entry" data-url="/pages/exchange/exchange" bindtap="open">
+    <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/exchange/exchange" bindtap="open">
       <image class="entry-img" src="/assets/home/icon-exchange.png" mode="aspectFit" />
       <text class="entry-name">{{copy.exchangeEntry}}</text>
       <text class="entry-desc">{{clock}}</text>
     </view>
-    <view class="entry" data-url="/pages/lottery/lottery" bindtap="open">
+    <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open">
       <image class="entry-img" src="/assets/home/icon-lottery.png" mode="aspectFit" />
       <text class="entry-name">{{copy.lotteryEntry}}</text>
       <text class="entry-desc">{{copy.lotteryEntryDesc}}</text>
     </view>
   </view>
-  <view class="loc-hint" wx:if="{{locHint}}" bindtap="askLocation">{{locHint}}</view>
+  <view class="loc-hint tap" hover-class="tap-soft-hover" hover-stay-time="80" wx:if="{{locHint}}" bindtap="askLocation">{{locHint}}</view>
 
   <view class="card">
     <view class="between">
       <text class="h1">{{copy.couponTitle}}</text>
-      <text class="more" data-url="/pages/wx-coupon/wx-coupon" bindtap="open">全部</text>
+      <text class="more tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/wx-coupon/wx-coupon" bindtap="open">全部</text>
     </view>
     <scroll-view scroll-x class="ticket-row" enhanced show-scrollbar="{{false}}" wx:if="{{coupons.length}}">
       <view class="ticket" wx:for="{{coupons}}" wx:key="id">
@@ -49,14 +49,16 @@
           <text class="muted">满 {{item.thresholdYuan}} 元 · {{item.displayHint || '扫码结账抵现'}}</text>
         </view>
         <view
-          class="ticket-btn {{item.soldOut || !phoneAuthed || item.canDraw === false ? 'off' : ''}}"
+          class="ticket-btn tap {{item.soldOut || !phoneAuthed || item.canDraw === false ? 'off' : ''}}"
+          hover-class="tap-hover"
+          hover-stay-time="80"
           data-id="{{item.id}}"
           data-soldout="{{item.soldOut}}"
           bindtap="goWxCoupon"
-        >{{item.soldOut ? '已领完' : (!phoneAuthed ? '登录领取' : (item.canDraw === false ? '查看' : '领取'))}}</view>
+        >{{item.soldOut ? '已领完' : (!phoneAuthed ? '去登录' : (item.canDraw === false ? '查看' : '领取'))}}</view>
       </view>
     </scroll-view>
-    <view class="muted" style="margin-top:16rpx" wx:else>{{couponEmptyHint || '暂无可领现金券，请稍后再来'}}</view>
+    <view class="muted" style="margin-top:14rpx" wx:else>{{couponEmptyHint || '暂无可领现金券，请稍后再来'}}</view>
   </view>
 
   <view class="card steps">
@@ -65,19 +67,19 @@
         <text class="h1">{{copy.stepsTitle}}</text>
         <view class="muted">今日 {{stepsCount}} / {{stepsTarget}} 步</view>
       </view>
-      <view class="check-pill" bindtap="syncSteps">{{stepsGranted ? '同步步数' : '授权步数'}}</view>
+      <view class="check-pill tap" hover-class="tap-hover" hover-stay-time="80" bindtap="syncSteps">{{stepsGranted ? '同步' : '授权'}}</view>
     </view>
     <view class="track"><view class="fill" style="width: {{stepsPct}}%;"></view></view>
     <view class="between steps-foot">
       <text class="muted">{{stepsHint}}</text>
-      <view class="ticket-btn {{stepsReady ? '' : 'off'}}" bindtap="claimSteps">{{stepsCta}}</view>
+      <view class="ticket-btn tap {{stepsReady ? '' : 'off'}}" hover-class="tap-hover" hover-stay-time="80" bindtap="claimSteps">{{stepsCta}}</view>
     </view>
   </view>
 
-  <view class="card checkin" data-url="/pages/checkin/checkin" bindtap="open">
+  <view class="card checkin tap" hover-class="tap-card-hover" hover-stay-time="80" data-url="/pages/checkin/checkin" bindtap="open">
     <view>
       <text class="h1">{{copy.checkinTitle}}</text>
-      <view class="muted">{{phoneAuthed ? copy.checkinSub : '授权手机号后签到领礼'}}</view>
+      <view class="muted">{{phoneAuthed ? copy.checkinSub : '登录后签到领礼'}}</view>
     </view>
     <view class="check-pill">{{!phoneAuthed ? '去登录' : (checked ? '已签到' : '去签到')}}</view>
   </view>
@@ -87,10 +89,10 @@
       <text class="h1">{{copy.saleTitle}}</text>
       <text class="sale-clock">{{clock}}</text>
     </view>
-    <text class="more" data-url="/pages/exchange/exchange" bindtap="open">更多</text>
+    <text class="more tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/exchange/exchange" bindtap="open">更多</text>
   </view>
   <view class="grid">
-    <view class="product" wx:for="{{goods}}" wx:key="id" data-url="/pages/goods/goods?id={{item.id}}" bindtap="open">
+    <view class="product tap" hover-class="tap-card-hover" hover-stay-time="80" wx:for="{{goods}}" wx:key="id" data-url="/pages/goods/goods?id={{item.id}}" bindtap="open">
       <view class="cover">
         <image wx:if="{{item.image}}" class="cover-img" src="{{item.image}}" mode="aspectFill" />
         <view wx:else class="sku sku-{{item.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view>

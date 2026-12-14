@@ -1,26 +1,26 @@
 .wx-coupon { padding-bottom: 48rpx; }
 
 .hero {
-  margin: 24rpx;
-  padding: 40rpx 36rpx;
-  border-radius: 28rpx;
-  background: linear-gradient(145deg, #e23b32 0%, #c62828 55%, #8b1e1a 100%);
+  margin: 16rpx 24rpx 0;
+  padding: 34rpx 30rpx;
+  border-radius: 24rpx;
+  background: linear-gradient(148deg, #ef6a62 0%, #d4332a 58%, #b91c1c 100%);
   color: #fff;
   display: flex;
   flex-direction: column;
-  gap: 10rpx;
-  box-shadow: 0 16rpx 40rpx rgba(226, 59, 50, 0.28);
+  gap: 8rpx;
+  box-shadow: 0 14rpx 36rpx rgba(212, 51, 42, 0.22);
 }
-.hero-title { font-size: 42rpx; font-weight: 750; line-height: 1.2; }
-.hero-hint { font-size: 26rpx; opacity: 0.92; line-height: 1.45; }
-.hero-day { font-size: 22rpx; opacity: 0.72; margin-top: 4rpx; }
+.hero-title { font-size: 38rpx; font-weight: 750; line-height: 1.2; }
+.hero-hint { font-size: 25rpx; opacity: 0.92; line-height: 1.45; }
+.hero-day { font-size: 21rpx; opacity: 0.72; margin-top: 2rpx; }
 
 .card {
-  margin: 0 24rpx 20rpx;
-  padding: 28rpx;
+  margin: 14rpx 24rpx 0;
+  padding: 26rpx;
   background: #fff;
-  border-radius: 24rpx;
-  box-shadow: 0 10rpx 32rpx rgba(40, 20, 16, 0.05);
+  border-radius: 20rpx;
+  box-shadow: var(--ldd-shadow);
 }
 
 .tiers { padding: 8rpx 16rpx; }
@@ -123,6 +123,7 @@
   text-overflow: ellipsis;
   border: none;
   box-sizing: border-box;
+  box-shadow: 0 10rpx 28rpx rgba(226, 59, 50, 0.24);
 }
 .claim-btn::after { border: none; }
 .claim-btn.ghost {

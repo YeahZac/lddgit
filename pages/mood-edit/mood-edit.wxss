@@ -1,10 +1,39 @@
-.moods { display: flex; flex-wrap: wrap; gap: 12rpx; }
-.moods text { padding: 10rpx 20rpx; border-radius: 999rpx; }
-.moods .on { outline: 3rpx solid #e23b32; }
-.text { width: 100%; min-height: 220rpx; margin-top: 20rpx; font-size: 32rpx; }
+.moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.moods text {
+  padding: 10rpx 20rpx;
+  border-radius: var(--ldd-radius-pill);
+  background: #f6f7f9;
+  color: var(--ldd-sub);
+  font-size: 25rpx;
+}
+.moods .on {
+  background: var(--ldd-red-soft);
+  color: var(--ldd-red);
+  font-weight: 650;
+  box-shadow: inset 0 0 0 2rpx var(--ldd-red);
+}
+.text {
+  width: 100%;
+  min-height: 200rpx;
+  margin-top: 18rpx;
+  font-size: 30rpx;
+  line-height: 1.5;
+}
 .photo {
-  margin-top: 16rpx; height: 240rpx; background: #f6f7f9; border-radius: 16rpx;
-  display: flex; align-items: center; justify-content: center; color: #8a8f99; overflow: hidden;
+  margin-top: 14rpx;
+  height: 220rpx;
+  background: #f6f7f9;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ldd-mute);
+  overflow: hidden;
 }
 .photo image { width: 100%; height: 100%; }
-.pad { margin: 24rpx; }
+.pad { margin: 20rpx 24rpx; }
+.pad .btn { width: 100%; }

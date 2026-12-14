@@ -1,10 +1,10 @@
 <view class="page">
   <view class="date">今天 {{dateText}}，选一张发给家里</view>
   <scroll-view scroll-x class="cats" enhanced show-scrollbar="{{false}}">
-    <text class="{{cat === item ? 'on' : ''}}" wx:for="{{cats}}" wx:key="*this" data-cat="{{item}}" bindtap="pickCat">{{item}}</text>
+    <text class="tap {{cat === item ? 'on' : ''}}" hover-class="tap-soft-hover" hover-stay-time="80" wx:for="{{cats}}" wx:key="*this" data-cat="{{item}}" bindtap="pickCat">{{item}}</text>
   </scroll-view>
   <view class="grid">
-    <view class="card-item" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+    <view class="card-item tap" hover-class="tap-card-hover" hover-stay-time="80" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
       <view class="poster theme-{{item.theme}}">
         <text class="kicker">{{item.kicker}}</text>
         <text class="title">{{item.title}}</text>

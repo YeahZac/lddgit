@@ -15,7 +15,7 @@
   </view>
   <view class="card" wx:if="{{coupons.length}}">
     <text class="h1">可用的券</text>
-    <view class="coupon {{item.checked ? 'on' : ''}}" wx:for="{{coupons}}" wx:key="id" data-id="{{item.id}}" bindtap="pickCoupon">
+    <view class="coupon tap {{item.checked ? 'on' : ''}}" hover-class="tap-soft-hover" hover-stay-time="80" wx:for="{{coupons}}" wx:key="id" data-id="{{item.id}}" bindtap="pickCoupon">
       <text>减 {{item.off}} 乐豆</text>
       <text class="muted">{{item.name}} · 满 {{item.min}}</text>
     </view>
@@ -27,7 +27,7 @@
     <view class="field"><input data-key="detail" value="{{address.detail}}" placeholder="省市区和详细地址" bindinput="onInput" /></view>
   </view>
   <view class="pad">
-    <view class="btn btn-red {{!phoneAuthed ? '' : (points >= pay ? '' : 'disabled')}}" bindtap="submit">{{!phoneAuthed ? '授权手机号后兑换' : (points >= pay ? '确认兑换' : '乐豆不足')}}</view>
+    <view class="btn btn-red tap {{!phoneAuthed ? '' : (points >= pay ? '' : 'disabled')}}" hover-class="tap-hover" hover-stay-time="80" bindtap="submit">{{!phoneAuthed ? '登录后兑换' : (points >= pay ? '确认兑换' : '乐豆不足')}}</view>
     <text class="muted foot">当前 {{points}} 乐豆{{points >= pay ? '。提交后生成本机订单（待发货）' : '，可先去签到攒豆'}}</text>
   </view>
 </view>

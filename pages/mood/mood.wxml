@@ -1,12 +1,14 @@
 <view class="page">
   <scroll-view scroll-x class="filters" enhanced show-scrollbar="{{false}}">
-    <text class="{{mood === item.id ? 'on' : ''}}" wx:for="{{moods}}" wx:key="id" data-id="{{item.id}}" bindtap="filter">{{item.name}}</text>
+    <text class="tap {{mood === item.id ? 'on' : ''}}" hover-class="tap-soft-hover" hover-stay-time="80" wx:for="{{moods}}" wx:key="id" data-id="{{item.id}}" bindtap="filter">{{item.name}}</text>
   </scroll-view>
   <view
-    class="post"
+    class="post tap"
+    hover-class="tap-card-hover"
+    hover-stay-time="80"
     wx:for="{{posts}}"
     wx:key="id"
-    style="background: {{item.color}}"
+    style="background: {{item.color || '#fff'}}"
     data-id="{{item.id}}"
     bindlongpress="remove"
   >
@@ -22,9 +24,9 @@
         <text wx:else>{{item.nickLetter}}</text>
       </view>
       <text class="nick">{{item.nickName}}</text>
-      <view class="like {{item.liked ? 'on' : ''}}" data-id="{{item.id}}" catchtap="like">{{item.likes}}</view>
+      <view class="like tap {{item.liked ? 'on' : ''}}" hover-class="tap-hover" hover-stay-time="80" data-id="{{item.id}}" catchtap="like">{{item.likes}}</view>
     </view>
   </view>
-  <view class="empty" wx:if="{{!posts.length}}">还没有心情。写一句今天的事，只存在这台手机上。</view>
-  <view class="fab" bindtap="publish">写一条</view>
+  <view class="empty" wx:if="{{!posts.length}}">还没有心情。点右下角写一句今天的事。</view>
+  <view class="fab tap" hover-class="tap-hover" hover-stay-time="80" bindtap="publish">写一条</view>
 </view>

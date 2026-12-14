@@ -1,9 +1,10 @@
 .edit { padding-bottom: 180rpx; }
 .sheet {
-  margin: 24rpx;
+  margin: 16rpx 24rpx;
   background: #fff;
-  border-radius: 28rpx;
-  padding: 28rpx 24rpx;
+  border-radius: 20rpx;
+  padding: 24rpx 22rpx;
+  box-shadow: var(--ldd-shadow);
 }
 .sheet-title { width: 100%; text-align: center; font-size: 36rpx; font-weight: 700; margin-bottom: 12rpx; }
 .row-line { display: flex; align-items: flex-start; gap: 16rpx; min-height: 80rpx; padding: 16rpx 0; border-bottom: 1rpx solid #f0f1f3; }

@@ -1,1 +1,6 @@
-.pad { margin: 24rpx; }
+.pad {
+  margin: 20rpx 24rpx;
+}
+.pad .btn {
+  width: 100%;
+}

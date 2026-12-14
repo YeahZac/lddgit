@@ -1,11 +1,46 @@
-.hero { height: 420rpx; margin: 20rpx 24rpx 0; border-radius: 24rpx; overflow: hidden; background: #fff; }
+.hero {
+  height: 400rpx;
+  margin: 16rpx 24rpx 0;
+  border-radius: 20rpx;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: var(--ldd-shadow);
+}
 .hero-img { width: 100%; height: 100%; display: block; }
-.price-line { display: flex; align-items: baseline; gap: 10rpx; margin: 8rpx 0; }
-.price { color: #e23b32; font-size: 40rpx; font-weight: 750; }
-.origin { color: #b0b4bb; text-decoration: line-through; font-size: 24rpx; }
-.off { color: #c2410c; font-size: 24rpx; }
-.coupon { margin-top: 12rpx; background: #fff6f5; border-radius: 12rpx; padding: 16rpx; }
-.coupon.on { outline: 3rpx solid #e23b32; }
-.pad { margin: 24rpx; }
+.price-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+  margin: 8rpx 0;
+}
+.price {
+  color: var(--ldd-red);
+  font-size: 38rpx;
+  font-weight: 750;
+}
+.origin {
+  color: #b0b4bb;
+  text-decoration: line-through;
+  font-size: 23rpx;
+}
+.off {
+  color: #c2410c;
+  font-size: 23rpx;
+}
+.coupon {
+  margin-top: 10rpx;
+  background: var(--ldd-red-soft);
+  border-radius: 12rpx;
+  padding: 14rpx 16rpx;
+  transition: box-shadow 0.16s var(--ldd-ease);
+}
+.coupon.on {
+  box-shadow: inset 0 0 0 2rpx var(--ldd-red);
+}
+.pad { margin: 20rpx 24rpx; }
 .pad .btn { width: 100%; }
-.foot { display: block; margin-top: 12rpx; line-height: 1.45; }
+.foot {
+  display: block;
+  margin-top: 10rpx;
+  line-height: 1.45;
+}

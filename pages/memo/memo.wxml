@@ -1,16 +1,18 @@
 <view class="page">
   <view class="card cal">
     <view class="between month">
-      <text class="arrow" data-delta="-1" bindtap="changeMonth">上个月</text>
+      <text class="arrow tap" hover-class="tap-soft-hover" hover-stay-time="80" data-delta="-1" bindtap="changeMonth">上个月</text>
       <text class="h1">{{year}}年{{month}}月</text>
-      <text class="arrow" data-delta="1" bindtap="changeMonth">下个月</text>
+      <text class="arrow tap" hover-class="tap-soft-hover" hover-stay-time="80" data-delta="1" bindtap="changeMonth">下个月</text>
     </view>
     <view class="week">
       <text wx:for="{{weekNames}}" wx:key="*this">{{item}}</text>
     </view>
     <view class="grid">
       <view
-        class="cell {{item.inMonth ? '' : 'out'}} {{item.isToday ? 'today' : ''}}"
+        class="cell tap {{item.inMonth ? '' : 'out'}} {{item.isToday ? 'today' : ''}}"
+        hover-class="tap-hover"
+        hover-stay-time="60"
         wx:for="{{cells}}"
         wx:key="key"
         data-key="{{item.key}}"
@@ -26,7 +28,7 @@
 
   <view class="between block-head">
     <text class="block-title">倒计时</text>
-    <text class="more" bindtap="openCounts">更多</text>
+    <text class="more tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="openCounts">更多</text>
   </view>
   <countdown-list
     list="{{countdowns}}"
@@ -37,7 +39,7 @@
 
   <view class="block-title">备忘录</view>
   <view class="board" wx:if="{{notes.length}}">
-    <view class="sticky" wx:for="{{notes}}" wx:key="id" data-id="{{item.id}}" bindtap="openNote">
+    <view class="sticky tap" hover-class="tap-card-hover" hover-stay-time="80" wx:for="{{notes}}" wx:key="id" data-id="{{item.id}}" bindtap="openNote">
       <text class="sticky-title">{{item.title}}</text>
       <view class="todo" wx:for="{{item.items}}" wx:for-item="row" wx:key="id">
         <text class="box {{row.done ? 'on' : ''}}" data-note="{{item.id}}" data-item="{{row.id}}" catchtap="toggle">{{row.done ? '✓' : ''}}</text>
@@ -49,6 +51,6 @@
   <view class="empty" wx:else>还没有备忘。点下面新建一条待办。</view>
 
   <view class="add-bar">
-    <view class="add-btn" bindtap="create">＋ 添加新事件</view>
+    <view class="add-btn tap" hover-class="tap-hover" hover-stay-time="80" bindtap="create">添加备忘</view>
   </view>
 </view>

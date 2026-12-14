@@ -13,6 +13,6 @@
     </view>
   </view>
   <view class="actions">
-    <view class="act solid {{spinning ? 'off' : ''}}" bindtap="draw">{{spinning ? '抽取中' : '抽一次'}}</view>
+    <view class="act solid tap {{spinning ? 'off' : ''}}" hover-class="tap-hover" hover-stay-time="80" bindtap="draw">{{spinning ? '抽取中' : '抽一次'}}</view>
   </view>
 </view>

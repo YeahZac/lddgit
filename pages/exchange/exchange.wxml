@@ -3,7 +3,7 @@
     <text>我的乐豆 {{points}}</text>
     <text>最近一场 {{clock}}</text>
   </view>
-  <view class="product" wx:for="{{goods}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+  <view class="product tap" hover-class="tap-card-hover" hover-stay-time="80" wx:for="{{goods}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
     <view class="cover">
       <image wx:if="{{item.image}}" class="cover-img" src="{{item.image}}" mode="aspectFill" />
       <view wx:else class="sku sku-{{item.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view>
