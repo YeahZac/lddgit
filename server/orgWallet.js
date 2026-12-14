@@ -357,6 +357,7 @@ async function applyRecharge(body, admin) {
   const now = Date.now()
   const id = `rc_${crypto.randomBytes(6).toString('hex')}`
   const receiptPath = String(body.receiptPath || body.receipt_path || '').trim().slice(0, 512)
+  if (!receiptPath) throw fail('请上传回单/转账截图')
   const payerName = String(body.payerName || '').trim().slice(0, 80)
   const remark = [
     `公司:${orgName}#${orgId}`,

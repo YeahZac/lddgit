@@ -983,7 +983,7 @@
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
         <p class="hint" style="margin:0">请对公转账至海川众核，附言填汇款识别码；平台审核通过后入本公司额度。微信运营账户由海川另行充值。额度按公司隔离。${showAll ? '当前为全部汇总，请切换公司查看单户。' : ''}</p>
-        <p class="hint" style="margin:6px 0 0">${field(payee.etaHint || '')}</p>
+        <p style="margin:6px 0 0;color:#c62828;font-weight:600">${field(payee.etaHint || '')}</p>
       </div>
       <div class="tools">
         ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect}</select>` : ''}
@@ -1891,14 +1891,14 @@
         <div class="body">
           <p class="hint">请对公转账至<strong>海川众核</strong>，附言填写系统生成的汇款识别码。平台审核通过后入本公司发券额度。</p>
           <p class="hint">户名 ${field(payee.accountName)} · ${field(payee.bankName)} · ${field(payee.bankAccount)}</p>
-          <p class="hint">${field(payee.etaHint || '')}</p>
+          <p style="margin:6px 0 0;color:#c62828;font-weight:600">${field(payee.etaHint || '')}</p>
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司</label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
           <label>金额（元）</label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
           <label>付款户名</label><input id="rcPayer" class="field" />
-          <label>回单（建议上传）</label>
+          <label>回单/转账截图 <em>*</em></label>
           <div class="img-cell" id="rcReceiptCell">
             <div class="img-empty">无图</div>
-            <div class="img-actions"><button class="ghost" type="button" id="rcUploadReceipt">上传回单</button></div>
+            <div class="img-actions"><button class="ghost" type="button" id="rcUploadReceipt">上传回单/转账截图</button></div>
             <input type="hidden" id="rcReceipt" value="" />
           </div>
           <label>备注</label><input id="rcRemark" class="field" />
@@ -1928,11 +1928,16 @@
     }
     if (t.id === 'submitApplyRecharge') {
       const rcOrg = document.getElementById('rcOrg')
+      const receiptPath = String((document.getElementById('rcReceipt') || {}).value || '').trim()
+      if (!receiptPath) {
+        document.getElementById('appErr').textContent = '请上传回单/转账截图'
+        return
+      }
       api('/api/admin/wallet/recharges', 'POST', {
         organizationId: rcOrg ? Number(rcOrg.value) : Number(meAdmin.organizationId || 0),
         amountYuan: Number(document.getElementById('rcAmount').value),
         payerName: document.getElementById('rcPayer').value,
-        receiptPath: (document.getElementById('rcReceipt') || {}).value || '',
+        receiptPath,
         remark: document.getElementById('rcRemark').value
       }).then(async (data) => {
         closeModal()
@@ -1947,8 +1952,8 @@
             <p class="hint" style="margin-top:8px">户名 ${field(payee.accountName || '—')}</p>
             <p class="hint">开户行 ${field(payee.bankName || '—')}</p>
             <p><strong class="mono" style="font-size:18px">${field(payee.bankAccount || '—')}</strong></p>
-            <p class="hint" style="margin-top:10px">${field(data.tip || payee.etaHint || '')}</p>
-            <p class="hint">技术支持电话 ${field(payee.supportPhone || '15918651523')}</p>
+            <p style="margin-top:10px;color:#c62828;font-weight:600">${field(data.tip || payee.etaHint || '')}</p>
+            <p style="margin:6px 0 0;color:#c62828;font-weight:600">技术支持电话 ${field(payee.supportPhone || '15918651523')}</p>
           </div>
           <footer><button class="primary" type="button" data-close-modal>我知道了</button></footer></div>`)
       }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
