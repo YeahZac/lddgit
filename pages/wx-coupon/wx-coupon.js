@@ -1,6 +1,9 @@
+const config = require('../../utils/config')
 const remote = require('../../utils/remote')
 const store = require('../../utils/store')
 const authSession = require('../../utils/authSession')
+
+const PRIVACY_URL = `${String(config.adminBase || '').replace(/\/$/, '')}/privacy.html`
 
 function take(res) {
   if (!res) throw new Error('请求失败')
@@ -50,6 +53,7 @@ Page({
     loggedIn: false,
     needLogin: false,
     privacyAgreed: false,
+    showPrivacyPopup: false,
     activityId: '',
     claimStep: 'idle'
   },
@@ -69,31 +73,57 @@ Page({
       if (typeof wx.getPrivacySetting === 'function') {
         wx.getPrivacySetting({
           success: (res) => {
-            const need = !!(res && res.needAuthorization)
-            this.setData({ privacyAgreed: !need })
+            this.setData({ privacyAgreed: !!(res && !res.needAuthorization) })
           },
           fail: () => this.setData({ privacyAgreed: false })
         })
         return
       }
     } catch (_) {}
-    this.setData({ privacyAgreed: true })
+    this.setData({ privacyAgreed: false })
   },
 
-  openPrivacyContract() {
-    if (typeof wx.openPrivacyContract === 'function') {
-      wx.openPrivacyContract({
-        fail: () => wx.showToast({ title: '暂时无法打开隐私指引', icon: 'none' })
-      })
-    }
+  onTapPhone() {
+    if (this.data.busy) return
+    this.setData({ showPrivacyPopup: true })
+  },
+
+  onDisagreePrivacy() {
+    this.setData({ showPrivacyPopup: false })
+    wx.showToast({ title: '需同意隐私指引后才能登录', icon: 'none' })
   },
 
   onAgreePrivacy() {
-    this._privacyLocked = true
-    this.setData({ privacyAgreed: true })
+    this.setData({
+      showPrivacyPopup: false,
+      privacyAgreed: true
+    })
+    wx.showToast({ title: '请再点「授权手机号」选号', icon: 'none' })
+  },
+
+  openPrivacyDoc() {
+    if (typeof wx.openPrivacyContract === 'function') {
+      wx.openPrivacyContract({
+        fail: () => this.openCloudPrivacy()
+      })
+      return
+    }
+    this.openCloudPrivacy()
+  },
+
+  openCloudPrivacy() {
+    if (!PRIVACY_URL || PRIVACY_URL.indexOf('http') !== 0) {
+      wx.showToast({ title: '隐私指引暂不可用', icon: 'none' })
+      return
+    }
+    wx.navigateTo({
+      url: `/pages/article/article?url=${encodeURIComponent(PRIVACY_URL)}`,
+      fail: () => wx.showToast({ title: '无法打开隐私指引', icon: 'none' })
+    })
   },
 
   onCancelLogin() {
+    this.setData({ showPrivacyPopup: false })
     wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home' }) })
   },
 
@@ -124,23 +154,11 @@ Page({
       if (/deny|cancel|拒绝|取消|user deny/i.test(errMsg)) {
         tip = '你取消了授权，请再点「微信授权手机号」并选号'
       } else if (/privacy permission|privacy authorize|1400001/i.test(errMsg)) {
-        tip = '隐私授权未生效，请重新同意后再试'
-        if (typeof wx.requirePrivacyAuthorize === 'function') {
-          wx.requirePrivacyAuthorize({
-            success: () => {
-              this._privacyLocked = true
-              this.setData({ privacyAgreed: true })
-              wx.showToast({ title: '请再点授权手机号', icon: 'none' })
-            },
-            fail: () => {
-              this._privacyLocked = false
-              this.setData({ privacyAgreed: false })
-            }
-          })
-          return
-        }
-        this._privacyLocked = false
-        this.setData({ privacyAgreed: false })
+        this.setData({
+          privacyAgreed: false,
+          showPrivacyPopup: true
+        })
+        tip = '请先同意隐私保护指引'
       } else if (/fail/i.test(errMsg)) {
         tip = '未能完成授权，请用真机再试'
       }

@@ -8,31 +8,20 @@
   <view class="card login-card" wx:if="{{needLogin}}">
     <view class="login-brand">乐</view>
     <text class="login-welcome">欢迎使用 乐多多</text>
-    <text class="login-sub">领取现金券需先授权手机号。点下方按钮后，由微信弹出号码列表供你选择。</text>
+    <text class="login-sub">领取现金券需先授权手机号</text>
 
     <button
-      wx:if="{{!privacyAgreed}}"
+      wx:if="{{privacyAgreed}}"
       class="claim-btn"
-      open-type="agreePrivacyAuthorization"
-      bindagreeprivacyauthorization="onAgreePrivacy"
-    >同意隐私政策并继续</button>
+      open-type="getPhoneNumber"
+      bindgetphonenumber="onGetPhoneNumber"
+      loading="{{busy}}"
+      disabled="{{busy}}"
+    >授权手机号</button>
+    <view wx:else class="claim-btn tap" hover-class="tap-hover" hover-stay-time="80" bindtap="onTapPhone">授权手机号</view>
 
-    <block wx:else>
-      <button
-        class="claim-btn"
-        open-type="getPhoneNumber"
-        bindgetphonenumber="onGetPhoneNumber"
-        loading="{{busy}}"
-        disabled="{{busy}}"
-      >微信授权手机号</button>
-      <text class="privacy-tip" style="margin-top:12rpx">不会额外收费，仅用于确认领券身份。</text>
-      <view class="claim-btn ghost" bindtap="onCancelLogin">暂不领取</view>
-    </block>
-
-    <text class="privacy-tip">
-      详情见
-      <text class="privacy-link" bindtap="openPrivacyContract">《小程序隐私保护指引》</text>
-    </text>
+    <text class="privacy-tip" style="margin-top:12rpx">点击后将弹出隐私提示；同意后由微信弹出号码列表。</text>
+    <view class="claim-btn ghost tap" hover-class="tap-hover" hover-stay-time="80" bindtap="onCancelLogin">暂不领取</view>
   </view>
 
   <block wx:else>
@@ -105,4 +94,22 @@
     </view>
   </block>
 
+  <view class="privacy-mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
+    <view class="privacy-sheet">
+      <text class="privacy-title">隐私政策提示</text>
+      <view class="privacy-desc">
+        <text>在你使用领券、签到、兑换等服务前，请仔细阅读</text>
+        <text class="privacy-link" catchtap="openPrivacyDoc">小程序隐私保护指引</text>
+        <text>。若你同意该指引，请点击「同意」后继续授权手机号。</text>
+      </view>
+      <view class="privacy-actions">
+        <view class="privacy-btn ghost" bindtap="onDisagreePrivacy">不同意</view>
+        <button
+          class="privacy-btn primary"
+          open-type="agreePrivacyAuthorization"
+          bindagreeprivacyauthorization="onAgreePrivacy"
+        >同意</button>
+      </view>
+    </view>
+  </view>
 </view>

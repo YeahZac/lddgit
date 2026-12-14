@@ -98,6 +98,10 @@ async function handleConsole(req, res, url) {
     res.end()
     return true
   }
+  if (req.method === 'GET' && (url === '/privacy' || url === '/privacy.html' || url === '/privacy/')) {
+    sendFile(res, path.join(__dirname, 'public/privacy.html'), 'text/html; charset=utf-8')
+    return true
+  }
   if (req.method === 'GET' && url === '/admin/') {
     sendFile(res, path.join(__dirname, 'public/admin/index.html'), 'text/html; charset=utf-8')
     return true
