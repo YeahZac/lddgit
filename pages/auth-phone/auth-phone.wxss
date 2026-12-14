@@ -4,11 +4,20 @@
   background: #f5f6f8;
   display: flex;
   flex-direction: column;
-  padding: 48rpx 48rpx calc(48rpx + env(safe-area-inset-bottom));
+  justify-content: center;
+  padding: 32rpx 48rpx calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.stage {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  transform: translateY(-6vh);
 }
 
 .hero {
-  margin-top: 24rpx;
+  margin-top: 0;
 }
 
 .hero-title {
@@ -28,11 +37,10 @@
 }
 
 .logo-wrap {
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 360rpx;
+  margin: 56rpx 0 64rpx;
 }
 
 .mark {
@@ -52,39 +60,41 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding-bottom: 12rpx;
+  width: 100%;
 }
 
-.cta {
+.cta,
+.cancel {
   width: 100%;
   height: 96rpx;
   min-height: 96rpx;
   margin: 0;
   padding: 0 32rpx;
-  background: var(--ldd-red, #e23b32) !important;
-  color: #fff !important;
   border-radius: 999rpx;
   font-size: 32rpx;
   font-weight: 700;
   line-height: 96rpx;
   text-align: center;
-  border: none;
   box-sizing: border-box;
+}
+
+.cta {
+  background: var(--ldd-red, #e23b32) !important;
+  color: #fff !important;
+  border: none;
 }
 .cta::after { border: none; }
 .cta[disabled] { opacity: 0.55; }
 
 .cancel {
   margin-top: 24rpx;
-  height: 92rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 2rpx solid #dfe3e8;
-  border-radius: 999rpx;
-  font-size: 30rpx;
   color: #5c6370;
   background: #fff;
+  font-weight: 600;
 }
 
 .help {
@@ -98,7 +108,6 @@
   color: #c62828;
 }
 
-/* —— 隐私政策提示底栏（对齐参考） —— */
 .privacy-mask {
   position: fixed;
   left: 0;
@@ -109,6 +118,9 @@
   z-index: 1000;
   display: flex;
   align-items: flex-end;
+}
+.privacy-mask[hidden] {
+  display: none !important;
 }
 
 .privacy-sheet {

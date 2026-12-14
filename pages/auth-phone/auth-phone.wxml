@@ -1,32 +1,35 @@
 <view class="page auth">
-  <view class="hero">
-    <text class="hero-title">欢迎使用 乐多多</text>
-    <text class="hero-sub">{{tip || '注册后可享受完整优质的服务'}}</text>
+  <view class="stage">
+    <view class="hero">
+      <text class="hero-title">欢迎使用 乐多多</text>
+      <text class="hero-sub">{{tip || '注册后可享受完整优质的服务'}}</text>
+    </view>
+
+    <view class="logo-wrap" aria-hidden="true">
+      <view class="mark">乐</view>
+    </view>
+
+    <view class="actions">
+      <!-- 官方推荐耦合：隐私已同意则直接出选号；未同意则走 onNeedPrivacyAuthorization -->
+      <button
+        id="phone-login-btn"
+        class="cta"
+        open-type="getPhoneNumber|agreePrivacyAuthorization"
+        bindgetphonenumber="onGetPhoneNumber"
+        bindagreeprivacyauthorization="onAgreePrivacyAuthorization"
+        loading="{{busy}}"
+        disabled="{{busy}}"
+        phone-number-no-quota-toast="{{true}}"
+      >手机号登录</button>
+
+      <view class="cancel tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="onCancel">暂不登录</view>
+
+      <text class="help warn" wx:if="{{phoneHint}}">{{phoneHint}}</text>
+    </view>
   </view>
 
-  <view class="logo-wrap" aria-hidden="true">
-    <view class="mark">乐</view>
-  </view>
-
-  <view class="actions">
-    <!-- 主按钮只走 getPhoneNumber；需隐私时由 onNeedPrivacyAuthorization 弹底栏 -->
-    <button
-      id="phone-login-btn"
-      class="cta"
-      open-type="getPhoneNumber"
-      bindgetphonenumber="onGetPhoneNumber"
-      loading="{{busy}}"
-      disabled="{{busy}}"
-      phone-number-no-quota-toast="{{true}}"
-    >授权手机号</button>
-
-    <view class="cancel tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="onCancel">暂不登录</view>
-
-    <text class="help warn" wx:if="{{phoneHint}}">{{phoneHint}}</text>
-  </view>
-
-  <!-- 参考：点授权后弹出隐私政策提示底栏；同意后再继续选号 -->
-  <view class="privacy-mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
+  <!-- 用 hidden 保活同意按钮，勿用 wx:if 销毁，否则 resolve 后微信校验不到点击 -->
+  <view class="privacy-mask" hidden="{{!showPrivacyPopup}}" catchtouchmove="noop">
     <view class="privacy-sheet">
       <text class="privacy-title">隐私政策提示</text>
       <view class="privacy-desc">
@@ -38,11 +41,16 @@
       </view>
       <view class="privacy-actions">
         <view class="privacy-btn ghost tap" hover-class="tap-hover" hover-stay-time="80" bindtap="onDisagreePrivacy">不同意</view>
+        <!-- 同意同时继续手机号授权，官方推荐耦合写法 -->
         <button
           id="agree-btn"
           class="privacy-btn primary"
-          open-type="agreePrivacyAuthorization"
+          open-type="getPhoneNumber|agreePrivacyAuthorization"
+          bindgetphonenumber="onGetPhoneNumber"
           bindagreeprivacyauthorization="onAgreePrivacyAuthorization"
+          loading="{{busy}}"
+          disabled="{{busy}}"
+          phone-number-no-quota-toast="{{true}}"
         >同意</button>
       </view>
     </view>

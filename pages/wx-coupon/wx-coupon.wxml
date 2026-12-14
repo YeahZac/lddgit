@@ -13,12 +13,13 @@
     <button
       id="coupon-phone-btn"
       class="claim-btn"
-      open-type="getPhoneNumber"
+      open-type="getPhoneNumber|agreePrivacyAuthorization"
       bindgetphonenumber="onGetPhoneNumber"
+      bindagreeprivacyauthorization="onAgreePrivacyAuthorization"
       loading="{{busy}}"
       disabled="{{busy}}"
       phone-number-no-quota-toast="{{true}}"
-    >授权手机号</button>
+    >手机号登录</button>
 
     <text class="privacy-tip" style="margin-top:12rpx">点击后将弹出隐私提示；同意后由微信弹出号码列表。</text>
     <view class="claim-btn ghost tap" hover-class="tap-hover" hover-stay-time="80" bindtap="onCancelLogin">暂不领取</view>
@@ -94,7 +95,7 @@
     </view>
   </block>
 
-  <view class="privacy-mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
+  <view class="privacy-mask" hidden="{{!showPrivacyPopup}}" catchtouchmove="noop">
     <view class="privacy-sheet">
       <text class="privacy-title">隐私政策提示</text>
       <view class="privacy-desc">
@@ -107,8 +108,12 @@
         <button
           id="coupon-agree-btn"
           class="privacy-btn primary"
-          open-type="agreePrivacyAuthorization"
+          open-type="getPhoneNumber|agreePrivacyAuthorization"
+          bindgetphonenumber="onGetPhoneNumber"
           bindagreeprivacyauthorization="onAgreePrivacyAuthorization"
+          loading="{{busy}}"
+          disabled="{{busy}}"
+          phone-number-no-quota-toast="{{true}}"
         >同意</button>
       </view>
     </view>

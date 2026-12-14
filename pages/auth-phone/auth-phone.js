@@ -18,9 +18,15 @@ Page({
     this._redirect = options && options.redirect ? decodeURIComponent(options.redirect) : ''
     if (tip) this.setData({ tip })
     this.resolvePrivacyAuthorization = null
+    this._pendingAgreeBtnId = ''
     this.bindPrivacyListener()
     this.loadPrivacySetting()
     this.precheck()
+  },
+
+  onShow() {
+    // onNeedPrivacyAuthorization 是覆盖式监听，回页时重新注册，避免被其他页冲掉
+    this.bindPrivacyListener()
   },
 
   onUnload() {},
@@ -50,12 +56,16 @@ Page({
   },
 
   /**
-   * 被动隐私授权：只保存 resolve 并展示底栏。
-   * 不要在这里提前 resolve('agree'/'exposure')，否则点「同意」会无反应。
+   * 被动隐私：保存 resolve 并展示底栏。
+   * 可先 exposure；agree 必须在 bindagreeprivacyauthorization 之后、且同意按钮仍在 DOM 时调用。
+   * @see https://developers.weixin.qq.com/miniprogram/dev/api/open-api/privacy/wx.onNeedPrivacyAuthorization.html
    */
   onAppNeedPrivacyAuthorization(resolve, eventInfo) {
     console.log('[auth-phone] needPrivacy', eventInfo && eventInfo.referrer)
     this.resolvePrivacyAuthorization = resolve
+    try {
+      resolve({ event: 'exposureAuthorization' })
+    } catch (_) {}
     this.setData({ showPrivacyPopup: true, phoneHint: '' })
   },
 
@@ -71,20 +81,24 @@ Page({
   },
 
   /**
-   * 同意按钮仅 open-type=agreePrivacyAuthorization。
-   * resolve 后微信会继续未完成的 getPhoneNumber 并弹出选号。
+   * 必须在用户真实点击 open-type 含 agreePrivacyAuthorization 的按钮后调用 resolve。
+   * 此处不要立刻销毁同意按钮（用 hidden 保活），否则微信校验 buttonId 失败，选号半屏不会出现。
    */
-  onAgreePrivacyAuthorization() {
+  onAgreePrivacyAuthorization(e) {
+    const fromPopup = !!this.data.showPrivacyPopup
+    const btnId = fromPopup ? 'agree-btn' : 'phone-login-btn'
+    this._pendingAgreeBtnId = btnId
+    console.log('[auth-phone] agreePrivacy', { btnId, detail: e && e.detail })
+
     if (typeof this.resolvePrivacyAuthorization === 'function') {
       try {
-        this.resolvePrivacyAuthorization({ buttonId: 'agree-btn', event: 'agree' })
+        this.resolvePrivacyAuthorization({ buttonId: btnId, event: 'agree' })
       } catch (err) {
         console.warn('[auth-phone] resolve agree failed', err)
       }
       this.resolvePrivacyAuthorization = null
     }
-    // 主按钮仍在页面上，可安全关闭底栏
-    this.setData({ showPrivacyPopup: false })
+    // 不在这里关弹层：等 getPhoneNumber 回调再关，保证同意按钮仍可被基础库校验
   },
 
   openPrivacyDoc() {
@@ -145,7 +159,7 @@ Page({
       return '手机号验证次数已用完，请到公众平台「付费管理」购买资源包'
     }
     if (this.isUserCancel(detail)) {
-      return '你取消了选号。请再点「授权手机号」并选择号码'
+      return '你取消了选号。请再点「手机号登录」并选择号码'
     }
     if (this.isPrivacyError(detail)) {
       return '请先同意隐私保护指引后再授权'
@@ -166,8 +180,14 @@ Page({
     console.log('[auth-phone] getPhoneNumber', {
       errMsg: detail.errMsg,
       errno: detail.errno,
-      hasCode: !!detail.code
+      hasCode: !!detail.code,
+      agreeBtn: this._pendingAgreeBtnId
     })
+
+    // 拿到手机号回调后再关隐私层（同意按钮用 hidden 保活到此刻）
+    if (this.data.showPrivacyPopup) {
+      this.setData({ showPrivacyPopup: false })
+    }
 
     const errMsg = String(detail.errMsg || '')
     if (errMsg && errMsg.indexOf('ok') < 0) {
@@ -179,11 +199,14 @@ Page({
         return
       }
       const tip = this.explainPhoneFail(detail)
-      this.setData({ phoneHint: tip, showPrivacyPopup: false })
+      this.setData({ phoneHint: tip })
       wx.showToast({ title: tip, icon: 'none', duration: 2800 })
       return
     }
 
+    // 官方：getPhoneNumber 的 code 用于换手机号；与 wx.login 的 code 不同，不能混用。
+    // 换号接口只需小程序 access_token + 该 code，不要求用户先持有 openid/业务 token。
+    // 我们业务侧再额外用 wx.login code 换 openid，并签发自己的 Bearer token。
     const phoneCode = detail.code || ''
     if (!phoneCode) {
       const tip = detail.encryptedData && detail.iv
@@ -194,7 +217,7 @@ Page({
       return
     }
 
-    this.setData({ busy: true, phoneHint: '登录中…', showPrivacyPopup: false })
+    this.setData({ busy: true, phoneHint: '登录中…' })
     try {
       const login = await remote.loginWithPhone(phoneCode)
       if (!login || !login.ok) {

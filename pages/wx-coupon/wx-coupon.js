@@ -78,6 +78,9 @@ Page({
   onAppNeedPrivacyAuthorization(resolve, eventInfo) {
     console.log('[wx-coupon] needPrivacy', eventInfo && eventInfo.referrer)
     this.resolvePrivacyAuthorization = resolve
+    try {
+      resolve({ event: 'exposureAuthorization' })
+    } catch (_) {}
     this.setData({ showPrivacyPopup: true })
   },
 
@@ -93,13 +96,14 @@ Page({
   },
 
   onAgreePrivacyAuthorization() {
+    // 勿立刻关弹层销毁同意按钮，否则微信校验 buttonId 失败
     if (typeof this.resolvePrivacyAuthorization === 'function') {
       try {
-        this.resolvePrivacyAuthorization({ buttonId: 'coupon-agree-btn', event: 'agree' })
+        const btnId = this.data.showPrivacyPopup ? 'coupon-agree-btn' : 'coupon-phone-btn'
+        this.resolvePrivacyAuthorization({ buttonId: btnId, event: 'agree' })
       } catch (_) {}
       this.resolvePrivacyAuthorization = null
     }
-    this.setData({ showPrivacyPopup: false })
   },
 
   openPrivacyDoc() {
@@ -157,6 +161,7 @@ Page({
   async onGetPhoneNumber(e) {
     if (this.data.busy) return
     const detail = (e && e.detail) || {}
+    if (this.data.showPrivacyPopup) this.setData({ showPrivacyPopup: false })
     const errMsg = String(detail.errMsg || '')
     if (errMsg && errMsg.indexOf('ok') < 0) {
       let tip = '请在微信弹窗里选择手机号'
@@ -164,7 +169,7 @@ Page({
       if (errno === 1400001) {
         tip = '手机号验证次数已用完，请到公众平台「付费管理」购买资源包'
       } else if (/deny|cancel|拒绝|取消|user deny/i.test(errMsg)) {
-        tip = '你取消了授权，请再点「授权手机号」并选号'
+        tip = '你取消了授权，请再点「手机号登录」并选号'
       } else if (/privacy permission|privacy authorize/i.test(errMsg) || errno === 112) {
         this.setData({ showPrivacyPopup: true })
         tip = '请先同意隐私保护指引'
