@@ -182,7 +182,7 @@
   align-self: center;
   margin: 0 16rpx 0 4rpx;
   height: 56rpx;
-  padding: 0 22rpx;
+  padding: 0 26rpx;
   background: var(--ldd-red);
   color: #fff;
   border-radius: 999rpx;
@@ -191,6 +191,9 @@
   line-height: 56rpx;
   white-space: nowrap;
   flex-shrink: 0;
+  max-width: 200rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ticket-btn.off { background: var(--ldd-red-mid); }
 

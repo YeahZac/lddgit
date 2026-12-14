@@ -559,7 +559,7 @@ function stepsView(data) {
     gain: next ? next.gain : 0,
     ready,
     done: !next,
-    cta: !next ? '今日已兑完' : (ready ? `兑换 ${next.gain} ${catalog.homeCopy().pointsName}` : `还差 ${target - state.count} 步`)
+    cta: !next ? '已兑完' : (ready ? `兑 ${next.gain} 豆` : `差 ${target - state.count} 步`)
   }
 }
 
