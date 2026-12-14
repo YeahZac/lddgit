@@ -39,7 +39,7 @@ function supportPhone() {
 }
 
 function etaHint() {
-  return `打款成功后，一般在 30 分钟至 1 小时内完成审核入账。如遇问题请拨打 ${supportPhone()} 获取技术支持。`
+  return `打款成功后，一般在 30 分钟至 1 小时内确认到账并记入贵司发券预算。如遇问题请拨打 ${supportPhone()}。`
 }
 
 function platformPayee() {
@@ -56,7 +56,7 @@ function platformPayee() {
     wxpayQrPath: '/admin/assets/haichuan-wxpay-qr.jpg',
     supportPhone: supportPhone(),
     etaHint: etaHint(),
-    note: '支持对公转账或微信扫码付款；附言/备注尽量填写汇款识别码。平台审核通过后入本公司发券额度。'
+    note: '支持对公转账或微信扫码付款；附言尽量填写汇款识别码。确认到账后记入贵司微信优惠券活动预算，用于创建活动时预留，不是平台抽成。'
   }
 }
 
@@ -166,7 +166,7 @@ function mapRecharge(row, orgName = '') {
     channel,
     status: row.status || 'pending',
     statusLabel:
-      row.status === 'credited' ? '已入账' : row.status === 'rejected' ? '已驳回' : '待审核',
+      row.status === 'credited' ? '已入预算' : row.status === 'rejected' ? '已驳回' : '待确认',
     receiptPath: row.receipt_path || '',
     bankSerial: row.bank_serial || '',
     payerName: row.payer_name || '',
@@ -431,7 +431,7 @@ async function applyRecharge(body, admin) {
     organizationName: orgName,
     payee,
     transfer: recharge.transfer,
-    tip: `请用对公转账或微信扫码支付 ¥${centToYuan(amountCent).toFixed(2)}（对公附言填识别码 ${remittanceCode}），并上传回单/转账截图。本单仅计入「${orgName}」额度。${etaHint()}`
+    tip: `请支付 ¥${centToYuan(amountCent).toFixed(2)} 补充「${orgName}」的微信优惠券活动预算（对公附言填识别码 ${remittanceCode}），并上传回单。确认到账后记入可发起预算，用于创建优惠券活动，不是平台抽成。${etaHint()}`
   }
 }
 
@@ -726,7 +726,11 @@ async function freezeForStock(organizationId, amountCent, refId, adminId, remark
       const available = Number(wallets[0].available_cent) || 0
       const frozen = Number(wallets[0].frozen_cent) || 0
       const consumed = Number(wallets[0].consumed_cent) || 0
-      if (available < amount) throw fail(`本地钱包余额不足，可用 ¥${centToYuan(available).toFixed(2)}，需要 ¥${centToYuan(amount).toFixed(2)}`)
+      if (available < amount) {
+        throw fail(
+          `可发起预算不足：当前 ¥${centToYuan(available).toFixed(2)}，本活动需预留 ¥${centToYuan(amount).toFixed(2)}。请先补充发券预算（已预留给其他活动的预算不可再用）`
+        )
+      }
       const nextAvailable = available - amount
       const nextFrozen = frozen + amount
       const now = Date.now()

@@ -1497,7 +1497,7 @@ async function createStock(body = {}, admin) {
     maxAmountFen: totalBudget,
     frozenYuan: freezeCent / 100,
     autoMapped: true,
-    tip: '已创建并激活；启用后小程序可见。本地已按面额×张数从可用余额冻结（已冻结额度不可再用于新建批次）。'
+    tip: '优惠券活动已创建并投放。已从贵司可发起预算中预留本批「面额×张数」；用户核销时由微信支付抵扣优惠，不是平台抽成。'
   }
 }
 

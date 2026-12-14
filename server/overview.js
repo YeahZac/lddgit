@@ -122,17 +122,17 @@ async function overview(admin) {
 
   const walletMetrics = canWallet
     ? [
-        { key: 'rechargeCount', label: '充值次数', value: n(rechargeCreditedCnt), view: isOps ? 'walletApprove' : 'wxWallet' },
-        { key: 'walletBalance', label: '可用余额', value: yuanLabel(n(walletBalance)), view: 'wxWallet' },
+        { key: 'rechargeCount', label: '预算补充次数', value: n(rechargeCreditedCnt), view: isOps ? 'walletApprove' : 'wxWallet' },
+        { key: 'walletBalance', label: '可发起预算', value: yuanLabel(n(walletBalance)), view: 'wxWallet' },
         {
           key: 'rechargePending',
-          label: '充值待审批',
+          label: '预算待确认',
           value: n(rechargePendingCnt),
           view: isOps ? 'walletApprove' : 'wxWallet'
         },
         {
           key: 'rechargePendingAmount',
-          label: '待审金额',
+          label: '待确认金额',
           value: yuanLabel(n(rechargePendingAmount)),
           view: isOps ? 'walletApprove' : 'wxWallet'
         }
@@ -164,7 +164,7 @@ async function overview(admin) {
         ? [
             {
               key: 'rechargePending',
-              label: '充值待审批',
+              label: '预算待确认',
               value: `${n(rechargePendingCnt)} 笔 / ${yuanLabel(n(rechargePendingAmount))}`,
               view: isOps ? 'walletApprove' : 'wxWallet'
             }
@@ -182,20 +182,20 @@ async function overview(admin) {
     ],
     shortcuts: isOps
       ? [
-          { view: 'wxBoard', label: '发券统计' },
-          { view: 'wxActs', label: '微信发券' },
-          { view: 'bendMerchants', label: '市场经营商户' },
-          { view: 'bendCoupons', label: '门店发券' },
-          { view: 'wxWallet', label: '钱包与充值' },
-          { view: 'walletApprove', label: '充值审批' },
+          { view: 'wxBoard', label: '优惠券数据' },
+          { view: 'wxActs', label: '微信优惠券' },
+          { view: 'bendMerchants', label: '核销商户' },
+          { view: 'bendCoupons', label: '门店乐豆券' },
+          { view: 'wxWallet', label: '发券预算' },
+          { view: 'walletApprove', label: '预算到账审核' },
           { view: 'bendUsers', label: 'B端公司维护' },
           { view: 'users', label: '小程序用户' }
         ]
       : [
-          { view: 'wxWallet', label: '钱包余额' },
-          { view: 'wxActs', label: '微信发券' },
-          { view: 'bendMerchants', label: '市场经营商户' },
-          { view: 'bendCoupons', label: '门店发券' }
+          { view: 'wxWallet', label: '发券预算' },
+          { view: 'wxActs', label: '微信优惠券' },
+          { view: 'bendMerchants', label: '核销商户' },
+          { view: 'bendCoupons', label: '门店乐豆券' }
         ]
   }
 }

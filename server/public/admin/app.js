@@ -4,10 +4,10 @@
   const BASE = location.pathname.indexOf('/ldd') === 0 ? '/ldd' : ''
   const titles = {
     overview: '工作台',
-    wxBoard: '发券统计', wxActs: '微信发券', wxNotify: '核销回调', wxCoupons: '发券统计',
-    wxWallet: '钱包与充值',
-    bendMerchants: '市场经营商户', bendCoupons: '门店发券',
-    bendUsers: 'B端公司维护', bendStaff: 'B端账号与权限', walletApprove: '充值审批',
+    wxBoard: '优惠券数据', wxActs: '微信优惠券', wxNotify: '核销回调', wxCoupons: '优惠券数据',
+    wxWallet: '发券预算',
+    bendMerchants: '核销商户', bendCoupons: '门店乐豆券',
+    bendUsers: 'B端公司维护', bendStaff: 'B端账号与权限', walletApprove: '预算到账审核',
     home: '首页文案', banners: '轮播', articles: '文章', materials: '物料', mine: '我的页',
     blessings: '祝福模板', moods: '心情标签', memo: '备忘说明',
     coupons: '首页消费券', checkin: '签到', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖', draws: '中奖记录',
@@ -16,13 +16,13 @@
   }
   const leads = {
     overview: '今日概览与常用入口。',
-    wxBoard: '今日领取、核销与补贴（按公司隔离）。',
-    wxActs: '在本后台创建微信预充值批次并上架；建批自动写入档位，不必再去商户平台。',
-    wxWallet: '对公打到海川众核，审核通过后入本公司额度；微信运营户由海川另行充值。',
-    walletApprove: '核对海川对公到账后审核入账；额度按公司隔离。',
+    wxBoard: '本公司微信优惠券的领取、核销与优惠金额（仅本公司数据）。',
+    wxActs: '创建微信支付优惠券活动；用户付款时由微信支付自动抵扣，不是平台抽成。',
+    wxWallet: '补充本公司「微信优惠券活动预算」。审核到账后记入贵司预算，用于创建活动时预留。',
+    walletApprove: '核对结算账户到账后，记入对应公司的发券预算（按公司隔离）。',
     wxNotify: '营销事件推送地址（整商户号配一次）。',
-    bendMerchants: '参加发券活动的商家须先开通微信支付商户号；个人收款码无效，开通后再登记到此。',
-    bendCoupons: '门店乐豆券（本系统自有）；微信满减请去「微信发券」创建批次。',
+    bendMerchants: '登记可核销档口的微信支付商户号；用户扫该档口收款码付款时才能用券抵扣。',
+    bendCoupons: '门店乐豆券（本系统积分权益）。微信支付满减请用「微信优惠券」。',
     coupons: '首页消费券文案（非微信代金券）。',
     home: '改完点右上角保存。',
     banners: '支持跳转本小程序、文章、网页或其它小程序。',
@@ -469,16 +469,16 @@
 
   const WORK = [
     { title: '运营商管理', items: [
-      ['wxBoard', '看今天领取、核销和补贴'],
-      ['wxActs', '创建微信代金券批次'],
-      ['wxWallet', '公司钱包充值与余额'],
-      ['bendMerchants', '先开通微信支付商户号再登记'],
-      ['bendCoupons', '发门店券']
+      ['wxBoard', '看领取、核销与优惠金额'],
+      ['wxActs', '创建微信支付优惠券活动'],
+      ['wxWallet', '补充发券预算、查看预留'],
+      ['bendMerchants', '登记可核销档口商户号'],
+      ['bendCoupons', '门店乐豆券']
     ]},
     { title: '系统设置', items: [
       ['bendUsers', '维护 B 端公司资料'],
       ['bendStaff', '开 B 端登录账号'],
-      ['walletApprove', '审核各公司对公充值到账'],
+      ['walletApprove', '确认预算打款到账'],
       ['staff', '运营角色与权限']
     ]},
     { title: '小程序与乐豆', items: [
@@ -885,7 +885,7 @@
         <td>
           <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) && (item.frozenCent || 0) > 0
-            ? `<button class="ghost" type="button" data-wx-release="${field(item.id)}">释放剩余</button>`
+            ? `<button class="ghost" type="button" data-wx-release="${field(item.id)}">释放未用预留</button>`
             : ''}
           <button class="danger" type="button" data-wx-act-del="${field(item.id)}">删除</button>
         </td>
@@ -927,12 +927,12 @@
           <div class="metric"><div><div class="label">领取人数</div><div class="value">${sum.receiveUsers || 0}</div></div></div>
           <div class="metric"><div><div class="label">核销人数</div><div class="value">${sum.redeemUsers || 0}</div></div></div>
           <div class="metric"><div><div class="label">核销率</div><div class="value">${((sum.redeemRate || 0) * 100).toFixed(1)}%</div></div></div>
-          <div class="metric"><div><div class="label">今日补贴</div><div class="value">¥ ${Number(sum.subsidyYuan || 0).toFixed(2)}</div></div></div>
+          <div class="metric"><div><div class="label">今日优惠金额</div><div class="value">¥ ${Number(sum.subsidyYuan || 0).toFixed(2)}</div></div></div>
         </div>
         <div class="table-card">
           <div class="table-head"><h2>今日分批次</h2></div>
           <table>
-            <thead><tr><th>批次</th><th>面额</th><th>领取</th><th>核销</th><th>核销率</th><th>补贴</th></tr></thead>
+            <thead><tr><th>活动</th><th>面额</th><th>领取</th><th>核销</th><th>核销率</th><th>优惠金额</th></tr></thead>
             <tbody>${stockRows || '<tr><td colspan="6">今日暂无数据</td></tr>'}</tbody>
           </table>
         </div>
@@ -944,27 +944,27 @@
           </div>
           <div class="table-card">
             <div class="table-head"><h2>最近核销</h2></div>
-            <table><thead><tr><th>券</th><th>核销商户</th><th>补贴</th><th>时间</th><th>来源</th></tr></thead>
+            <table><thead><tr><th>券</th><th>核销商户</th><th>优惠金额</th><th>时间</th><th>来源</th></tr></thead>
             <tbody>${redeemRows || '<tr><td colspan="5">暂无核销记录</td></tr>'}</tbody></table>
           </div>
         </div>
       ` : ''}
       ${wxCouponTab === 'acts' ? `
         <div class="panel page-intro" style="margin-bottom:12px">
-          <p><strong>不用单独建「档位」：</strong>点「创建批次」会按微信官方规则在制券方 ${field(pay.mchId || '1118007658')} 建批并激活，同时自动写入本公司小程序发券列表，B 端不必再去 pay.weixin.qq.com。</p>
-          <p>前置：① 钱包有余额（对公/扫码充值并审批入账）② 市场经营商户已登记微信支付商户号。建批会冻结「面额×张数」；可用商户一次最多 50 个。公司之间批次互不可见。</p>
+          <p><strong>创建的是微信支付优惠券活动：</strong>用户在核销商户处扫码付款时，由微信支付按券规则自动抵扣优惠，不是平台从订单里抽成。本后台代为向微信制券方 ${field(pay.mchId || '1118007658')} 创建并激活，无需再登录商户平台。</p>
+          <p>前置：①「发券预算」中有可发起预算 ②「核销商户」已登记档口微信支付商户号。创建活动时按「面额×张数」从可发起预算中<strong>预留</strong>（不是扣到平台口袋）；一次最多 50 个核销商户。公司之间数据互不可见。</p>
         </div>
         <div class="tools">
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<select id="wxOrgFilter" class="field" style="width:auto;min-width:160px"><option value="">筛选公司</option>${orgOptions}</select>` : ''}
-          <button class="primary" type="button" id="openCreateStock">创建批次并发放</button>
+          <button class="primary" type="button" id="openCreateStock">创建优惠券活动</button>
           <button class="ghost" type="button" id="wxCreateToday">一键今日三档</button>
-          <button class="ghost" type="button" id="openWxAct">补录外部批次</button>
+          <button class="ghost" type="button" id="openWxAct">补录外部活动</button>
         </div>
         <div class="table-card">
-          <div class="table-head"><h2>批次 / 发券列表</h2></div>
+          <div class="table-head"><h2>优惠券活动</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额/门槛</th><th>展示</th><th>微信状态</th><th>冻结/已消耗</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="6">还没有批次。请先充值入账、登记市场经营商户，再点「创建批次并发放」。</td></tr>'}</tbody>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>展示</th><th>微信状态</th><th>预留/已核销</th><th></th></tr></thead>
+            <tbody>${actRows || '<tr><td colspan="6">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
           </table>
         </div>
         <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
@@ -1039,47 +1039,48 @@
         ${showAll ? `<td>${field(item.organizationName || item.organizationId || '—')}</td>` : ''}
         <td>${field(item.kind)}</td>
         <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
-        <td>可用 ${(item.availableAfter/100).toFixed(2)} / 冻结 ${(item.frozenAfter/100).toFixed(2)}</td>
+        <td>可发起 ${(item.availableAfter/100).toFixed(2)} / 预留 ${(item.frozenAfter/100).toFixed(2)}</td>
         <td>${field(item.remark || item.refType)}</td>
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
-        <p class="hint" style="margin:0">支持对公转账或微信扫码付款；审核通过后入本公司额度。额度按公司隔离。${showAll ? '当前为全部汇总，请切换公司查看单户。' : ''}</p>
+        <p class="hint" style="margin:0">这里记的是贵司<strong>微信优惠券活动预算</strong>，不是平台抽成账户。补充预算并审核到账后，可用于创建优惠券活动；用户核销时由<strong>微信支付</strong>按券面额抵扣优惠。预算按公司隔离。${showAll ? '当前为全部汇总，请切换公司查看单户。' : ''}</p>
       </div>
       <div class="tools">
         ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect}</select>` : ''}
         <select id="walletRechargeStatusFilter" class="field" style="width:auto">
           <option value="" ${status===''?'selected':''}>全部状态</option>
-          <option value="pending" ${status==='pending'?'selected':''}>待审核</option>
-          <option value="credited" ${status==='credited'?'selected':''}>已入账</option>
+          <option value="pending" ${status==='pending'?'selected':''}>待确认</option>
+          <option value="credited" ${status==='credited'?'selected':''}>已入预算</option>
           <option value="rejected" ${status==='rejected'?'selected':''}>已驳回</option>
         </select>
-        <button class="primary" type="button" id="openApplyRecharge">发起充值</button>
-        ${canSee('walletApprove') ? `<button class="ghost" type="button" data-view="walletApprove">去充值审批</button>` : ''}
+        <button class="primary" type="button" id="openApplyRecharge">补充发券预算</button>
+        ${canSee('walletApprove') ? `<button class="ghost" type="button" data-view="walletApprove">去预算到账审核</button>` : ''}
       </div>
       <div class="metric-strip">
-        <div class="metric"><div><div class="label">${showAll ? '全部可用额度' : '可用额度'}</div><div class="value">¥ ${Number(w.availableYuan || 0).toFixed(2)}</div></div></div>
-        <div class="metric"><div><div class="label">${showAll ? '全部建批冻结' : '建批冻结'}</div><div class="value">¥ ${Number(w.frozenYuan || 0).toFixed(2)}</div></div></div>
-        <div class="metric"><div><div class="label">${showAll ? '全部已消耗' : '已消耗补贴'}</div><div class="value">¥ ${Number(w.consumedYuan || 0).toFixed(2)}</div></div></div>
-        <div class="metric"><div><div class="label">制券商户</div><div class="value" style="font-size:14px">${field(pay.mchId || payee.mchId || '1118007658')}</div></div></div>
+        <div class="metric"><div><div class="label">${showAll ? '全部可发起预算' : '可发起预算'}</div><div class="value">¥ ${Number(w.availableYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">${showAll ? '全部活动预留' : '活动预留'}</div><div class="value">¥ ${Number(w.frozenYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">${showAll ? '全部已核销优惠' : '已核销优惠'}</div><div class="value">¥ ${Number(w.consumedYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">微信支付制券方</div><div class="value" style="font-size:14px">${field(pay.mchId || payee.mchId || '1118007658')}</div></div></div>
       </div>
       <div class="panel" style="margin-bottom:12px">
-        <h2>收款方式</h2>
+        <h2>预算打款方式</h2>
+        <p class="hint" style="margin:0 0 8px">打款至下方结算账户，确认到账后记入贵司发券预算，用于微信支付优惠券活动，并非转入平台经营账户抽成。</p>
         ${payMethodsHtml(payee, '')}
       </div>
       <div class="table-card" style="margin-bottom:12px">
-        <div class="table-head"><h2>充值单</h2></div>
+        <div class="table-head"><h2>预算补充记录</h2></div>
         <table>
-          <thead><tr><th>充值公司</th><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款信息</th><th>申请时间</th><th>说明</th></tr></thead>
-          <tbody>${rechargeRows || '<tr><td colspan="7">暂无充值单</td></tr>'}</tbody>
+          <thead><tr><th>公司</th><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款信息</th><th>申请时间</th><th>说明</th></tr></thead>
+          <tbody>${rechargeRows || '<tr><td colspan="7">暂无记录</td></tr>'}</tbody>
         </table>
       </div>
       <div class="table-card">
-        <div class="table-head"><h2>额度流水</h2></div>
+        <div class="table-head"><h2>预算变动明细</h2></div>
         <table>
-          <thead><tr>${showAll ? '<th>公司</th>' : ''}<th>类型</th><th>金额</th><th>余额快照</th><th>备注</th><th>时间</th></tr></thead>
-          <tbody>${ledgerRows || `<tr><td colspan="${showAll ? 6 : 5}">暂无流水</td></tr>`}</tbody>
+          <thead><tr>${showAll ? '<th>公司</th>' : ''}<th>类型</th><th>金额</th><th>预算快照</th><th>备注</th><th>时间</th></tr></thead>
+          <tbody>${ledgerRows || `<tr><td colspan="${showAll ? 6 : 5}">暂无明细</td></tr>`}</tbody>
         </table>
       </div>
       <template id="walletMeta">${field(JSON.stringify({ orgId, orgs, payee, organization: walletData.organization || null, list: recharges.list || [] }))}</template>`
@@ -1108,27 +1109,27 @@
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
         <td>
           ${item.status === 'pending' ? `
-            <button class="primary" type="button" data-open-approve="${field(item.id)}">审批入账</button>
+            <button class="primary" type="button" data-open-approve="${field(item.id)}">确认入预算</button>
             <button class="danger" type="button" data-reject-recharge="${field(item.id)}">驳回</button>
           ` : item.status === 'rejected' ? `<span class="hint">已驳回</span>` : `<span class="hint">已入账</span>`}
         </td>
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
-        <p>核对付款（对公或微信扫码）到账后审批入账。请对照回单/转账截图与识别码。驳回单可在下方筛选查看。</p>
+        <p>确认结算账户已收到该公司预算打款后，记入其<strong>发券预算</strong>（用于微信支付优惠券活动，非平台抽成）。请对照回单与识别码；驳回单可筛选查看。</p>
         ${payMethodsHtml(payee, '')}
       </div>
       <div class="tools">
         <select id="walletApproveOrgFilter" class="field" style="width:auto;min-width:160px">${orgSelect}</select>
         <select id="walletApproveFilter" class="field" style="width:auto">
           <option value="" ${status===''?'selected':''}>全部状态</option>
-          <option value="pending" ${status==='pending'?'selected':''}>待审核</option>
-          <option value="credited" ${status==='credited'?'selected':''}>已入账</option>
+          <option value="pending" ${status==='pending'?'selected':''}>待确认</option>
+          <option value="credited" ${status==='credited'?'selected':''}>已入预算</option>
           <option value="rejected" ${status==='rejected'?'selected':''}>已驳回</option>
         </select>
       </div>
       <div class="table-card">
-        <div class="table-head"><h2>充值审批</h2></div>
+        <div class="table-head"><h2>预算到账审核</h2></div>
         <table>
           <thead><tr><th>公司</th><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款/回单</th><th>时间</th><th>操作</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="7">暂无单据</td></tr>'}</tbody>
@@ -1154,18 +1155,18 @@
         </td>
       </tr>`).join('')
     host().innerHTML = `
+      <div class="panel" style="margin-bottom:12px">
+        <div class="hint"><strong>核销商户说明：</strong>只有登记在此的档口微信支付商户号，用户扫其收款码付款时才能使用贵司发放的微信优惠券抵扣。个人收款码无效。请档口用手机微信搜「微信支付商家助手」开通商户号后，把商户号登记到本页。本后台不代开户。</div>
+      </div>
       <div class="tools">
-        <button class="primary" type="button" id="openBendMch">登记市场经营商户</button>
+        <button class="primary" type="button" id="openBendMch">登记核销商户</button>
         <button class="ghost" type="button" id="openBendMchBulk">批量登记</button>
       </div>
-      <div class="panel" style="margin-bottom:12px">
-        <div class="hint"><strong>怎么开通：</strong>参加活动的商家必须有微信支付商户号（个人收款码不行）。手机打开微信，搜索「微信支付商家助手」→ 点申请开通 → 按提示上传营业执照等资料。审核通过后，在商家助手或 pay.weixin.qq.com 能看到一串数字商户号，再到本页登记。本后台不代开户。</div>
-      </div>
       <div class="table-card">
-        <div class="table-head"><h2>市场经营商户</h2></div>
+        <div class="table-head"><h2>核销商户</h2></div>
         <table>
           <thead><tr><th>商户名称</th><th>档口</th><th>商户号</th><th>联系人</th><th>状态</th><th></th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6">还没有商户。请商家用手机微信搜「微信支付商家助手」开通商户号后，再点「登记市场经营商户」。</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="6">还没有核销商户。请档口开通微信支付商户号后，再点「登记核销商户」。</td></tr>'}</tbody>
         </table>
       </div>
       <template id="bendMchOrgs">${orgOptions}</template>`
@@ -1197,12 +1198,12 @@
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
-        <p><strong>这里是门店乐豆券</strong>（本系统自有，扫码领乐豆抵扣），不是微信支付满减券。</p>
-        <p>若要做微信扫码支付时自动抵扣的代金券，请到左侧「微信发券」→「创建批次并发放」，面额/门槛/张数/可用商户都在那边按官方字段配置，建批后自动上架，无需再去微信商户平台。</p>
+        <p><strong>这里是门店乐豆券</strong>（本系统积分权益），不是微信支付优惠券。</p>
+        <p>若要做「用户扫档口收款码付款时由微信支付自动抵扣」的优惠，请到「微信优惠券」→「创建优惠券活动」。优惠由微信支付按券规则抵扣，不是平台抽成。</p>
       </div>
       <div class="tools">
         <button class="primary" type="button" id="openCreateCoupon">创建门店乐豆券</button>
-        ${canSee('wxActs') ? '<button class="ghost" type="button" data-view="wxActs">去创建微信批次</button>' : ''}
+        ${canSee('wxActs') ? '<button class="ghost" type="button" data-view="wxActs">去创建微信优惠券</button>' : ''}
       </div>
       <div class="table-card">
         <div class="table-head"><h2>门店乐豆券</h2></div>
@@ -1845,7 +1846,7 @@
     }
     if (t.id === 'wxOrgFilter') return
     if (t.id === 'wxCreateToday') {
-      if (!confirm('将冻结本公司本地钱包，并向微信创建 3/5/8 元当天预充值券。微信运营账户需有足够额度。')) return
+      if (!confirm('将从贵司可发起预算中预留今日 3/5/8 元优惠券活动资金，并向微信支付创建活动。请确认可发起预算充足。')) return
       const maxCoupons = Number(window.prompt('每档发放张数（至少 5）', '100') || 0)
       if (!maxCoupons) return
       const organizationId = (meAdmin.isSuper || meAdmin.isOpsOrg)
@@ -1871,7 +1872,7 @@
       return
     }
     if (t.dataset.wxRelease) {
-      if (!confirm('将剩余冻结退回该公司可用余额？')) return
+      if (!confirm('将本活动未用完的预留预算退回「可发起预算」？')) return
       api('/api/admin/wx-coupons/release-remain', 'POST', { id: t.dataset.wxRelease })
         .then((data) => {
           setFormErr(`已释放 ¥${Number(data.releasedYuan || 0).toFixed(2)}`)
@@ -1909,14 +1910,14 @@
         const w = (walletData && walletData.wallet) || {}
         const avail = Number(w.availableYuan || 0)
         const frozen = Number(w.frozenYuan || 0)
-        openModal(`<div class="modal wide"><header><h2>创建微信批次</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        openModal(`<div class="modal wide"><header><h2>创建优惠券活动</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
             <div class="err" id="modalErr"></div>
-            <p class="hint">提交后按「面额×张数」从<strong>可用账户余额</strong>冻结（已冻结额度不能再建新批），再向微信创建并激活；启用后即在小程序展示，无抽奖、无开放时段限制。支付方式/商品编码默认不限。</p>
+            <p class="hint">将按「面额×张数」从贵司<strong>可发起预算</strong>中预留活动资金，并向微信支付创建优惠券。用户付款抵扣时由微信支付出优惠，不是平台扣款。已预留给其他活动的预算不能重复占用。启用后即在小程序展示。</p>
             <div class="panel" id="csBudgetBox" style="margin-bottom:12px" data-available="${avail}" data-frozen="${frozen}">
-              <div><strong>可用账户余额</strong> <span id="csAvailText">¥ ${avail.toFixed(2)}</span>
-                <span class="hint">（已冻结 ¥ <span id="csFrozenText">${frozen.toFixed(2)}</span>，不可用于新建）</span></div>
-              <div style="margin-top:6px"><strong>预计消耗</strong> <span id="csCostText">¥ 0.00</span>
+              <div><strong>可发起预算</strong> <span id="csAvailText">¥ ${avail.toFixed(2)}</span>
+                <span class="hint">（活动预留中 ¥ <span id="csFrozenText">${frozen.toFixed(2)}</span>，不可再用于新建）</span></div>
+              <div style="margin-top:6px"><strong>本批需预留</strong> <span id="csCostText">¥ 0.00</span>
                 <span class="hint" id="csBudgetHint"></span></div>
             </div>
             ${isOps ? `<label>所属公司 <em>*</em></label><select id="csOrg" class="field">${orgOpts || '<option value="">请选择公司</option>'}</select>` : ''}
@@ -1936,10 +1937,10 @@
               <label><input id="csPerson" type="checkbox" /> 自然人限领</label>
               <label><input id="csCombine" type="checkbox" /> 可叠加其他优惠</label>
             </div>
-            <label style="margin-top:12px">可用商户 <em>*</em>（最多50）</label>
-            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。请先到「市场经营商户」登记。</p>'}</div>
+            <label style="margin-top:12px">可核销商户 <em>*</em>（最多50，用户扫这些档口收款码才能抵扣）</label>
+            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的核销商户。请先到「核销商户」登记档口微信支付商户号。</p>'}</div>
           </div>
-          <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并激活</button></footer></div>`)
+          <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并投放</button></footer></div>`)
         const syncBudget = () => {
           const box = document.getElementById('csBudgetBox')
           if (!box) return
@@ -1953,10 +1954,10 @@
           if (hintEl) {
             if (cost <= 0) hintEl.textContent = ''
             else if (cost > available + 1e-9) {
-              hintEl.textContent = ` · 超出可用余额 ¥ ${(cost - available).toFixed(2)}，不能提交（避免占用已冻结额度造成欠款）`
+              hintEl.textContent = ` · 超出可发起预算 ¥ ${(cost - available).toFixed(2)}，请先补充预算或减少张数（已预留预算不可重复占用）`
               hintEl.style.color = 'var(--color-danger)'
             } else {
-              hintEl.textContent = ` · 提交后可用余额将变为 ¥ ${(available - cost).toFixed(2)}`
+              hintEl.textContent = ` · 提交后可发起预算变为 ¥ ${(available - cost).toFixed(2)}（本批预留给微信支付优惠券活动）`
               hintEl.style.color = ''
             }
           }
@@ -2055,7 +2056,7 @@
       const costYuan = faceYuan * maxCoupons
       if (costYuan > availableYuan + 1e-9) {
         markInvalid(maxEl, true)
-        setFormErr(`预计消耗 ¥${costYuan.toFixed(2)} 超过可用账户余额 ¥${availableYuan.toFixed(2)}（已冻结额度不可再用，避免欠款）`)
+        setFormErr(`本批需预留 ¥${costYuan.toFixed(2)}，超过可发起预算 ¥${availableYuan.toFixed(2)}。请先「补充发券预算」或减少发放张数（已预留给其他活动的预算不能再用）`)
         return
       }
       if (!(descEl && String(descEl.value || '').trim())) {
@@ -2064,7 +2065,7 @@
         return
       }
       if (!mchids.length) {
-        setFormErr('请至少勾选一家市场经营商户')
+        setFormErr('请至少勾选一家可核销商户')
         return
       }
       setFormErr('')
@@ -2093,12 +2094,12 @@
         closeModal()
         wxCouponTab = 'acts'
         setFormErr(
-          (data.tip || ('已创建并激活 ' + (data.stockId || ''))) +
-          (data.frozenYuan != null ? `，冻结 ¥${Number(data.frozenYuan).toFixed(2)}` : '')
+          (data.tip || ('已创建优惠券活动 ' + (data.stockId || ''))) +
+          (data.frozenYuan != null ? `，已预留活动预算 ¥${Number(data.frozenYuan).toFixed(2)}` : '')
         )
         return renderWxCoupons()
       }).catch((e) => {
-        setFormErr(e.message || '建批失败')
+        setFormErr(e.message || '创建失败')
         if (submitBtn) submitBtn.disabled = false
       })
       return
@@ -2108,10 +2109,10 @@
       try { meta = JSON.parse(document.getElementById('walletMeta').innerHTML) } catch (_) {}
       const orgOpts = (meta.orgs || []).map((o) => `<option value="${o.id}" ${String(meta.orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
       const payee = meta.payee || {}
-      openModal(`<div class="modal wide"><header><h2>发起充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal wide"><header><h2>补充发券预算</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
-          <p class="hint">任选一种方式付款，金额与申请一致；付款后上传回单/转账截图。平台审核通过后入本公司发券额度。</p>
+          <p class="hint">打款用于贵司<strong>微信支付优惠券活动预算</strong>，确认到账后记入可发起预算，不是平台抽成或代扣。请按申请金额付款并上传回单/转账截图。</p>
           ${payMethodsHtml(payee, '')}
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司 <em>*</em></label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
           <label>金额（元） <em>*</em></label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
@@ -2124,7 +2125,7 @@
           </div>
           <label>备注</label><input id="rcRemark" class="field" />
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitApplyRecharge">提交申请</button></footer></div>`)
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitApplyRecharge">提交预算申请</button></footer></div>`)
       return
     }
     if (t.id === 'rcUploadReceipt' || (t.closest && t.closest('#rcUploadReceipt'))) {
@@ -2194,9 +2195,9 @@
         await renderWxWallet()
         const nextPayee = data.payee || {}
         const code = (data.recharge && data.recharge.remittanceCode) || ''
-        openModal(`<div class="modal wide"><header><h2>请完成付款</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        openModal(`<div class="modal wide"><header><h2>请完成预算打款</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
-            <p><strong>入账公司</strong> ${field(data.organizationName || '—')}</p>
+            <p><strong>记入公司</strong> ${field(data.organizationName || '—')} 的发券预算</p>
             <p>金额 <strong>¥ ${Number((data.recharge && data.recharge.amountYuan) || 0).toFixed(2)}</strong></p>
             <p>汇款识别码 <strong class="mono" style="font-size:18px">${field(code)}</strong></p>
             ${payMethodsHtml(nextPayee, code)}
@@ -2248,15 +2249,15 @@
       let meta = { list: [], payee: {} }
       try { meta = JSON.parse(document.getElementById('approveMeta').innerHTML) } catch (_) {}
       const cur = (meta.list || []).find((item) => String(item.id) === String(t.dataset.openApprove)) || {}
-      openModal(`<div class="modal wide"><header><h2>审批充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal wide"><header><h2>确认预算到账</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
           <p><strong>公司</strong> ${field(cur.organizationName || cur.organizationId || '—')}</p>
-          <p class="hint">识别码 ${field(cur.remittanceCode)} · 申请 ¥ ${Number(cur.amountYuan || 0).toFixed(2)}</p>
-          <label>是否已到海川对公账户 <em>*</em></label>
+          <p class="hint">识别码 ${field(cur.remittanceCode)} · 申请 ¥ ${Number(cur.amountYuan || 0).toFixed(2)}（记入该公司发券预算）</p>
+          <label>结算账户是否已到账 <em>*</em></label>
           <select id="apFunds" class="field"><option value="1">是，已到账</option><option value="0">否，未到账</option></select>
-          <label>微信运营账户是否已由海川另行充值</label>
-          <select id="apWxTop" class="field"><option value="0">否（可稍后充，不影响本次入本地额度）</option><option value="1">是，运营账户已充值</option></select>
+          <label>微信支付营销资金是否已另行备足（制券方运营账户）</label>
+          <select id="apWxTop" class="field"><option value="0">否（可稍后备，不影响本次记入该公司预算）</option><option value="1">是，营销资金已备足</option></select>
           <label>银行流水号 / 回单号</label><input id="apSerial" class="field" value="${field(cur.bankSerial || '')}" placeholder="与回单二选一必填" />
           <label>实到金额（元） <em>*</em></label><input id="apAmount" class="field" type="number" min="0.01" step="0.01" value="${Number(cur.amountYuan || 0)}" />
           <label>付款户名</label><input id="apPayer" class="field" value="${field(cur.payerName || '')}" />
@@ -2266,7 +2267,7 @@
         </div>
         <footer>
           <button class="ghost" type="button" data-close-modal>取消</button>
-          <button class="primary" type="button" id="submitApproveRecharge" data-id="${field(cur.id)}">确认入账</button>
+          <button class="primary" type="button" id="submitApproveRecharge" data-id="${field(cur.id)}">确认记入发券预算</button>
         </footer></div>`)
       return
     }
@@ -2309,10 +2310,10 @@
         remark: (document.getElementById('apRemark') || {}).value || ''
       }).then(() => {
         closeModal()
-        setFormErr('已审批入账')
+        setFormErr('已记入该公司发券预算')
         return renderWalletApprove()
       }).catch((e) => {
-        setFormErr(e.message || '审批失败')
+        setFormErr(e.message || '确认失败')
         if (btn) btn.disabled = false
       })
       return
@@ -2409,9 +2410,9 @@
       const orgSelect = (meAdmin.isSuper || meAdmin.isOpsOrg)
         ? `<label>所属公司</label><select id="bmOrg" class="field">${(orgTpl && orgTpl.innerHTML) || '<option value="">先开通公司</option>'}</select>`
         : ''
-      openModal(`<div class="modal"><header><h2>${cur.subMchid ? '编辑市场经营商户' : '登记市场经营商户'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal"><header><h2>${cur.subMchid ? '编辑核销商户' : '登记核销商户'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">商家须先有微信支付商户号。手机微信搜「微信支付商家助手」→ 申请开通 → 交资料；通过后把商户号填到下面。个人收款码不行，本后台不代开户。</p>
+          <p class="hint">登记后，用户扫该档口微信支付收款码付款时，才可用贵司发放的微信优惠券抵扣。手机微信搜「微信支付商家助手」开通商户号后填到下面。个人收款码不行，本后台不代开户。</p>
           ${orgSelect}
           <label>商户名称 <em>*</em></label><input id="bmName" class="field" value="${field(cur.name)}" />
           <label>档口名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="选填，如：海鲜区 12 号" />
@@ -2420,7 +2421,7 @@
           <label>手机号</label><input id="bmPhone" class="field" value="${field(cur.phone)}" placeholder="选填，填则须11位" />
           <label>状态</label><select id="bmStatus" class="field"><option value="on" ${cur.status==='off'?'':'selected'}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select>
           <label>备注</label><input id="bmNote" class="field" value="${field(cur.note)}" />
-          ${cur.subMchid ? '' : `<label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmConfirmMch" type="checkbox" /><span>已确认该商家已开通微信支付商户号（非个人收款码），同意作为发券活动可用商户</span></label>`}
+          ${cur.subMchid ? '' : `<label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmConfirmMch" type="checkbox" /><span>已确认该档口已开通微信支付商户号（非个人收款码），可作为优惠券核销商户</span></label>`}
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBendMch">保存</button></footer></div>`)
       const org = document.getElementById('bmOrg')
@@ -2857,7 +2858,7 @@
       openModal(`<div class="modal wide"><header><h2>${editing ? '编辑' : '添加'}角色</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <label>角色名称</label><input id="roleName" class="field" value="${field(editing ? editing.name : '')}" />
-          <p class="hint" style="margin:8px 0 0">运营商管理勾选项与左侧菜单一一对应：发券统计、微信发券、核销回调、钱包与充值、市场经营商户、门店发券。</p>
+          <p class="hint" style="margin:8px 0 0">运营商管理勾选项与左侧菜单一一对应：优惠券数据、微信优惠券、核销回调、发券预算、核销商户、门店乐豆券。</p>
           <div style="margin-top:12px">${checks('role', expandSelectedModules(editing ? editing.modules : []))}</div>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitRole" data-id="${editing ? editing.id : ''}">保存</button></footer></div>`)

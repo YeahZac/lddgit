@@ -12,12 +12,12 @@ const OPS_ORG_NAME = '海川众核'
 
 const MODULES = [
   { key: 'overview', group: '工作台', label: '工作台' },
-  { key: 'wxBoard', group: '运营商管理', label: '发券统计' },
-  { key: 'wxActs', group: '运营商管理', label: '微信发券' },
+  { key: 'wxBoard', group: '运营商管理', label: '优惠券数据' },
+  { key: 'wxActs', group: '运营商管理', label: '微信优惠券' },
   { key: 'wxNotify', group: '运营商管理', label: '核销回调' },
-  { key: 'wxWallet', group: '运营商管理', label: '钱包与充值' },
-  { key: 'bendMerchants', group: '运营商管理', label: '市场经营商户' },
-  { key: 'bendCoupons', group: '运营商管理', label: '门店发券' },
+  { key: 'wxWallet', group: '运营商管理', label: '发券预算' },
+  { key: 'bendMerchants', group: '运营商管理', label: '核销商户' },
+  { key: 'bendCoupons', group: '运营商管理', label: '门店乐豆券' },
   { key: 'coupons', group: '乐豆', label: '首页消费券' },
   { key: 'checkin', group: '乐豆', label: '签到' },
   { key: 'steps', group: '乐豆', label: '步数兑换' },
@@ -35,7 +35,7 @@ const MODULES = [
   { key: 'users', group: '用户', label: '小程序用户' },
   { key: 'bendUsers', group: '系统设置', label: 'B端公司维护' },
   { key: 'bendStaff', group: '系统设置', label: 'B端账号与权限' },
-  { key: 'walletApprove', group: '系统设置', label: '充值审批' },
+  { key: 'walletApprove', group: '系统设置', label: '预算到账审核' },
   { key: 'staff', group: '系统设置', label: '账号与权限' }
 ]
 
