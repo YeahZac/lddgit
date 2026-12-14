@@ -49,7 +49,7 @@
           <text class="muted">满 {{item.thresholdYuan}} 元 · {{item.displayHint || '扫码结账抵现'}}</text>
         </view>
         <view
-          class="ticket-btn tap {{item.soldOut || !phoneAuthed || item.canDraw === false ? 'off' : ''}}"
+          class="ticket-btn tap {{item.soldOut || (phoneAuthed && item.canDraw === false) ? 'off' : ''}}"
           hover-class="tap-hover"
           hover-stay-time="80"
           data-id="{{item.id}}"
