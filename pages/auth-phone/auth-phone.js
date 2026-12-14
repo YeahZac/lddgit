@@ -6,11 +6,11 @@ const PRIVACY_URL = `${String(config.adminBase || '').replace(/\/$/, '')}/privac
 
 Page({
   data: {
-    tip: '授权手机号后可领取优惠券、签到与兑换',
+    tip: '注册后可享受完整优质的服务',
     busy: false,
     showPrivacyPopup: false,
     phoneHint: '',
-    privacyContractName: '《小程序隐私保护指引》'
+    privacyContractName: '小程序隐私保护指引'
   },
 
   onLoad(options) {
@@ -23,9 +23,7 @@ Page({
     this.precheck()
   },
 
-  onUnload() {
-    // onNeedPrivacyAuthorization 为覆盖式监听，离开页时不必 off
-  },
+  onUnload() {},
 
   noop() {},
 
@@ -39,16 +37,11 @@ Page({
     wx.getPrivacySetting({
       success: (res) => {
         const name = (res && res.privacyContractName) || ''
-        if (name) this.setData({ privacyContractName: name })
+        if (name) this.setData({ privacyContractName: String(name).replace(/^《|》$/g, '') })
       }
     })
   },
 
-  /**
-   * 官方被动隐私授权：点 getPhoneNumber 若微信侧仍需同意，会触发此回调。
-   * 必须在用户点同意按钮的 bindagreeprivacyauthorization 后再 resolve。
-   * @see https://developers.weixin.qq.com/miniprogram/dev/api/open-api/privacy/wx.onNeedPrivacyAuthorization.html
-   */
   bindPrivacyListener() {
     if (typeof wx.onNeedPrivacyAuthorization !== 'function') return
     wx.onNeedPrivacyAuthorization((resolve, eventInfo) => {
@@ -56,13 +49,14 @@ Page({
     })
   },
 
+  /**
+   * 被动隐私授权：只保存 resolve 并展示底栏。
+   * 不要在这里提前 resolve('agree'/'exposure')，否则点「同意」会无反应。
+   */
   onAppNeedPrivacyAuthorization(resolve, eventInfo) {
     console.log('[auth-phone] needPrivacy', eventInfo && eventInfo.referrer)
     this.resolvePrivacyAuthorization = resolve
-    try {
-      resolve({ event: 'exposureAuthorization' })
-    } catch (_) {}
-    this.setData({ showPrivacyPopup: true })
+    this.setData({ showPrivacyPopup: true, phoneHint: '' })
   },
 
   onDisagreePrivacy() {
@@ -77,19 +71,20 @@ Page({
   },
 
   /**
-   * 用户点了 open-type 含 agreePrivacyAuthorization 的按钮后触发。
-   * 若存在 pending 的 getPhoneNumber，在此 resolve 让其继续执行。
-   * 注意：不要在这里关掉隐私弹层——会销毁同意按钮，导致微信选号半屏出不来。
+   * 同意按钮仅 open-type=agreePrivacyAuthorization。
+   * resolve 后微信会继续未完成的 getPhoneNumber 并弹出选号。
    */
   onAgreePrivacyAuthorization() {
     if (typeof this.resolvePrivacyAuthorization === 'function') {
       try {
-        // buttonId 必须与用户刚点的同意按钮 id 一致
-        const btnId = this.data.showPrivacyPopup ? 'agree-btn' : 'phone-login-btn'
-        this.resolvePrivacyAuthorization({ buttonId: btnId, event: 'agree' })
-      } catch (_) {}
+        this.resolvePrivacyAuthorization({ buttonId: 'agree-btn', event: 'agree' })
+      } catch (err) {
+        console.warn('[auth-phone] resolve agree failed', err)
+      }
       this.resolvePrivacyAuthorization = null
     }
+    // 主按钮仍在页面上，可安全关闭底栏
+    this.setData({ showPrivacyPopup: false })
   },
 
   openPrivacyDoc() {
@@ -127,7 +122,6 @@ Page({
   },
 
   isQuotaError(detail) {
-    // 官方：额度不足 errno === 1400001（不是隐私错误）
     return Number(detail && detail.errno) === 1400001
   },
 

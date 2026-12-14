@@ -44,10 +44,9 @@ App({
         page.onAppNeedPrivacyAuthorization(resolve, eventInfo)
         return
       }
-      try {
-        resolve({ event: 'exposureAuthorization' })
-      } catch (_) {}
-      if (page && typeof page.setData === 'function') {
+      // 兜底：交给当前页自定义底栏；勿提前 resolve，否则「同意」会无反应
+      if (page) {
+        page.resolvePrivacyAuthorization = resolve
         try {
           page.setData({ showPrivacyPopup: true })
         } catch (_) {}

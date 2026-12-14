@@ -49,7 +49,12 @@ Page({
     // 测试期：关闭广州/佛山地缘限制，始终展示今日券
     this.setData({ showTodayCoupon: true, locHint: '' })
     // this.refreshLocation()
-    this.syncSteps()
+    // 未登录不读/不展示步数；登录后才同步真实微信运动
+    if (authSession.isPhoneAuthed()) {
+      this.syncSteps()
+    } else {
+      this.resetStepsGuest()
+    }
     this.tick()
     this.timer = setInterval(() => this.tick(), 1000)
   },
@@ -129,7 +134,8 @@ Page({
       goods: store.goodsView(''),
       phoneAuthed: authSession.isPhoneAuthed()
     })
-    this.paintSteps()
+    if (authSession.isPhoneAuthed()) this.paintSteps()
+    else this.resetStepsGuest()
   },
 
   async loadWxCoupons() {
@@ -168,31 +174,80 @@ Page({
     }
   },
 
-  paintSteps() {
-    const view = store.stepsView(store.read())
+  resetStepsGuest() {
+    const target = (store.stepsView(store.read()) || {}).target || 3000
     this.setData({
-      stepsCount: view.count,
-      stepsTarget: view.target,
-      stepsPct: view.pct,
-      stepsCta: view.cta,
-      stepsReady: view.ready && !view.done
+      stepsCount: 0,
+      stepsTarget: target,
+      stepsPct: 0,
+      stepsCta: '登录后兑换',
+      stepsReady: false,
+      stepsGranted: false,
+      stepsHint: '登录并授权微信运动后显示真实步数'
+    })
+  },
+
+  paintSteps(view) {
+    const v = view || store.stepsView(store.read())
+    this.setData({
+      stepsCount: v.count,
+      stepsTarget: v.target,
+      stepsPct: v.pct,
+      stepsCta: v.cta,
+      stepsReady: v.ready && !v.done
     })
   },
 
   async syncSteps(event) {
     const force = !!(event && event.type === 'tap')
+    if (!authSession.isPhoneAuthed()) {
+      this.resetStepsGuest()
+      if (force) {
+        const ok = await this.gateCore('/pages/home/home', '授权手机号后同步步数')
+        if (!ok) return
+      } else {
+        return
+      }
+    }
     if (force) {
       const ok = await this.gateCore('/pages/home/home', '授权手机号后同步步数')
       if (!ok) return
     }
     const result = await werun.syncSteps({ force })
-    if (result.count) await store.setSteps(result.count, result.source)
-    const hint = result.source === 'mock'
-      ? '开发者工具里是模拟步数。真机授权后才会读微信运动'
-      : (result.message || catalog.homeCopy().stepsHint)
-    this.setData({ stepsGranted: !!result.granted, stepsHint: hint })
-    this.paintSteps()
-    if (force && !result.ok && result.message) wx.showToast({ title: result.message, icon: 'none' })
+    if (!result.ok && !result.encrypted) {
+      this.setData({
+        stepsGranted: !!result.granted,
+        stepsHint: result.message || catalog.homeCopy().stepsHint
+      })
+      this.paintSteps()
+      if (force && result.message) wx.showToast({ title: result.message, icon: 'none' })
+      return
+    }
+
+    const saved = await store.setSteps(result.count || 0, result.source, {
+      encryptedData: result.encryptedData,
+      iv: result.iv,
+      loginCode: result.loginCode
+    })
+    if (saved && saved.ok === false) {
+      this.setData({
+        stepsGranted: !!result.granted,
+        stepsHint: saved.message || '同步失败'
+      })
+      this.paintSteps(saved.view)
+      if (force) wx.showToast({ title: saved.message || '同步失败', icon: 'none' })
+      return
+    }
+
+    const hint = werun.isDevtools && werun.isDevtools()
+      ? '开发者工具读不到真实步数，请用真机授权微信运动'
+      : (catalog.homeCopy().stepsHint || '今日步数来自微信运动')
+    this.setData({
+      stepsGranted: !!result.granted,
+      stepsHint: hint
+    })
+    this.paintSteps(saved && saved.view)
+    if (force) wx.showToast({ title: '已同步', icon: 'success' })
   },
 
   async claimSteps() {

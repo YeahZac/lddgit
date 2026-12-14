@@ -23,9 +23,8 @@
       <button
         id="profile-phone-btn"
         class="phone-btn"
-        open-type="getPhoneNumber|agreePrivacyAuthorization"
+        open-type="getPhoneNumber"
         bindgetphonenumber="onGetPhoneNumber"
-        bindagreeprivacyauthorization="onAgreePrivacyAuthorization"
         phone-number-no-quota-toast="{{true}}"
       >
         {{phone ? '换绑' : '一键授权'}}

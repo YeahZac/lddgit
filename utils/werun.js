@@ -51,14 +51,43 @@ function readWeRun() {
       return
     }
     wx.getWeRunData({
-      success: (res) => resolve({ ok: true, encrypted: !!(res.encryptedData && res.iv), raw: res }),
-      fail: () => resolve({ ok: false, message: '没有读到步数' })
+      success: (res) =>
+        resolve({
+          ok: true,
+          encrypted: !!(res.encryptedData && res.iv),
+          encryptedData: res.encryptedData || '',
+          iv: res.iv || '',
+          raw: res
+        }),
+      fail: (err) =>
+        resolve({
+          ok: false,
+          message: (err && err.errMsg) || '没有读到步数'
+        })
     })
   })
 }
 
+function wxLoginCode() {
+  return new Promise((resolve, reject) => {
+    wx.login({
+      success: (res) => {
+        if (res && res.code) resolve(res.code)
+        else reject(new Error('wx.login 未返回 code'))
+      },
+      fail: (err) => reject(err || new Error('wx.login 失败'))
+    })
+  })
+}
+
+/**
+ * 同步微信运动步数。
+ * - 真机：返回 encryptedData/iv，交给服务端用 session_key 解密
+ * - 开发者工具：仅在 allowMock 时返回模拟步数，默认不冒充真实步数
+ */
 async function syncSteps(options) {
   const force = !!(options && options.force)
+  const allowMock = !!(options && options.allowMock)
   const setting = await getSetting()
   let granted = setting['scope.werun'] === true
   if (!granted && setting['scope.werun'] === false) {
@@ -76,20 +105,42 @@ async function syncSteps(options) {
   }
   const data = await readWeRun()
   if (!data.ok) {
-    if (isDevtools()) {
-      return { ok: true, granted: true, count: 4280, source: 'mock', message: '开发者工具使用模拟步数' }
+    if (isDevtools() && allowMock) {
+      return {
+        ok: true,
+        granted: true,
+        count: 0,
+        source: 'mock',
+        message: '开发者工具无法读真实步数，请用真机授权微信运动'
+      }
     }
     return { ok: false, granted: true, count: 0, message: data.message || '没有读到步数' }
   }
   if (data.encrypted) {
-    if (isDevtools()) {
-      return { ok: true, granted: true, count: 4280, source: 'mock', message: '开发者工具使用模拟步数' }
+    let loginCode = ''
+    try {
+      loginCode = await wxLoginCode()
+    } catch (_) {}
+    return {
+      ok: true,
+      granted: true,
+      count: 0,
+      encrypted: true,
+      encryptedData: data.encryptedData,
+      iv: data.iv,
+      loginCode,
+      source: 'werun',
+      message: ''
     }
-    return { ok: false, granted: true, count: 0, encrypted: true, message: '已授权。真机步数要等服务端解密后才能兑换' }
   }
   const list = (data.raw && data.raw.stepInfoList) || []
   const today = list[list.length - 1]
-  return { ok: true, granted: true, count: today ? today.step : 0, source: 'werun' }
+  return {
+    ok: true,
+    granted: true,
+    count: today ? Number(today.step) || 0 : 0,
+    source: 'werun'
+  }
 }
 
-module.exports = { syncSteps }
+module.exports = { syncSteps, isDevtools }

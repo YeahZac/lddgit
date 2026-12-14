@@ -295,6 +295,7 @@ module.exports = {
   loginWithCode,
   loginWithOpenid,
   loginWithPhone,
+  code2Session,
   resolveOpenid,
   assertHasPhone,
   bindPhone,

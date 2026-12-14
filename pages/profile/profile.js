@@ -44,22 +44,9 @@ Page({
     }
   },
 
-  onAgreePrivacyAuthorization() {
-    if (typeof this.resolvePrivacyAuthorization === 'function') {
-      try {
-        this.resolvePrivacyAuthorization({ buttonId: 'profile-phone-btn', event: 'agree' })
-      } catch (_) {}
-      this.resolvePrivacyAuthorization = null
-    }
-  },
-
   onAppNeedPrivacyAuthorization(resolve) {
     this.resolvePrivacyAuthorization = resolve
-    try {
-      resolve({ event: 'exposureAuthorization' })
-    } catch (_) {}
-    // 资料页已登录场景通常已同意隐私；若仍触发，提示回登录页完成一次授权
-    wx.showToast({ title: '请先完成隐私同意后再授权', icon: 'none' })
+    authSession.openPhoneLogin({ tip: '请先同意隐私指引后再绑定手机号' })
   },
 
   async onGetPhoneNumber(event) {

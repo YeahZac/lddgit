@@ -78,9 +78,6 @@ Page({
   onAppNeedPrivacyAuthorization(resolve, eventInfo) {
     console.log('[wx-coupon] needPrivacy', eventInfo && eventInfo.referrer)
     this.resolvePrivacyAuthorization = resolve
-    try {
-      resolve({ event: 'exposureAuthorization' })
-    } catch (_) {}
     this.setData({ showPrivacyPopup: true })
   },
 
@@ -96,14 +93,13 @@ Page({
   },
 
   onAgreePrivacyAuthorization() {
-    // 勿在此处关闭隐私弹层，否则会销毁同意按钮，选号半屏出不来
     if (typeof this.resolvePrivacyAuthorization === 'function') {
       try {
-        const btnId = this.data.showPrivacyPopup ? 'coupon-agree-btn' : 'coupon-phone-btn'
-        this.resolvePrivacyAuthorization({ buttonId: btnId, event: 'agree' })
+        this.resolvePrivacyAuthorization({ buttonId: 'coupon-agree-btn', event: 'agree' })
       } catch (_) {}
       this.resolvePrivacyAuthorization = null
     }
+    this.setData({ showPrivacyPopup: false })
   },
 
   openPrivacyDoc() {

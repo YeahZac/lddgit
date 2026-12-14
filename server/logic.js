@@ -2,6 +2,8 @@ const catalog = require('./catalog')
 const content = require('./content')
 const db = require('./db')
 const cos = require('./cos')
+const wxcrypto = require('./wxcrypto')
+const auth = require('./auth')
 
 function ymd(date) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -371,7 +373,46 @@ async function saveProfile(openid, partial, ctx = {}) {
 async function syncSteps(openid, body = {}, ctx = {}) {
   return run(openid, async (conn) => {
     const today = ymd(new Date())
-    const count = Math.max(0, Math.round(Number(body.count) || 0))
+    let count = Math.max(0, Math.round(Number(body.count) || 0))
+    const encryptedData = String(body.encryptedData || '').trim()
+    const iv = String(body.iv || '').trim()
+    const loginCode = String(body.loginCode || body.code || '').trim()
+
+    // 真机：微信运动是加密数据，必须用 session_key 解密；禁止客户端随便上报数字冒充步数
+    if (!encryptedData || !iv) {
+      return { ok: false, message: '请授权微信运动后同步真实步数' }
+    }
+    let sessionKey = ''
+    if (loginCode) {
+      try {
+        const session = await auth.code2Session(loginCode)
+        sessionKey = session.sessionKey || ''
+        if (sessionKey) {
+          await conn.query('UPDATE users SET session_key=? WHERE openid=?', [
+            sessionKey.slice(0, 128),
+            openid
+          ])
+        }
+      } catch (err) {
+        return { ok: false, message: (err && err.message) || '登录态刷新失败，请重试' }
+      }
+    }
+    if (!sessionKey) {
+      const userRows = rows(
+        await conn.query('SELECT session_key FROM users WHERE openid=? LIMIT 1', [openid])
+      )
+      sessionKey = String((userRows[0] && userRows[0].session_key) || '')
+    }
+    if (!sessionKey) {
+      return { ok: false, message: '请先手机号登录后再同步微信运动' }
+    }
+    try {
+      const payload = wxcrypto.decryptOpenData(sessionKey, encryptedData, iv)
+      count = wxcrypto.todayStepFromWeRun(payload)
+    } catch (err) {
+      return { ok: false, message: (err && err.message) || '步数解密失败，请重新授权同步' }
+    }
+
     const existing = rows(await conn.query('SELECT * FROM user_steps WHERE openid = ? LIMIT 1', [openid]))[0]
     let claimed = []
     if (existing && existing.step_date === today) {
@@ -382,6 +423,7 @@ async function syncSteps(openid, body = {}, ctx = {}) {
       }
     }
     if (!Array.isArray(claimed)) claimed = []
+    claimed = claimed.map((n) => Number(n)).filter((n) => Number.isFinite(n))
     await conn.query(
       `INSERT INTO user_steps (openid, step_date, step_count, claimed_json, updated_at)
        VALUES (?, ?, ?, ?, ?)
@@ -392,7 +434,7 @@ async function syncSteps(openid, body = {}, ctx = {}) {
          updated_at=VALUES(updated_at)`,
       [openid, today, count, JSON.stringify(claimed), Date.now()]
     )
-    return { ok: true, count, date: today }
+    return { ok: true, count, date: today, source: encryptedData ? 'werun' : 'client' }
   }, ctx.origin || '')
 }
 
@@ -412,12 +454,13 @@ async function claimSteps(openid, _body = {}, ctx = {}) {
       claimed = []
     }
     if (!Array.isArray(claimed)) claimed = []
-    const next = stepTiers.find((tier) => claimed.indexOf(tier.steps) < 0)
+    claimed = claimed.map((n) => Number(n)).filter((n) => Number.isFinite(n))
+    const next = stepTiers.find((tier) => claimed.indexOf(Number(tier.steps)) < 0)
     if (!next) return { ok: false, message: '今日档位已兑完' }
-    if (Number(row.step_count) < next.steps) {
-      return { ok: false, message: `还差 ${next.steps - Number(row.step_count)} 步` }
+    if (Number(row.step_count) < Number(next.steps)) {
+      return { ok: false, message: `还差 ${Number(next.steps) - Number(row.step_count)} 步` }
     }
-    claimed = claimed.concat(next.steps)
+    claimed = claimed.concat(Number(next.steps))
     await conn.query(
       'UPDATE user_steps SET claimed_json = ?, updated_at = ? WHERE openid = ?',
       [JSON.stringify(claimed), Date.now(), openid]

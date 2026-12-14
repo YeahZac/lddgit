@@ -554,35 +554,68 @@ function todaySteps(data) {
 function stepsView(data) {
   const state = todaySteps(data)
   const tiers = stepTiers()
-  const next = tiers.find((tier) => state.claimed.indexOf(tier.steps) < 0)
-  const target = next ? next.steps : tiers[tiers.length - 1].steps
-  const ready = !!(next && state.count >= next.steps)
+  const claimed = (state.claimed || []).map((n) => Number(n))
+  const next = tiers.find((tier) => claimed.indexOf(Number(tier.steps)) < 0)
+  const target = Number(next ? next.steps : (tiers[tiers.length - 1] && tiers[tiers.length - 1].steps) || 3000) || 3000
+  const count = Math.max(0, Number(state.count) || 0)
+  const ready = !!(next && count >= Number(next.steps))
+  const pct = !target ? 0 : Math.max(0, Math.min(100, Math.round((count / target) * 100)))
   return {
-    count: state.count,
+    count,
     target,
-    pct: Math.max(0, Math.min(100, Math.round((state.count / target) * 100))),
-    gain: next ? next.gain : 0,
+    pct,
+    gain: next ? Number(next.gain) || 0 : 0,
     ready,
     done: !next,
-    cta: !next ? '已兑完' : (ready ? `兑 ${next.gain} 豆` : `差 ${target - state.count} 步`)
+    cta: !next ? '已兑完' : (ready ? `兑 ${next.gain} 豆` : (count ? `差 ${Math.max(0, target - count)} 步` : '同步后兑换'))
   }
 }
 
-async function setSteps(count, source) {
+async function setSteps(count, source, extra) {
   const data = read()
   const state = todaySteps(data)
-  state.count = Math.max(0, Number(count) || 0)
+  const payload = {
+    count: Math.max(0, Number(count) || 0),
+    encryptedData: extra && extra.encryptedData,
+    iv: extra && extra.iv,
+    loginCode: extra && extra.loginCode
+  }
+  if (remote.enabled()) {
+    try {
+      const res = await commit('/api/steps/sync', payload)
+      const body = (res && res.data && typeof res.data === 'object') ? res.data : (res || {})
+      if (res && res.ok === false) {
+        return { ok: false, message: (body && body.message) || res.message || '同步失败', view: stepsView(read()) }
+      }
+      if (body && body.ok === false) {
+        return { ok: false, message: body.message || '同步失败', view: stepsView(read()) }
+      }
+      const syncedCount = body && body.count != null ? body.count : payload.count
+      state.count = Math.max(0, Number(syncedCount) || 0)
+      state.source = source || (payload.encryptedData ? 'werun' : '')
+      data.steps = state
+      write(data)
+      return { ok: true, view: stepsView(read()), count: state.count }
+    } catch (err) {
+      return { ok: false, message: (err && err.message) || '同步失败', view: stepsView(read()) }
+    }
+  }
+  // 无远端时仅本地演示；真机加密数据无法本地解密
+  if (payload.encryptedData) {
+    return { ok: false, message: '未配置后台，无法解密微信运动', view: stepsView(read()) }
+  }
+  state.count = payload.count
   state.source = source || ''
   data.steps = state
   write(data)
-  if (remote.enabled()) {
-    try {
-      const res = await commit('/api/steps/sync', { count: state.count })
-      if (res && res.data && res.data.steps) data.steps = res.data.steps
-      else if (res && res.data) cache = res.data
-    } catch (_) {}
-  }
-  return stepsView(read())
+  return { ok: true, view: stepsView(read()), count: state.count }
+}
+
+function clearStepsLocal() {
+  const data = read()
+  data.steps = { date: ymd(new Date()), count: 0, claimed: [] }
+  write(data)
+  return stepsView(data)
 }
 
 async function claimSteps() {
@@ -598,10 +631,13 @@ async function claimSteps() {
   }
   const data = read()
   const state = todaySteps(data)
-  const next = stepTiers().find((tier) => state.claimed.indexOf(tier.steps) < 0)
+  const claimed = (state.claimed || []).map((n) => Number(n))
+  const next = stepTiers().find((tier) => claimed.indexOf(Number(tier.steps)) < 0)
   if (!next) return { ok: false, message: '今日档位已兑完' }
-  if (state.count < next.steps) return { ok: false, message: `还差 ${next.steps - state.count} 步` }
-  state.claimed = state.claimed.concat(next.steps)
+  if (state.count < Number(next.steps)) {
+    return { ok: false, message: `还差 ${Number(next.steps) - state.count} 步` }
+  }
+  state.claimed = claimed.concat(Number(next.steps))
   data.steps = state
   addLedger(data, `步数兑换 ${next.steps} 步`, next.gain)
   write(data)
@@ -746,6 +782,7 @@ module.exports = {
   removeNote,
   stepsView,
   setSteps,
+  clearStepsLocal,
   claimSteps,
   savePost,
   toggleLike,
