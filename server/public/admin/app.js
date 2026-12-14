@@ -499,7 +499,7 @@
     return `
       <div class="scope-box">
         <div class="scope-title">公司数据范围 <em>*</em></div>
-        <p class="hint">单选。整个公司：可看管本公司全部业务与同事账号。仅自己：只看自己创建的商户/券/批次/充值，以及领过这些券的用户；账号列表也只显示自己。</p>
+        <p class="hint">单选。整个公司：可看管本公司全部业务与同事账号。仅自己：只看自己创建的核销商户/优惠券活动/预算申请，以及领过这些券的用户；账号列表也只显示自己。</p>
         <label class="check-pill"><input type="radio" name="bendDataScope" value="self" ${companyOn ? '' : 'checked'} /><span>仅自己创建的数据</span></label>
         <label class="check-pill"><input type="radio" name="bendDataScope" value="company" ${companyOn ? 'checked' : ''} /><span>整个公司的数据</span></label>
       </div>`
@@ -1111,7 +1111,7 @@
           ${item.status === 'pending' ? `
             <button class="primary" type="button" data-open-approve="${field(item.id)}">确认入预算</button>
             <button class="danger" type="button" data-reject-recharge="${field(item.id)}">驳回</button>
-          ` : item.status === 'rejected' ? `<span class="hint">已驳回</span>` : `<span class="hint">已入账</span>`}
+          ` : item.status === 'rejected' ? `<span class="hint">已驳回</span>` : `<span class="hint">已入预算</span>`}
         </td>
       </tr>`).join('')
     host().innerHTML = `
@@ -2168,12 +2168,12 @@
       }
       if (!Number.isFinite(amountYuan) || amountYuan < 1) {
         markInvalid(amountEl, true)
-        setFormErr('请填写充值金额，至少 1 元')
+        setFormErr('请填写预算金额，至少 1 元')
         return
       }
       if (amountYuan > 1000000) {
         markInvalid(amountEl, true)
-        setFormErr('单笔充值过大')
+        setFormErr('单笔预算金额过大')
         return
       }
       if (!receiptPath) {
@@ -2231,8 +2231,8 @@
       const tr = cur.transfer || {}
       openModal(`<div class="modal wide"><header><h2>打款信息</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p><strong>入账公司</strong> ${field(cur.organizationName || '—')}</p>
-          <p>金额 <strong>¥ ${Number(cur.amountYuan || 0).toFixed(2)}</strong> · 状态 ${field(cur.statusLabel || '待审核')}</p>
+          <p><strong>记入公司</strong> ${field(cur.organizationName || '—')} 的发券预算</p>
+          <p>金额 <strong>¥ ${Number(cur.amountYuan || 0).toFixed(2)}</strong> · 状态 ${field(cur.statusLabel || '待确认')}</p>
           <p>汇款识别码 <strong class="mono" style="font-size:18px">${field(cur.remittanceCode || '')}</strong></p>
           ${payMethodsHtml(Object.assign({}, payee, {
             accountName: tr.accountName || payee.accountName,
@@ -2284,7 +2284,7 @@
       markInvalid(amountEl, false)
       if (!fundsEl || fundsEl.value !== '1') {
         markInvalid(fundsEl, true)
-        setFormErr('未到账不能入账，请改用驳回')
+        setFormErr('未到账不能记入预算，请改用驳回')
         return
       }
       if (!bankSerial && !receiptPath) {
@@ -2350,13 +2350,13 @@
           }
         } catch (_) {}
       }
-      openModal(`<div class="modal"><header><h2>${cur.id ? '编辑发券配置' : '补录外部批次'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal"><header><h2>${cur.id ? '编辑优惠券活动' : '补录外部活动'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
-          <p class="hint">${cur.id ? '可改小程序展示与权重；微信侧面额/门槛/预算以建批时为准，创建后不可在此改。' : '仅用于把「已在微信商户平台建好的」批次挂到本后台。日常请优先用「创建批次并发放」，会自动建批+上架。'}</p>
+          <p class="hint">${cur.id ? '可改小程序展示与上下架；微信侧面额/门槛/张数以创建时为准，创建后不可在此改。' : '仅用于挂接「已在微信商户平台建好」的活动。日常请优先用「创建优惠券活动」。'}</p>
           <input type="hidden" id="waId" value="${field(cur.id)}" />
           <label>活动名</label><input id="waName" class="field" value="${field(cur.name)}" placeholder="今日 3 元券" />
-          <label>微信批次 stock_id</label><input id="waStock" class="field" value="${field(cur.stockId)}" placeholder="商户平台建批后回填" />
+          <label>微信活动 stock_id</label><input id="waStock" class="field" value="${field(cur.stockId)}" placeholder="微信商户平台创建后回填" />
           <div class="grid-2" style="margin-top:12px">
             <div><label>面额（元）</label><input id="waFace" class="field" type="number" step="0.1" value="${field(cur.faceYuan)}" /></div>
             <div><label>门槛（元）</label><input id="waTh" class="field" type="number" step="0.1" value="${field(cur.thresholdYuan)}" /></div>
@@ -2532,7 +2532,7 @@
       openModal(`<div class="modal"><header><h2>创建门店乐豆券</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
-          <p class="hint">这是本系统门店乐豆券，不是微信支付代金券。微信扫码抵扣请关闭后去「微信发券」创建批次。</p>
+          <p class="hint">这是本系统门店乐豆券，不是微信支付优惠券。扫码付款抵扣请关闭后去「微信优惠券」→「创建优惠券活动」。</p>
           ${orgSelect}
           <label>券名称</label><input id="bcName" class="field" placeholder="门店满减券" />
           <div class="grid-2" style="margin-top:12px">

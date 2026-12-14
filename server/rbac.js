@@ -58,9 +58,9 @@ const BUILTIN_ROLES = {
     name: '公司管理员',
     modules: ['overview', 'wxBoard', 'wxActs', 'wxWallet', 'bendMerchants', 'bendCoupons', 'users', 'bendUsers', 'bendStaff']
   },
-  /** B 端仅本公司钱包充值：不能审批、不能建批、不能管商户 */
+  /** B 端仅本公司发券预算补充：不能审批、不能建批、不能管商户 */
   company_recharge: {
-    name: '公司充值员',
+    name: '预算管理员',
     modules: ['overview', 'wxWallet']
   }
 }

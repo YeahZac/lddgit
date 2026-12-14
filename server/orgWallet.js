@@ -152,7 +152,7 @@ function mapRecharge(row, orgName = '') {
           bankName: payee.bankName,
           accountNo: payee.bankAccount,
           bankCode: '',
-          stateLabel: row.status === 'pending' ? '待审核' : row.status === 'credited' ? '已入账' : '已驳回',
+          stateLabel: row.status === 'pending' ? '待确认' : row.status === 'credited' ? '已入预算' : '已驳回',
           sameNameRequired: false,
           sameNameHint: ''
         }
@@ -368,10 +368,10 @@ async function applyRecharge(body, admin) {
   const orgId = await resolveOrgId(admin, body)
   await assertOrgAccess(admin, orgId)
   const rawAmount = body.amountYuan != null ? body.amountYuan : body.amount
-  if (rawAmount == null || rawAmount === '') throw fail('请填写充值金额')
+  if (rawAmount == null || rawAmount === '') throw fail('请填写预算金额')
   const amountCent = yuanToCent(rawAmount)
-  if (amountCent < 100) throw fail('充值金额至少 1 元')
-  if (amountCent > 100000000) throw fail('单笔充值过大')
+  if (amountCent < 100) throw fail('预算金额至少 1 元')
+  if (amountCent > 100000000) throw fail('单笔预算金额过大')
   const orgRows = await q('SELECT code, name FROM cms_organization WHERE id=? LIMIT 1', [orgId])
   if (!orgRows[0]) throw fail('公司不存在')
   const orgName = String(orgRows[0].name || '').trim()
@@ -550,7 +550,7 @@ async function syncRecharge(body, admin) {
   if (!row) throw fail('充值单不存在')
   await assertOrgAccess(admin, Number(row.organization_id))
   if (row.status === 'credited') {
-    return { recharge: mapRecharge(row, row.organization_name || ''), credited: false, message: '已入账' }
+    return { recharge: mapRecharge(row, row.organization_name || ''), credited: false, message: '已入预算' }
   }
   if (row.status === 'rejected') throw fail('该单已驳回')
   if (row.status !== 'pending') throw fail('该单状态不可同步')
@@ -654,7 +654,7 @@ async function confirmRecharge(body, admin) {
 
   if (body.fundsArrived == null && body.funds_arrived == null) throw fail('请确认是否已到海川对公账户')
   if (!truthyFlag(body.fundsArrived != null ? body.fundsArrived : body.funds_arrived)) {
-    throw fail('未到账不能入账，请驳回或待银行确认后再审')
+    throw fail('未到账不能记入预算，请驳回或待银行确认后再审')
   }
 
   const bankSerial = String(
