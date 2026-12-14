@@ -533,7 +533,7 @@ async function todayOffer(openid) {
     title: '领取今日券',
     hint: fused
       ? '今日优惠已达上限，明天再来'
-      : '扫档口收款码付款时自动抵扣；支付金额须大于优惠面额',
+      : '扫档口收款码付款时自动抵扣；订单金额须满门槛，每笔支付仅用 1 张券',
     pluginReady: pay.pluginReady,
     payHint: pay.hint,
     fused,
@@ -1210,7 +1210,7 @@ async function createTodayStocks(body = {}, admin) {
     let stockId = ''
     try {
       stockId = await submitAndActivate(pay, {
-        stock_name: `${orgLabel}${face.yuan}元`.slice(0, 9),
+        stock_name: `现金立减券${face.yuan}元`.slice(0, 9),
         comment: `公司#${organizationId}预充值券`,
         belong_merchant: pay.mchId,
         available_begin_time: beginStamp,
@@ -1220,16 +1220,16 @@ async function createTodayStocks(body = {}, admin) {
           max_amount: fen * maxCoupons,
           max_amount_by_day: fen * maxCoupons,
           max_coupons_per_user: 1,
-          natural_person_limit: false,
+          natural_person_limit: true,
           prevent_api_abuse: true
         },
         pattern_info: {
-          description: `满${((fen + 1) / 100).toFixed(2)}元可用，扫市场经营户收款码抵扣`
+          description: `满${face.yuan + 1}元可用，扫档口收款码抵扣；每笔仅用1张券`
         },
         coupon_use_rule: {
           fixed_normal_coupon: {
             coupon_amount: fen,
-            transaction_minimum: fen + 1
+            transaction_minimum: fen + 100
           },
           available_merchants: merchants,
           combine_use: false
@@ -1248,13 +1248,13 @@ async function createTodayStocks(body = {}, admin) {
       organizationId,
       frozenCent: faceFreeze,
       faceYuan: face.yuan,
-      thresholdYuan: (fen + 1) / 100,
+      thresholdYuan: face.yuan + 1,
       probabilityWeight: face.weight,
       perUserLimit: 1,
       maxCoupons,
       maxAmount: fen * maxCoupons,
-      displayTitle: `${face.yuan}元优惠`,
-      displayHint: '扫市场经营户收款码自动抵扣',
+      displayTitle: `现金立减券${face.yuan}元`,
+      displayHint: '扫档口收款码付款抵扣；订单金额须满门槛，每笔仅用 1 张券',
       stallMchids: merchants,
       wxStatus: 'running',
       status: 'on',
@@ -1399,12 +1399,14 @@ async function createStock(body = {}, admin) {
   const freezeRef = `stock_pending_${organizationId}_${Date.now()}`
   await orgWallet.freezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, `建批冻结 ${stockName}`)
   const comment = String(body.comment || `公司#${organizationId}`).trim().slice(0, 60)
+  // 防刷 / 自然人限领：后台固定开启，不对 B 端暴露勾选
+  // combine_use 固定 false：同制券方批次互斥，每笔支付仅用 1 张代金券（对齐微信「不可与本商户其他券同时使用」）
   const stockUseRule = {
     max_coupons: maxCoupons,
     max_amount: totalBudget,
     max_coupons_per_user: perUser,
-    natural_person_limit: body.naturalPersonLimit === true || body.natural_person_limit === true,
-    prevent_api_abuse: body.preventApiAbuse !== false && body.prevent_api_abuse !== false
+    natural_person_limit: true,
+    prevent_api_abuse: true
   }
   if (maxAmountByDay > 0) stockUseRule.max_amount_by_day = maxAmountByDay
 
@@ -1422,10 +1424,11 @@ async function createStock(body = {}, admin) {
   const couponUseRule = {
     fixed_normal_coupon: {
       coupon_amount: faceFen,
+      // 对应微信官方 transaction_minimum：订单 total_fee（分）须 ≥ 该门槛
       transaction_minimum: thresholdFen
     },
     available_merchants: merchants,
-    combine_use: body.combineUse === true || body.combine_use === true
+    combine_use: false
   }
   if (goodsTag.length) couponUseRule.goods_tag = goodsTag
   if (tradeType.length) couponUseRule.trade_type = tradeType

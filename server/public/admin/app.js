@@ -1906,17 +1906,18 @@
         const w = (walletData && walletData.wallet) || {}
         const avail = Number(w.availableYuan || 0)
         const frozen = Number(w.frozenYuan || 0)
+        const defaultTierName = (faceYuan) => `现金立减券${Number(faceYuan) || 3}元`
         const tierRow = (face, th, max, name) => `
           <div class="cs-tier grid-2" style="margin-top:8px;padding:10px;border:1px solid var(--color-line);border-radius:8px;position:relative">
             <div style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center">
               <strong>档位</strong>
               <button class="ghost" type="button" data-cs-del-tier style="padding:2px 8px">删除</button>
             </div>
-            <div><label>名称 <em>*</em></label><input class="field cs-tier-name" placeholder="乐多多3元" maxlength="20" value="${field(name || '')}" /></div>
-            <div><label>发放张数 <em>*</em></label><input class="field cs-tier-max" type="number" min="5" value="${max}" /></div>
             <div><label>优惠面额（元） <em>*</em></label><input class="field cs-tier-face" type="number" step="0.01" min="0.01" value="${face}" /></div>
             <div><label>支付门槛（元） <em>*</em></label><input class="field cs-tier-th" type="number" step="0.01" min="0.02" value="${th}" />
-              <span class="hint">须大于优惠面额（用户实付金额大于优惠金额）</span></div>
+              <span class="hint">对应微信 transaction_minimum；默认面额+1 元，订单金额须 ≥ 门槛</span></div>
+            <div><label>名称 <em>*</em></label><input class="field cs-tier-name" placeholder="现金立减券3元" maxlength="20" value="${field(name || '')}" /></div>
+            <div><label>发放张数 <em>*</em></label><input class="field cs-tier-max" type="number" min="5" value="${max}" /></div>
           </div>`
         openModal(`<div class="modal wide"><header><h2>创建优惠券活动</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
@@ -1941,14 +1942,9 @@
               <label style="margin:0">优惠档位 <em>*</em>（共用上方时间；可多档不同面额/门槛）</label>
               <button class="ghost" type="button" id="csAddTier">添加档位</button>
             </div>
-            <div id="csTiers">${tierRow(3, 3.01, 100, '乐多多3元')}</div>
-            <label style="margin-top:12px">使用说明 <em>*</em></label><textarea id="csDesc" class="field" rows="2">扫档口收款码付款时自动抵扣；支付金额须大于优惠面额。</textarea>
-            <label>小程序展示说明</label><input id="csHint" class="field" value="扫档口收款码付款抵扣；支付金额须大于优惠面额" />
-            <div style="margin-top:10px;display:flex;gap:16px;flex-wrap:wrap">
-              <label><input id="csAbuse" type="checkbox" checked /> 防刷拦截</label>
-              <label><input id="csPerson" type="checkbox" /> 自然人限领</label>
-              <label><input id="csCombine" type="checkbox" /> 可叠加其他优惠</label>
-            </div>
+            <div id="csTiers">${tierRow(3, 4, 100, defaultTierName(3))}</div>
+            <label style="margin-top:12px">使用说明 <em>*</em></label><textarea id="csDesc" class="field" rows="2">扫档口收款码付款时自动抵扣；订单金额须达到支付门槛，每笔支付仅可用 1 张代金券。</textarea>
+            <label>小程序展示说明</label><input id="csHint" class="field" value="扫档口收款码付款抵扣；订单金额须满门槛，每笔仅用 1 张券" />
             <label style="margin-top:12px">可核销商户 <em>*</em>（最多50）</label>
             <div class="panel" style="max-height:160px;overflow:auto">${boxes || '<p class="hint">还没有启用的核销商户。请先到「核销商户」登记。</p>'}</div>
           </div>
@@ -1999,9 +1995,16 @@
             el.addEventListener('input', () => {
               if (el.classList.contains('cs-tier-face')) {
                 const row = el.closest('.cs-tier')
-                const th = row && row.querySelector('.cs-tier-th')
                 const face = Number(el.value || 0)
-                if (th && Number(th.value || 0) <= face) th.value = (face + 0.01).toFixed(2)
+                const th = row && row.querySelector('.cs-tier-th')
+                const nameEl = row && row.querySelector('.cs-tier-name')
+                if (th && Number.isFinite(face) && face > 0) th.value = (face + 1).toFixed(2)
+                if (nameEl && Number.isFinite(face) && face > 0) {
+                  const curName = String(nameEl.value || '')
+                  if (!curName || /^现金立减券[\d.]+元$/.test(curName) || /^乐多多[\d.]+元$/.test(curName)) {
+                    nameEl.value = defaultTierName(face)
+                  }
+                }
               }
               syncBudget()
             })
@@ -2015,7 +2018,7 @@
             if (!host) return
             const n = host.querySelectorAll('.cs-tier').length + 1
             const face = n === 2 ? 5 : n === 3 ? 8 : 3
-            host.insertAdjacentHTML('beforeend', tierRow(face, (face + 0.01).toFixed(2), 100, `乐多多${face}元`))
+            host.insertAdjacentHTML('beforeend', tierRow(face, face + 1, 100, defaultTierName(face)))
             bindTierInputs(host.lastElementChild)
             syncBudget()
           })
@@ -2156,9 +2159,9 @@
         description: descEl.value,
         displayHint: (document.getElementById('csHint') || {}).value || '',
         jumpTarget: 'PAYMENT_CODE',
-        preventApiAbuse: !!(document.getElementById('csAbuse') || {}).checked,
-        naturalPersonLimit: !!(document.getElementById('csPerson') || {}).checked,
-        combineUse: !!(document.getElementById('csCombine') || {}).checked,
+        preventApiAbuse: true,
+        naturalPersonLimit: true,
+        combineUse: false,
         autoShelf: status === 'on',
         status,
         mchids,
