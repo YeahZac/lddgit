@@ -5,6 +5,15 @@ const werun = require('../../utils/werun')
 const remote = require('../../utils/lddRemote')
 const api = require('../../utils/remote')
 const location = require('../../utils/location')
+const authSession = require('../../utils/authSession')
+
+const CORE_PATHS = [
+  '/pages/wx-coupon/wx-coupon',
+  '/pages/checkin/checkin',
+  '/pages/exchange/exchange',
+  '/pages/lottery/lottery',
+  '/pages/goods/goods'
+]
 
 Page({
   data: {
@@ -28,7 +37,8 @@ Page({
     stepsReady: false,
     stepsGranted: false,
     showTodayCoupon: true,
-    locHint: ''
+    locHint: '',
+    phoneAuthed: false
   },
 
   async onShow() {
@@ -37,6 +47,7 @@ Page({
     }
     await store.ready()
     const catalogDoc = await remote.pull()
+    await this.refreshAuth()
     this.refresh()
     await this.loadWxCoupons()
     if (!catalogDoc) {
@@ -92,6 +103,26 @@ Page({
     }
   },
 
+  async refreshAuth() {
+    const st = await authSession.refreshPhoneAuth()
+    this.setData({ phoneAuthed: !!(st && st.ok) })
+    return !!(st && st.ok)
+  },
+
+  needsPhoneGate(url) {
+    const path = String(url || '').split('?')[0]
+    return CORE_PATHS.some((p) => path === p || path.indexOf(p) === 0)
+  },
+
+  async gateCore(url, tip) {
+    if (this.data.phoneAuthed || authSession.isPhoneAuthed()) return true
+    const st = await authSession.requirePhone({
+      tip: tip || '授权手机号后继续',
+      redirect: url || ''
+    })
+    return !!(st && st.ok)
+  },
+
   refresh() {
     const data = store.read()
     const checkin = store.checkinView(data)
@@ -106,7 +137,8 @@ Page({
       checked: checkin.checked,
       gain: checkin.gain,
       points: data.points,
-      goods: store.goodsView('')
+      goods: store.goodsView(''),
+      phoneAuthed: authSession.isPhoneAuthed()
     })
     this.paintSteps()
   },
@@ -171,7 +203,13 @@ Page({
   },
 
   async claimSteps() {
+    const ok = await this.gateCore('/pages/home/home', '授权手机号后兑换步数乐豆')
+    if (!ok) return
     const result = await store.claimSteps()
+    if (result && /手机号|登录|NEED_PHONE|403/.test(String(result.message || ''))) {
+      authSession.openPhoneLogin({ tip: '授权手机号后兑换步数乐豆' })
+      return
+    }
     wx.showToast({ title: (result && result.message) || '完成', icon: 'none' })
     this.refresh()
   },
@@ -182,8 +220,13 @@ Page({
     this.setData({ goods, clock })
   },
 
-  open(event) {
-    wx.navigateTo({ url: event.currentTarget.dataset.url })
+  async open(event) {
+    const url = event.currentTarget.dataset.url
+    if (this.needsPhoneGate(url)) {
+      const ok = await this.gateCore(url, '授权手机号后继续使用')
+      if (!ok) return
+    }
+    wx.navigateTo({ url })
   },
 
   openBanner(event) {
@@ -223,7 +266,7 @@ Page({
     wx.switchTab({ url: '/pages/memo/memo' })
   },
 
-  goWxCoupon(event) {
+  async goWxCoupon(event) {
     const ds = (event && event.currentTarget && event.currentTarget.dataset) || {}
     if (ds.soldout === true || ds.soldout === 'true' || ds.soldout === 1 || ds.soldout === '1') {
       wx.showToast({ title: '明天再来', icon: 'none' })
@@ -238,6 +281,10 @@ Page({
     const url = id
       ? `/pages/wx-coupon/wx-coupon?a=${encodeURIComponent(id)}`
       : '/pages/wx-coupon/wx-coupon'
+    if (!this.data.phoneAuthed && !authSession.isPhoneAuthed()) {
+      await this.gateCore(url, '授权手机号后领取优惠券')
+      return
+    }
     wx.navigateTo({ url })
   },
 

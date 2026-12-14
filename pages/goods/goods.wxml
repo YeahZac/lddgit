@@ -27,7 +27,7 @@
     <view class="field"><input data-key="detail" value="{{address.detail}}" placeholder="省市区和详细地址" bindinput="onInput" /></view>
   </view>
   <view class="pad">
-    <view class="btn btn-red {{points >= pay ? '' : 'disabled'}}" bindtap="submit">{{points >= pay ? '确认兑换' : '乐豆不足'}}</view>
+    <view class="btn btn-red {{!phoneAuthed ? '' : (points >= pay ? '' : 'disabled')}}" bindtap="submit">{{!phoneAuthed ? '授权手机号后兑换' : (points >= pay ? '确认兑换' : '乐豆不足')}}</view>
     <text class="muted foot">当前 {{points}} 乐豆{{points >= pay ? '。提交后生成本机订单（待发货）' : '，可先去签到攒豆'}}</text>
   </view>
 </view>

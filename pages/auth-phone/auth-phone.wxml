@@ -1,0 +1,49 @@
+<view class="page auth-phone">
+  <view class="card login-card">
+    <view class="login-brand">乐</view>
+    <text class="login-welcome">欢迎使用 乐多多</text>
+    <text class="login-sub">{{tip}}</text>
+
+    <button
+      wx:if="{{!privacyAgreed}}"
+      class="claim-btn"
+      open-type="agreePrivacyAuthorization"
+      bindagreeprivacyauthorization="onAgreePrivacy"
+    >同意隐私政策</button>
+
+    <block wx:else>
+      <button
+        class="claim-btn phone-login-btn"
+        open-type="getPhoneNumber"
+        bindgetphonenumber="onGetPhoneNumber"
+        loading="{{busy}}"
+        disabled="{{busy}}"
+      >授权手机号</button>
+      <view class="claim-btn ghost" bindtap="onCancel">暂不登录</view>
+    </block>
+
+    <text class="privacy-tip">
+      继续即表示你已阅读
+      <text class="privacy-link" bindtap="openPrivacyContract">《小程序隐私保护指引》</text>
+    </text>
+  </view>
+
+  <view class="privacy-mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
+    <view class="privacy-sheet">
+      <text class="privacy-title">隐私政策提示</text>
+      <text class="privacy-desc">
+        在你使用服务之前，请仔细阅读
+        <text class="privacy-link" bindtap="openPrivacyContract">小程序隐私保护指引</text>
+        。如果你同意，请点击「同意」开始使用。
+      </text>
+      <view class="privacy-actions">
+        <view class="privacy-btn ghost" bindtap="onDisagreePrivacy">不同意</view>
+        <button
+          class="privacy-btn primary"
+          open-type="agreePrivacyAuthorization"
+          bindagreeprivacyauthorization="onAgreePrivacy"
+        >同意</button>
+      </view>
+    </view>
+  </view>
+</view>

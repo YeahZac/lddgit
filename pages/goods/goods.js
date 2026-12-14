@@ -1,4 +1,5 @@
 const store = require('../../utils/store')
+const authSession = require('../../utils/authSession')
 
 Page({
   data: {
@@ -8,7 +9,8 @@ Page({
     pay: 0,
     off: 0,
     points: 0,
-    address: { name: '', phone: '', detail: '' }
+    address: { name: '', phone: '', detail: '' },
+    phoneAuthed: false
   },
 
   onLoad(query) {
@@ -17,12 +19,22 @@ Page({
 
   async onShow() {
     await store.ready()
+    const st = await authSession.refreshPhoneAuth()
     const data = store.read()
     const goods = store.goodsView('').find((item) => item.id === this.id)
     if (!goods) return
     const coupons = store.usableCoupons(data, goods).map((item) => Object.assign({ checked: false }, item))
     const address = data.address || { name: data.profile.nickName === '乐多多用户' ? '' : data.profile.nickName, phone: data.profile.phone || '', detail: '' }
-    this.setData({ goods, coupons, points: data.points, address, couponId: '', pay: goods.points, off: 0 })
+    this.setData({
+      goods,
+      coupons,
+      points: data.points,
+      address,
+      couponId: '',
+      pay: goods.points,
+      off: 0,
+      phoneAuthed: !!(st && st.ok)
+    })
   },
 
   pickCoupon(event) {
@@ -39,12 +51,26 @@ Page({
   },
 
   async submit() {
+    if (!this.data.phoneAuthed && !authSession.isPhoneAuthed()) {
+      authSession.openPhoneLogin({
+        tip: '授权手机号后兑换商品',
+        redirect: `/pages/goods/goods?id=${encodeURIComponent(this.id || '')}`
+      })
+      return
+    }
     const result = await store.exchange({
       goodsId: this.id,
       couponId: this.data.couponId,
       address: this.data.address
     })
     if (!result.ok) {
+      if (/手机号|登录|NEED_PHONE|403/.test(String(result.message || ''))) {
+        authSession.openPhoneLogin({
+          tip: '授权手机号后兑换商品',
+          redirect: `/pages/goods/goods?id=${encodeURIComponent(this.id || '')}`
+        })
+        return
+      }
       wx.showToast({ title: result.message, icon: 'none' })
       return
     }

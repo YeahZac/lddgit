@@ -695,8 +695,21 @@ const server = http.createServer(async (req, res) => {
     send(res, 404, { ok: false, message: '没有这个接口' })
     return
   }
+  // 核心写操作：必须已绑定手机号（领券/签到/兑换/步数兑豆等）
+  const NEED_PHONE = new Set([
+    'POST /api/checkin',
+    'POST /api/coupons/claim',
+    'POST /api/exchange',
+    'POST /api/wx-coupons/prepare',
+    'POST /api/wx-coupons/confirm',
+    'POST /api/steps/claim',
+    'POST /api/bend-coupons/claim'
+  ])
   try {
     const identity = await auth.resolveOpenid(req)
+    if (NEED_PHONE.has(`${req.method} ${url}`)) {
+      await auth.assertHasPhone(identity.openid)
+    }
     const body = req.method === 'GET' ? {} : await readBody(req)
     const ctx = { origin: requestOrigin(req), via: identity.via }
     const result = await handler(identity.openid, body, ctx)
@@ -704,7 +717,7 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     const status = err.status || 500
     const msg = status >= 500 && status !== 503 ? '服务暂时不可用' : (err.message || '服务暂时不可用')
-    send(res, status, { ok: false, message: msg })
+    send(res, status, { ok: false, message: msg, code: status === 403 ? 'NEED_PHONE' : undefined })
     console.error(err)
   }
 })

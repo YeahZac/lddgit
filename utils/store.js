@@ -164,6 +164,11 @@ async function ready() {
       cache = res.data
       if (!cache.clientId) cache.clientId = uid('u')
       if (login && login.openid) cache.openid = login.openid
+      try {
+        const authSession = require('./authSession')
+        if (cache.profile) authSession.syncFromProfile(cache.profile)
+        else if (login && login.profile) authSession.syncFromProfile(login.profile)
+      } catch (_) {}
       if (cache.steps) {
         // 远端步数覆盖本地展示
       }

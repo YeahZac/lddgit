@@ -1,6 +1,7 @@
 const store = require('../../utils/store')
 const catalog = require('../../utils/catalog')
 const remote = require('../../utils/lddRemote')
+const authSession = require('../../utils/authSession')
 
 const LOCAL = {
   title: '乐豆抽奖',
@@ -54,6 +55,13 @@ Page({
 
   async draw() {
     if (this.data.spinning) return
+    if (!authSession.isPhoneAuthed()) {
+      const st = await authSession.requirePhone({
+        tip: '授权手机号后参与抽奖',
+        redirect: '/pages/lottery/lottery'
+      })
+      if (!st.ok) return
+    }
     const data = store.read()
     if (data.points < this.lottery.cost) {
       wx.showToast({ title: '乐豆不够', icon: 'none' })

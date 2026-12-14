@@ -218,6 +218,17 @@ async function resolveOpenid(req) {
   throw fail('缺少用户身份，请先登录', 401)
 }
 
+async function assertHasPhone(openid) {
+  const id = String(openid || '').trim()
+  if (!id) throw fail('请先登录', 401)
+  const rows = await q('SELECT phone FROM users WHERE openid=? LIMIT 1', [id])
+  const phone = String((rows[0] && rows[0].phone) || '').trim()
+  if (!/^1\d{10}$/.test(phone)) {
+    throw fail('请先授权手机号登录后再继续', 403)
+  }
+  return phone
+}
+
 async function bindPhone(openid, phoneCode) {
   const code = String(phoneCode || '').trim()
   if (!code) throw fail('缺少手机号授权 code')
@@ -285,6 +296,7 @@ module.exports = {
   loginWithOpenid,
   loginWithPhone,
   resolveOpenid,
+  assertHasPhone,
   bindPhone,
   logout,
   bearer,

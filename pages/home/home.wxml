@@ -49,11 +49,11 @@
           <text class="muted">满 {{item.thresholdYuan}} 元 · {{item.displayHint || '扫码结账抵现'}}</text>
         </view>
         <view
-          class="ticket-btn {{item.soldOut || item.canDraw === false ? 'off' : ''}}"
+          class="ticket-btn {{item.soldOut || !phoneAuthed || item.canDraw === false ? 'off' : ''}}"
           data-id="{{item.id}}"
           data-soldout="{{item.soldOut}}"
           bindtap="goWxCoupon"
-        >{{item.soldOut ? '已领完' : (item.canDraw === false ? '查看' : '领取')}}</view>
+        >{{item.soldOut ? '已领完' : (!phoneAuthed ? '登录领取' : (item.canDraw === false ? '查看' : '领取'))}}</view>
       </view>
     </scroll-view>
     <view class="muted" style="margin-top:16rpx" wx:else>{{couponEmptyHint || '暂无可领现金券，请稍后再来'}}</view>
@@ -77,9 +77,9 @@
   <view class="card checkin" data-url="/pages/checkin/checkin" bindtap="open">
     <view>
       <text class="h1">{{copy.checkinTitle}}</text>
-      <view class="muted">{{copy.checkinSub}}</view>
+      <view class="muted">{{phoneAuthed ? copy.checkinSub : '授权手机号后签到领礼'}}</view>
     </view>
-    <view class="check-pill">{{checked ? '已签到' : '去签到'}}</view>
+    <view class="check-pill">{{!phoneAuthed ? '去登录' : (checked ? '已签到' : '去签到')}}</view>
   </view>
 
   <view class="sale-head">

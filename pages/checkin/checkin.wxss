@@ -89,6 +89,10 @@
   margin-top: 24rpx;
   width: 100%;
 }
+.btn-green {
+  background: #07c160;
+  color: #fff;
+}
 
 .rule {
   display: block;

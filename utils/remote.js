@@ -158,6 +158,15 @@ async function invoke(path, method, data) {
     setToken('')
     return { ok: false, message: body.message || body.msg || '请重新登录', via: res.via, status: 401 }
   }
+  if (res.statusCode === 403) {
+    return {
+      ok: false,
+      message: body.message || body.msg || '请先授权手机号登录',
+      via: res.via,
+      status: 403,
+      code: body.code || 'NEED_PHONE'
+    }
+  }
   if (Object.prototype.hasOwnProperty.call(body, 'code')) {
     if (body.code === 0) {
       return { ok: true, data: body.data, message: body.msg || '', via: res.via }
@@ -205,6 +214,10 @@ async function ensureLogin(force = false) {
     }
     setToken(token)
     if (openid) setOpenid(openid)
+    try {
+      const authSession = require('./authSession')
+      if (payloadBody && payloadBody.profile) authSession.syncFromProfile(payloadBody.profile)
+    } catch (_) {}
     return Object.assign({ ok: true }, payloadBody || {}, { token, openid })
   } catch (err) {
     return { ok: false, message: (err && err.message) || '登录失败' }
@@ -242,6 +255,12 @@ async function loginWithPhone(phoneCode) {
     }
     setToken(token)
     if (openid) setOpenid(openid)
+    try {
+      const authSession = require('./authSession')
+      authSession.syncFromProfile(
+        (payloadBody && payloadBody.profile) || { phone: payloadBody && payloadBody.phone, hasPhone: true }
+      )
+    } catch (_) {}
     return Object.assign({ ok: true }, payloadBody || {}, { token, openid })
   } catch (err) {
     return { ok: false, message: (err && err.message) || '手机号登录失败' }

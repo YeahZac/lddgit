@@ -1,10 +1,12 @@
 const remote = require('../../utils/remote')
 const store = require('../../utils/store')
+const authSession = require('../../utils/authSession')
 
 function take(res) {
   if (!res) throw new Error('请求失败')
   if (res.ok === false) throw new Error(res.message || res.msg || '请求失败')
   if (res.status === 401) throw new Error(res.message || '请先登录')
+  if (res.status === 403 || res.code === 'NEED_PHONE') throw new Error(res.message || '请先授权手机号登录')
   if (res.data != null && res.list == null && res.title == null && res.send_coupon_params == null) {
     return res.data
   }
@@ -109,14 +111,18 @@ Page({
 
   async ensureUserLogin() {
     await store.ready()
-    // 静默：已有会话则直接通过；否则走手机号授权页，不再用 wx.login 静默码登录
-    const login = await remote.ensureLogin(false)
-    if (!login || !login.ok) {
-      this.setData({ loggedIn: false, needLogin: true })
-      return false
+    // 领券必须手机号登录；仅有静默 openid/token 不够
+    if (authSession.isPhoneAuthed()) {
+      this.setData({ loggedIn: true, needLogin: false })
+      return true
     }
-    this.setData({ loggedIn: true, needLogin: false })
-    return true
+    const st = await authSession.refreshPhoneAuth()
+    if (st && st.ok) {
+      this.setData({ loggedIn: true, needLogin: false })
+      return true
+    }
+    this.setData({ loggedIn: false, needLogin: true })
+    return false
   },
 
   async onGetPhoneNumber(e) {
@@ -139,6 +145,9 @@ Page({
         this.setData({ needLogin: true, loggedIn: false })
         return
       }
+      authSession.syncFromProfile(
+        (login.profile && login.profile) || { phone: login.phone, hasPhone: !!login.phone }
+      )
       this.setData({ loggedIn: true, needLogin: false })
       wx.showToast({ title: '登录成功', icon: 'success' })
       await this.reload()
@@ -153,12 +162,14 @@ Page({
       if (!ok) {
         this.setData({
           title: '领取优惠券',
-          hint: '登录后才能领取微信支付优惠券',
+          hint: '授权手机号登录后才能领取微信支付优惠券',
           open: false,
           canShowPlugin: false,
           tiers: [],
           focusTier: null,
-          closedReason: '请先登录'
+          closedReason: '请先授权手机号登录',
+          needLogin: true,
+          loggedIn: false
         })
         return
       }

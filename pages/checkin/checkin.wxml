@@ -19,9 +19,10 @@
       <text class="gift-main">{{giftLabel || ('+' + gain + ' ' + copy.pointsName)}}</text>
     </view>
 
-    <view class="btn btn-red {{checked ? 'disabled' : ''}}" bindtap="sign">
+    <view wx:if="{{needLogin}}" class="btn btn-green" bindtap="goLogin">授权手机号后签到</view>
+    <view wx:else class="btn btn-red {{checked ? 'disabled' : ''}}" bindtap="sign">
       {{checked ? '今日已签到' : '立即签到'}}
     </view>
-    <text class="muted rule">{{copy.checkinRule}}</text>
+    <text class="muted rule">{{needLogin ? '签到领礼需先授权手机号，仅用于确认身份。' : copy.checkinRule}}</text>
   </view>
 </view>

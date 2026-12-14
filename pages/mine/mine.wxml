@@ -24,6 +24,6 @@
   </view>
   <view class="card hint">
     <text>备忘 {{noteCount}} 条 · 心情 {{postCount}} 条</text>
-    <text class="muted">{{loggedIn ? '资料与乐豆已同步账号；头像昵称手机号可在上方编辑。' : (copy.mineNote || '')}}</text>
+    <text class="muted">{{phoneAuthed ? '已授权手机号，领券/签到/兑换可直接使用；头像昵称可在上方编辑。' : (loggedIn ? '请先授权手机号，才能领取优惠券、签到与兑换。' : (copy.mineNote || '请先授权手机号登录。'))}}</text>
   </view>
 </view>
