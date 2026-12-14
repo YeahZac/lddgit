@@ -932,27 +932,37 @@
         <td>${(item.redeemRate * 100).toFixed(1)}%</td>
         <td>¥ ${Number(item.subsidyYuan || 0).toFixed(2)}</td>
       </tr>`).join('')
-    const wxStatusHtml = (st) => {
-      const s = String(st || '').toLowerCase()
-      if (s === 'running') return '<span class="tag ok">运营中</span>'
-      if (s === 'activating') return '<span class="tag warn">激活中</span>'
-      if (s === 'unactivated' || s === 'created') return '<span class="tag warn">待激活</span>'
-      if (s === 'paused') return '<span class="tag">已暂停</span>'
-      if (s === 'stoped' || s === 'stopped') return '<span class="tag">已停止</span>'
-      return `<span class="tag">${field(st || '—')}</span>`
+    const wxStatusHtml = (item) => {
+      const eff = String((item && item.wxStatusEffective) || item || '').toLowerCase()
+      if (eff === 'expired') return '<span class="tag" style="background:#fee2e2;color:#b91c1c">已过期</span>'
+      if (eff === 'running') return '<span class="tag ok">运营中</span>'
+      if (eff === 'activating') return '<span class="tag warn">激活中</span>'
+      if (eff === 'unactivated' || eff === 'created') return '<span class="tag warn">待激活</span>'
+      if (eff === 'paused') return '<span class="tag">已暂停</span>'
+      if (eff === 'stoped' || eff === 'stopped') return '<span class="tag">已停止</span>'
+      return `<span class="tag">${field((item && item.wxStatus) || item || '—')}</span>`
+    }
+    const shelfStatusHtml = (item) => {
+      const eff = String((item && item.statusEffective) || '').toLowerCase()
+      if (eff === 'expired') return '<span class="tag" style="background:#fee2e2;color:#b91c1c">已过期</span>'
+      if (eff === 'pending') return '<span class="tag warn">待开始</span>'
+      if (eff === 'off' || item.status === 'off') return '<span class="tag">停用</span>'
+      return '<span class="tag ok">启用</span>'
     }
     wxActCacheList = acts.list || []
     const actRows = (acts.list || []).map((item) => {
       const wxSt = String(item.wxStatus || '').toLowerCase()
-      const needActivate = wxSt === 'unactivated' || wxSt === 'created' || wxSt === 'activating'
+      const expired = item.window === 'ended' || item.statusEffective === 'expired'
+      const needActivate =
+        !expired && (wxSt === 'unactivated' || wxSt === 'created' || wxSt === 'activating')
       const beginAt = Number(item.availableBeginTime) || 0
       const endAt = Number(item.availableEndTime) || 0
       return `
       <tr>
         <td>${field(item.displayTitle || item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
         <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
-        <td>${item.status === 'off' ? '<span class="tag">停用</span>' : '<span class="tag ok">启用</span>'}</td>
-        <td>${wxStatusHtml(item.wxStatus)}</td>
+        <td>${shelfStatusHtml(item)}</td>
+        <td>${wxStatusHtml(item)}</td>
         <td>${availCell(beginAt, endAt)}</td>
         <td><div class="hint">${fmtTime(item.createdAt)}</div></td>
         <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
@@ -962,7 +972,9 @@
             : ''}
           <button class="ghost" type="button" data-wx-act-qr="${field(item.id)}">领取码</button>
           <button class="ghost" type="button" data-wx-act-diagnose="${field(item.id)}">核销自查</button>
-          <button class="ghost" type="button" data-wx-act-toggle="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">${item.status === 'off' ? '启用' : '停用'}</button>
+          ${expired
+            ? ''
+            : `<button class="ghost" type="button" data-wx-act-toggle="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">${item.status === 'off' ? '启用' : '停用'}</button>`}
           <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
           ${(item.frozenCent || 0) > 0
             ? `<button class="ghost" type="button" data-wx-release="${field(item.id)}">释放未用预留</button>`

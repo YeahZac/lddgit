@@ -41,19 +41,30 @@ function parseStallList(raw) {
     .filter(Boolean)
 }
 
+function shanghaiParts(ts = Date.now()) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  })
+  return Object.fromEntries(fmt.formatToParts(new Date(ts)).map((part) => [part.type, part.value]))
+}
+
 function todayYmd(ts = Date.now()) {
-  const d = new Date(ts)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  const p = shanghaiParts(ts)
+  return `${p.year}-${p.month}-${p.day}`
 }
 
 function dayBounds(ts = Date.now()) {
-  const d = new Date(ts)
-  d.setHours(0, 0, 0, 0)
-  const start = d.getTime()
-  return { start, end: start + 24 * 60 * 60 * 1000 - 1, ymd: todayYmd(start) }
+  const ymd = todayYmd(ts)
+  const start = Date.parse(`${ymd}T00:00:00+08:00`)
+  const end = Date.parse(`${ymd}T23:59:59.999+08:00`)
+  return { start, end, ymd }
 }
 
 function hmToMinutes(hm) {
@@ -63,18 +74,51 @@ function hmToMinutes(hm) {
 }
 
 function inOpenWindow(act, ts = Date.now()) {
-  const d = new Date(ts)
-  const nowMin = d.getHours() * 60 + d.getMinutes()
+  const p = shanghaiParts(ts)
+  const nowMin = Number(p.hour) * 60 + Number(p.minute)
   const begin = hmToMinutes(act.openBeginHm)
   const end = hmToMinutes(act.openEndHm)
   if (begin <= end) return nowMin >= begin && nowMin <= end
   return nowMin >= begin || nowMin <= end
 }
 
+/**
+ * 统一有效态：本地上下架 / 微信批次态 / 可用时间窗。
+ * 过期后展示与发券都以本函数为准（不依赖微信是否已翻成 stoped）。
+ */
+function enrichActivity(act, now = Date.now()) {
+  if (!act) return null
+  const beginAt = Number(act.availableBeginTime) || 0
+  const endAt = Number(act.availableEndTime) || 0
+  const notStarted = beginAt > 0 && now < beginAt
+  const ended = endAt > 0 && now > endAt
+  const inBatch = !notStarted && !ended
+  const wxRaw = String(act.wxStatus || '').toLowerCase()
+  const shelfOn = act.status !== 'off'
+  let statusEffective = shelfOn ? 'on' : 'off'
+  let wxStatusEffective = wxRaw || 'unknown'
+  if (ended) {
+    statusEffective = 'expired'
+    wxStatusEffective = 'expired'
+  } else if (wxRaw === 'stoped' || wxRaw === 'stopped') {
+    wxStatusEffective = 'stoped'
+    if (shelfOn) statusEffective = 'off'
+  } else if (notStarted && shelfOn) {
+    statusEffective = 'pending'
+  }
+  const canIssue = shelfOn && wxRaw === 'running' && inBatch
+  return Object.assign(act, {
+    window: ended ? 'ended' : notStarted ? 'not_started' : 'active',
+    statusEffective,
+    wxStatusEffective,
+    canIssue
+  })
+}
+
 function mapActivity(row) {
   if (!row) return null
   const meta = parseJson(row.meta_json, {})
-  return {
+  return enrichActivity({
     id: row.id,
     name: row.name || '',
     stockId: row.stock_id || '',
@@ -105,10 +149,27 @@ function mapActivity(row) {
     meta,
     createdAt: Number(row.created_at) || 0,
     updatedAt: Number(row.updated_at) || 0
+  })
+}
+
+/** 可用时间已过仍标启用/运营中的批次：落库纠正为停用+已停止（展示与发券一致） */
+async function reconcileExpiredActivities() {
+  const now = Date.now()
+  try {
+    await q(
+      `UPDATE wx_coupon_activity
+       SET wx_status='stoped', status='off', updated_at=?
+       WHERE available_end_time>0 AND available_end_time<?
+         AND (status!='off' OR LOWER(IFNULL(wx_status,'')) NOT IN ('stoped','stopped','expired'))`,
+      [now, now]
+    )
+  } catch (err) {
+    console.error('[wx-coupon] reconcileExpiredActivities', err && err.message)
   }
 }
 
 async function listActivities(query = {}, admin) {
+  if (admin) await reconcileExpiredActivities()
   const where = ['1=1']
   const params = []
   if (query.status === 'on' || query.status === 'off') {
@@ -587,14 +648,13 @@ async function publicOfferList() {
   const pay = wxpay.status()
   const now = Date.now()
   const acts = (await listActivities({ status: 'on' })).list.filter((item) => {
+    if (item.window === 'ended') return false
     const st = String(item.wxStatus || '').toLowerCase()
     return st === 'running' || st === 'paused' || st === 'stoped' || st === 'stopped'
   })
   const list = []
   for (const act of acts) {
-    const notEnded = !act.availableEndTime || now <= act.availableEndTime
-    if (!notEnded) continue
-    const started = !act.availableBeginTime || now >= act.availableBeginTime
+    const started = act.window !== 'not_started'
     const running = String(act.wxStatus || '').toLowerCase() === 'running'
     const claimedTotal = await stockClaimedTotal(act.stockId)
     const soldOut = stockSoldOut(act, claimedTotal)
@@ -616,12 +676,14 @@ async function publicOfferList() {
             ? '批次暂停发放中'
             : act.displayHint || '扫码结账抵现',
       organizationId: act.organizationId,
-      canDraw: !soldOut && started && running,
+      canDraw: !soldOut && !!act.canIssue,
       soldOut,
       claimedTotal,
       maxCoupons: Number(act.maxCoupons) || 0,
       availableBeginTime: act.availableBeginTime || 0,
-      availableEndTime: act.availableEndTime || 0
+      availableEndTime: act.availableEndTime || 0,
+      statusEffective: act.statusEffective,
+      wxStatusEffective: act.wxStatusEffective
     })
   }
   return {
@@ -661,25 +723,25 @@ async function todayOffer(openid) {
     // 启用即展示：不再按「小程序开放起止」时段限制；抽奖权重仅作兼容字段，领取时均视为可领
     const beginAt = Number(act.availableBeginTime) || 0
     const endAt = Number(act.availableEndTime) || 0
-    const notStarted = beginAt > 0 && now < beginAt
-    const ended = endAt > 0 && now > endAt
-    // 已过期超过 2 天的批次不再占领券页（避免「第一张消失」被旧测试批干扰）；刚过期仍展示原因
-    if (ended && now - endAt > 2 * 24 * 60 * 60 * 1000) continue
-    const inBatch = !notStarted && !ended
+    const notStarted = act.window === 'not_started'
+    const ended = act.window === 'ended'
+    // 已过期超过 2 天的批次不再占领券页；刚过期仍展示原因
+    if (ended && endAt > 0 && now - endAt > 2 * 24 * 60 * 60 * 1000) continue
     const got = openid ? await userReceivedToday(openid, act.stockId) : 0
     const hitLimit = got >= (act.perUserLimit || 1)
     const claimedTotal = await stockClaimedTotal(act.stockId)
     const soldOut = fused || stockSoldOut(act, claimedTotal)
-    const canDraw =
-      !soldOut && inBatch && !hitLimit && act.wxStatus === 'running' && act.status === 'on'
+    const wxRunning = String(act.wxStatus || '').toLowerCase() === 'running'
+    const canDraw = !soldOut && !!act.canIssue && !hitLimit
     let reason = ''
     if (soldOut) reason = '已领完'
+    else if (ended || act.statusEffective === 'expired') reason = '批次已过期'
     else if (notStarted) {
       const mins = Math.max(1, Math.ceil((beginAt - now) / 60000))
       reason = mins <= 60 ? `即将开始（约 ${mins} 分钟）` : '即将开始'
-    } else if (ended) reason = '批次已过期'
-    else if (hitLimit) reason = '今日已领过'
-    else if (act.wxStatus !== 'running') reason = '批次未在运行'
+    } else if (hitLimit) reason = '今日已领过'
+    else if (act.status === 'off') reason = '活动已停用'
+    else if (!wxRunning) reason = '批次未在运行'
     tiers.push({
       id: act.id,
       name: act.name,
@@ -697,6 +759,8 @@ async function todayOffer(openid) {
       soldOut,
       availableBeginTime: beginAt,
       availableEndTime: endAt,
+      statusEffective: act.statusEffective,
+      wxStatusEffective: act.wxStatusEffective,
       reason
     })
   }
@@ -783,7 +847,13 @@ async function prepareClaim(openid, body = {}) {
   const actRows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [picked.id])
   const act = mapActivity(actRows[0])
   if (!act) return { ok: false, message: '活动不存在' }
+  if (act.window === 'ended' || act.statusEffective === 'expired') {
+    return { ok: false, message: '该批次已过期，请领取其它优惠券', offer }
+  }
   if (act.status === 'off') return { ok: false, message: '活动已停用，暂不可领取' }
+  if (!act.canIssue) {
+    return { ok: false, message: '该活动暂不可领（未启用、未到可用时间或微信未运营）', offer }
+  }
   const userOrgId = await userOrganizationId(openid)
   if (!userOrgId || Number(act.organizationId) !== userOrgId) {
     return { ok: false, message: '当前渠道无此优惠，请扫描该公司领取码进入', offer }
@@ -1486,14 +1556,28 @@ async function marketingRemoteStatus() {
   for (const act of acts) {
     try {
       const detail = await fetchWxStock(pay, act.stockId)
-      const wxStatus = String(detail.status || '').slice(0, 24)
       const beginMs = Date.parse(String(detail.available_begin_time || ''))
       const endMs = Date.parse(String(detail.available_end_time || ''))
+      const nowMs = Date.now()
+      const endedByTime =
+        (Number.isFinite(endMs) && endMs > 0 && nowMs > endMs) ||
+        (act.availableEndTime > 0 && nowMs > act.availableEndTime)
+      let wxStatus = String(detail.status || act.wxStatus || '')
+        .toLowerCase()
+        .slice(0, 24)
+      // 可用时间已过：本地强制记为已停止，并下架，避免后台仍显示「运营中/启用」
+      if (endedByTime || wxStatus === 'stoped' || wxStatus === 'stopped') {
+        wxStatus = 'stoped'
+      }
       const sets = ['updated_at=?']
-      const params = [Date.now()]
+      const params = [nowMs]
       if (wxStatus) {
         sets.unshift('wx_status=?')
         params.unshift(wxStatus)
+      }
+      if (endedByTime || wxStatus === 'stoped') {
+        sets.unshift('status=?')
+        params.unshift('off')
       }
       if (Number.isFinite(beginMs) && beginMs > 0) {
         sets.unshift('available_begin_time=?')
@@ -1510,13 +1594,14 @@ async function marketingRemoteStatus() {
         stockId: act.stockId,
         name: act.name,
         faceYuan: act.faceYuan,
-        localStatus: act.status,
-        status: wxStatus,
+        localStatus: endedByTime || wxStatus === 'stoped' ? 'off' : act.status,
+        status: endedByTime ? 'expired' : wxStatus,
         begin: detail.available_begin_time || '',
         end: detail.available_end_time || '',
         beginMs: Number.isFinite(beginMs) ? beginMs : 0,
         endMs: Number.isFinite(endMs) ? endMs : 0,
-        stockName: detail.stock_name || ''
+        stockName: detail.stock_name || '',
+        corrected: endedByTime
       })
     } catch (err) {
       stocks.push({
@@ -1848,6 +1933,10 @@ async function runBackgroundActivate(activityId) {
   if (!rows[0]) return
   const act = mapActivity(rows[0])
   if (!act.stockId) return
+  if (act.window === 'ended') {
+    await markActivityWxStatus(activityId, 'stoped', 'off')
+    return
+  }
   const cur = String(act.wxStatus || '').toLowerCase()
   if (cur === 'running') return
   await markActivityWxStatus(activityId, 'activating')
@@ -1879,6 +1968,15 @@ async function activateActivity(activityId, admin) {
   rbac.assertOwnedRow(admin, rows[0], '活动')
   const act = mapActivity(rows[0])
   if (!act.stockId) throw fail('活动缺少微信批次号')
+  if (act.window === 'ended') {
+    await q('UPDATE wx_coupon_activity SET wx_status=?, status=?, updated_at=? WHERE id=?', [
+      'stoped',
+      'off',
+      Date.now(),
+      aid
+    ])
+    throw fail('该批次可用时间已过，无法激活。请新建优惠券活动。')
+  }
   const st = String(act.wxStatus || '').toLowerCase()
   if (st === 'running') {
     // 以微信接口为准再确认一次
