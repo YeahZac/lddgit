@@ -368,6 +368,14 @@
     const el = document.getElementById('modalHost')
     el.innerHTML = html
     el.hidden = false
+    // 所有弹窗统一挂错误区，避免校验/接口失败写到遮罩后的 appErr「像没反应」
+    const body = el.querySelector('.modal .body')
+    if (body && !el.querySelector('#modalErr')) {
+      const err = document.createElement('div')
+      err.className = 'err'
+      err.id = 'modalErr'
+      body.insertBefore(err, body.firstChild)
+    }
   }
   function closeModal() {
     if (window.LddRichEditor && window.LddRichEditor.destroy) {
@@ -1395,7 +1403,7 @@
     if (lead) lead.textContent = leads[view] || ''
     document.getElementById('saveBtn').hidden = SAVE_VIEWS.indexOf(view) < 0
     renderNav()
-    document.getElementById('appErr').textContent = ''
+    setFormErr('')
     try {
       if (view === 'overview') await renderOverview()
       else if (view === 'home') renderHome()
@@ -1531,7 +1539,7 @@
         if (btn.hasAttribute('data-p')) doc.lottery.prizes[Number(btn.dataset.p)].image = pathOnly
         if (btn.hasAttribute('data-bl')) doc.blessings[Number(btn.dataset.bl)].image = pathOnly
         render()
-      } catch (err) { document.getElementById('appErr').textContent = err.message }
+      } catch (err) { setFormErr(err.message)}
       return
     }
     if (t.dataset.clearImg != null || t.hasAttribute('data-clear-img')) {
@@ -1573,18 +1581,18 @@
     if (t.id === 'articleSearch') {
       articleQuery.q = (document.getElementById('articleQ') || {}).value || ''
       articleQuery.status = (document.getElementById('articleStatus') || {}).value || ''
-      renderArticles().catch((e) => { document.getElementById('appErr').textContent = e.message })
+      renderArticles().catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.id === 'materialSearch') {
       materialQuery.q = (document.getElementById('materialQ') || {}).value || ''
       materialQuery.status = (document.getElementById('materialStatus') || {}).value || ''
-      renderMaterials().catch((e) => { document.getElementById('appErr').textContent = e.message })
+      renderMaterials().catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.id === 'blessFilter') {
       blessQuery.cat = (document.getElementById('blessCatFilter') || {}).value || ''
-      renderBlessings().catch((e) => { document.getElementById('appErr').textContent = e.message })
+      renderBlessings().catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.id === 'addArticle' || t.dataset.editArticle) {
@@ -1621,12 +1629,12 @@
         externalUrl: document.getElementById('artExt').value,
         bodyHtml,
         status: document.getElementById('artStatus').value
-      }).then(() => { closeModal(); return renderArticles() }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      }).then(() => { closeModal(); return renderArticles() }).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.dataset.delArticle) {
       api('/api/admin/articles/remove', 'POST', { id: t.dataset.delArticle })
-        .then(() => renderArticles()).catch((e) => { document.getElementById('appErr').textContent = e.message })
+        .then(() => renderArticles()).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.id === 'addMaterial' || t.dataset.editMaterial) {
@@ -1664,12 +1672,12 @@
         costCent: Number(document.getElementById('matCost').value),
         status: document.getElementById('matStatus').value,
         detailHtml: document.getElementById('matDetail').value
-      }).then(() => { closeModal(); return renderMaterials() }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      }).then(() => { closeModal(); return renderMaterials() }).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.dataset.delMaterial) {
       api('/api/admin/materials/remove', 'POST', { id: t.dataset.delMaterial })
-        .then(() => renderMaterials()).catch((e) => { document.getElementById('appErr').textContent = e.message })
+        .then(() => renderMaterials()).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.id === 'addBlessTpl' || t.dataset.editBless) {
@@ -1701,12 +1709,12 @@
         image: document.getElementById('blImage').value,
         lines: document.getElementById('blLines').value.split('\n'),
         status: document.getElementById('blStatus').value
-      }).then(() => { closeModal(); return renderBlessings() }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      }).then(() => { closeModal(); return renderBlessings() }).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.dataset.delBlessId) {
       api('/api/admin/blessings/remove', 'POST', { id: t.dataset.delBlessId })
-        .then(() => renderBlessings()).catch((e) => { document.getElementById('appErr').textContent = e.message })
+        .then(() => renderBlessings()).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.dataset.pickMaterial != null || t.dataset.pickPrizeMaterial != null) {
@@ -1722,7 +1730,7 @@
           </button>`).join('')
         openModal(`<div class="modal"><header><h2>选用物料</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body"><div class="shortcut-grid">${list || '<p class="hint">没有启用中的物料</p>'}</div></div></div>`)
-      }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      }).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.dataset.applyMaterial) {
@@ -1773,14 +1781,14 @@
       userQuery.channel = (document.getElementById('userChannel')||{}).value || ''
       userQuery.status = (document.getElementById('userStatus')||{}).value || ''
       userQuery.page = 1
-      renderUsers().catch((err) => { document.getElementById('appErr').textContent = err.message })
+      renderUsers().catch((err) => { setFormErr(err.message)})
       return
     }
-    if (t.id === 'userPrev') { userQuery.page = Math.max(1, Number(userQuery.page||1)-1); renderUsers().catch((e)=>{document.getElementById('appErr').textContent=e.message}); return }
-    if (t.id === 'userNext') { userQuery.page = Number(userQuery.page||1)+1; renderUsers().catch((e)=>{document.getElementById('appErr').textContent=e.message}); return }
+    if (t.id === 'userPrev') { userQuery.page = Math.max(1, Number(userQuery.page||1)-1); renderUsers().catch((e)=>{setFormErr(e.message)}); return }
+    if (t.id === 'userNext') { userQuery.page = Number(userQuery.page||1)+1; renderUsers().catch((e)=>{setFormErr(e.message)}); return }
     if (t.dataset.userStatus) {
       api('/api/admin/users/update', 'POST', { openid: t.dataset.userStatus, status: t.dataset.status })
-        .then(() => renderUsers()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => renderUsers()).catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.userDetail) {
@@ -1805,19 +1813,19 @@
               <h3 style="margin:16px 0 8px;font-size:14px">祝福使用</h3>${bless}
               <h3 style="margin:16px 0 8px;font-size:14px">兑换订单</h3>${orders}
             </div></div>`)
-        }).catch((e)=>{ document.getElementById('appErr').textContent = e.message })
+        }).catch((e)=>{ setFormErr(e.message)})
       } catch (_) {}
       return
     }
 
     if (t.dataset.wxTab) {
       wxCouponTab = t.dataset.wxTab
-      renderWxCoupons().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      renderWxCoupons().catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.id === 'wxRemoteStatus') {
       const box = document.getElementById('wxNotifyResult')
-      const say = (text) => { if (box) box.textContent = text; else document.getElementById('appErr').textContent = text }
+      const say = (text) => { if (box) box.textContent = text; else setFormErr(text)}
       api('/api/admin/wx-coupons/wx-status')
         .then((data) => {
           if (!data.apiReady) throw new Error(data.hint || '证书未配置')
@@ -1829,7 +1837,7 @@
     }
     if (t.id === 'wxSetCallback') {
       const box = document.getElementById('wxNotifyResult')
-      const say = (text) => { if (box) box.textContent = text; else document.getElementById('appErr').textContent = text }
+      const say = (text) => { if (box) box.textContent = text; else setFormErr(text)}
       say('正在写入…')
       api('/api/admin/wx-coupons/callback', 'POST', {})
         .then((data) => { say(`已写入 ${data.notifyUrl}，AppID ${data.appid}。之后新建批次不用再写。`) })
@@ -1845,32 +1853,32 @@
         ? Number(wxOrgFilter || window.prompt('请输入 B 端公司 ID', wxOrgFilter || '') || 0)
         : Number(meAdmin.organizationId)
       if (!organizationId) {
-        document.getElementById('appErr').textContent = '请先选择公司'
+        setFormErr('请先选择公司')
         return
       }
       api('/api/admin/wx-coupons/create-today', 'POST', { maxCoupons, force: true, organizationId })
         .then((data) => {
           wxCouponTab = 'acts'
-          document.getElementById('appErr').textContent = '已创建 ' + ((data.created || []).map((item) => item.stockId).join('、'))
+          setFormErr('已创建 ' + ((data.created || []).map((item) => item.stockId).join('、')))
           return renderWxCoupons()
         })
-        .catch((e) => { document.getElementById('appErr').textContent = e.message })
+        .catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.id === 'wxRefreshStat') {
       api('/api/admin/wx-coupons/refresh-stat', 'POST', {})
         .then(() => renderWxCoupons())
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.wxRelease) {
       if (!confirm('将剩余冻结退回该公司可用余额？')) return
       api('/api/admin/wx-coupons/release-remain', 'POST', { id: t.dataset.wxRelease })
         .then((data) => {
-          document.getElementById('appErr').textContent = `已释放 ¥${Number(data.releasedYuan || 0).toFixed(2)}`
+          setFormErr(`已释放 ¥${Number(data.releasedYuan || 0).toFixed(2)}`)
           return renderWxCoupons()
         })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.id === 'openCreateStock') {
@@ -1960,7 +1968,7 @@
             <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。请先开通微信支付商户号并到「市场经营商户」登记。</p>'}</div>
           </div>
           <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并激活、自动上架</button></footer></div>`)
-      }).catch((e) => { document.getElementById('appErr').textContent = e.message })
+      }).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.id === 'submitCreateStock' || (t.closest && t.closest('#submitCreateStock'))) {
@@ -2076,7 +2084,7 @@
       }).then((data) => {
         closeModal()
         wxCouponTab = 'acts'
-        document.getElementById('appErr').textContent =
+        setFormErr()
           (data.tip || ('已创建并激活 ' + (data.stockId || ''))) +
           (data.frozenYuan != null ? `，冻结 ¥${Number(data.frozenYuan).toFixed(2)}` : '')
         return renderWxCoupons()
@@ -2292,7 +2300,7 @@
         remark: (document.getElementById('apRemark') || {}).value || ''
       }).then(() => {
         closeModal()
-        document.getElementById('appErr').textContent = '已审批入账'
+        setFormErr('已审批入账')
         return renderWalletApprove()
       }).catch((e) => {
         setFormErr(e.message || '审批失败')
@@ -2374,14 +2382,14 @@
         displayHint: document.getElementById('waHint').value,
         stallMchids: document.getElementById('waStalls').value
       }).then(() => { closeModal(); wxCouponTab = 'acts'; return renderWxCoupons() })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.wxActDel) {
       if (!confirm('删除该档位映射？不会删除微信侧批次。')) return
       api('/api/admin/wx-coupons/activities/remove', 'POST', { id: t.dataset.wxActDel })
         .then(() => { wxCouponTab = 'acts'; return renderWxCoupons() })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.id === 'openBendMch' || t.dataset.mchEdit) {
@@ -2396,11 +2404,11 @@
         <div class="body">
           <p class="hint">商家须先有微信支付商户号。手机微信搜「微信支付商家助手」→ 申请开通 → 交资料；通过后把商户号填到下面。个人收款码不行，本后台不代开户。</p>
           ${orgSelect}
-          <label>商户名称</label><input id="bmName" class="field" value="${field(cur.name)}" />
-          <label>档口名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="如：海鲜区 12 号" />
-          <label>微信支付商户号</label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="商户平台「商户信息」里的商户号" ${cur.subMchid ? 'readonly' : ''} />
-          <label>联系人</label><input id="bmContact" class="field" value="${field(cur.contact)}" />
-          <label>手机号</label><input id="bmPhone" class="field" value="${field(cur.phone)}" />
+          <label>商户名称 <em>*</em></label><input id="bmName" class="field" value="${field(cur.name)}" />
+          <label>档口名称 <em>*</em></label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="如：海鲜区 12 号" />
+          <label>微信支付商户号 <em>*</em></label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="商户平台「商户信息」里的商户号" ${cur.subMchid ? 'readonly' : ''} />
+          <label>联系人 <em>*</em></label><input id="bmContact" class="field" value="${field(cur.contact)}" placeholder="必填" />
+          <label>手机号 <em>*</em></label><input id="bmPhone" class="field" value="${field(cur.phone)}" placeholder="11位手机号" />
           <label>状态</label><select id="bmStatus" class="field"><option value="on" ${cur.status==='off'?'':'selected'}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select>
           <label>备注</label><input id="bmNote" class="field" value="${field(cur.note)}" />
           ${cur.subMchid ? '' : `<label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmConfirmMch" type="checkbox" /><span>已确认该商家已开通微信支付商户号（非个人收款码），同意作为发券活动可用商户</span></label>`}
@@ -2410,25 +2418,69 @@
       if (org && cur.organizationId) org.value = String(cur.organizationId)
       return
     }
-    if (t.id === 'submitBendMch') {
+    if (t.id === 'submitBendMch' || (t.closest && t.closest('#submitBendMch'))) {
       const confirmBox = document.getElementById('bmConfirmMch')
+      const nameEl = document.getElementById('bmName')
+      const stallEl = document.getElementById('bmStall')
+      const mchEl = document.getElementById('bmMch')
+      const contactEl = document.getElementById('bmContact')
+      const phoneEl = document.getElementById('bmPhone')
+      const org = document.getElementById('bmOrg')
+      ;[nameEl, stallEl, mchEl, contactEl, phoneEl, org].forEach((el) => markInvalid(el, false))
       if (confirmBox && !confirmBox.checked) {
-        document.getElementById('appErr').textContent = '请先确认该商家已开通微信支付商户号（非个人收款码）'
+        setFormErr('请先勾选确认：该商家已开通微信支付商户号（非个人收款码）')
         return
       }
-      const org = document.getElementById('bmOrg')
+      if (org && !Number(org.value)) {
+        markInvalid(org, true)
+        setFormErr('请选择所属公司')
+        return
+      }
+      if (!(nameEl && String(nameEl.value || '').trim())) {
+        markInvalid(nameEl, true)
+        setFormErr('请填写商户名称')
+        return
+      }
+      if (!(stallEl && String(stallEl.value || '').trim())) {
+        markInvalid(stallEl, true)
+        setFormErr('请填写档口名称')
+        return
+      }
+      const mchid = String((mchEl && mchEl.value) || '').trim()
+      if (!/^\d{8,20}$/.test(mchid)) {
+        markInvalid(mchEl, true)
+        setFormErr('请填写有效的微信支付商户号（8–20位数字）')
+        return
+      }
+      if (!(contactEl && String(contactEl.value || '').trim())) {
+        markInvalid(contactEl, true)
+        setFormErr('请填写联系人')
+        return
+      }
+      const phone = String((phoneEl && phoneEl.value) || '').replace(/\s+/g, '')
+      if (!/^1\d{10}$/.test(phone)) {
+        markInvalid(phoneEl, true)
+        setFormErr('请填写11位手机号')
+        return
+      }
+      setFormErr('')
+      const submitBtn = document.getElementById('submitBendMch')
+      if (submitBtn) submitBtn.disabled = true
       api('/api/admin/bend-merchants', 'POST', {
         organizationId: org ? Number(org.value) : 0,
-        name: document.getElementById('bmName').value,
-        stallName: document.getElementById('bmStall').value,
-        mchid: document.getElementById('bmMch').value,
-        contact: document.getElementById('bmContact').value,
-        phone: document.getElementById('bmPhone').value,
-        status: document.getElementById('bmStatus').value,
-        note: document.getElementById('bmNote').value,
+        name: nameEl.value,
+        stallName: stallEl.value,
+        mchid,
+        contact: contactEl.value,
+        phone,
+        status: (document.getElementById('bmStatus') || {}).value || 'on',
+        note: (document.getElementById('bmNote') || {}).value || '',
         confirmMerchantReady: true
       }).then(() => { closeModal(); return renderBendMerchants() })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e) => {
+          setFormErr(e.message || '保存失败')
+          if (submitBtn) submitBtn.disabled = false
+        })
       return
     }
     if (t.id === 'openBendMchBulk') {
@@ -2449,7 +2501,7 @@
     if (t.id === 'submitBendMchBulk') {
       const bulkConfirm = document.getElementById('bmBulkConfirm')
       if (bulkConfirm && !bulkConfirm.checked) {
-        document.getElementById('appErr').textContent = '请先确认名单内商家均已开通微信支付商户号'
+        setFormErr('请先确认名单内商家均已开通微信支付商户号')
         return
       }
       const org = document.getElementById('bmBulkOrg')
@@ -2459,16 +2511,16 @@
         confirmMerchantReady: true
       }).then((data) => {
         closeModal()
-        document.getElementById('appErr').textContent = '已创建 ' + ((data && data.saved) || 0) + ' 家'
+        setFormErr('已创建 ' + ((data && data.saved) || 0) + ' 家')
         return renderBendMerchants()
-      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      }).catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.mchDel) {
       if (!confirm('删除该商户？已创建的微信批次不会自动去掉这个商户号。')) return
       api('/api/admin/bend-merchants/remove', 'POST', { mchid: t.dataset.mchDel })
         .then(() => renderBendMerchants())
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
 
@@ -2508,7 +2560,7 @@
         stock: Number(document.getElementById('bcStock').value),
         scopeText: document.getElementById('bcScope').value
       }).then(() => { closeModal(); return renderBendCoupons() })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.couponQr) {
@@ -2522,18 +2574,18 @@
               ${data.warning ? `<div class="err">${field(data.warning)}</div>` : '<p>已生成。用户扫码进入券详情。</p>'}
             </div></div>`)
           return renderBendCoupons()
-        }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        }).catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.couponOff) {
       api('/api/admin/bend-coupons/update', 'POST', { id: t.dataset.couponOff, status: t.dataset.status })
-        .then(() => renderBendCoupons()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => renderBendCoupons()).catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.couponDel) {
       if (!confirm('确认删除这张券？')) return
       api('/api/admin/bend-coupons/remove', 'POST', { id: t.dataset.couponDel })
-        .then(() => renderBendCoupons()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => renderBendCoupons()).catch((e)=>{setFormErr(e.message)})
       return
     }
 
@@ -2585,7 +2637,7 @@
           closeModal()
           return renderBendUsers()
         })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.editOrg) {
@@ -2635,7 +2687,7 @@
         bankName: document.getElementById('editOrgBank').value,
         bankAccount: document.getElementById('editOrgBankAcc').value
       }).then(() => { closeModal(); return renderBendUsers() })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.uploadOrgLogo != null || t.hasAttribute('data-upload-org-logo')) {
@@ -2656,7 +2708,7 @@
           }
           img.src = preview
         }
-      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      }).catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.clearOrgLogo != null || t.hasAttribute('data-clear-org-logo')) {
@@ -2685,13 +2737,13 @@
               <p class="hint">scene ${field(data.scene)}</p>
               ${data.warning ? `<div class="err">${field(data.warning)}</div>` : '<p>用户扫码进入小程序后，渠道记为该公司名称。</p>'}
             </div></div>`)
-        }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        }).catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.delOrg) {
       if (!confirm('确认删除该公司？其下账号也会删除。')) return
       api('/api/admin/organizations/remove', 'POST', { id: Number(t.dataset.delOrg) })
-        .then(() => renderBendUsers()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => renderBendUsers()).catch((e)=>{setFormErr(e.message)})
       return
     }
 
@@ -2742,20 +2794,20 @@
             password: document.getElementById('staffPass').value
           })
       req.then(() => { closeModal(); return renderBendStaff() })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.offUser) {
       const refresh = view === 'staff' ? renderStaff : renderBendStaff
       api('/api/admin/staff/update', 'POST', { id: Number(t.dataset.offUser), status: t.dataset.status })
-        .then(() => refresh()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => refresh()).catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.delUser) {
       if (!confirm('确认删除该账号？')) return
       const refresh = view === 'staff' ? renderStaff : renderBendStaff
       api('/api/admin/staff/remove', 'POST', { id: Number(t.dataset.delUser) })
-        .then(() => refresh()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => refresh()).catch((e)=>{setFormErr(e.message)})
       return
     }
 
@@ -2795,7 +2847,7 @@
             password: document.getElementById('opsPass').value
           })
       req.then(() => { closeModal(); return renderStaff() })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
 
@@ -2822,12 +2874,12 @@
         ? api('/api/admin/roles/update', 'POST', { id: Number(id), ...body })
         : api('/api/admin/roles', 'POST', body)
       req.then(() => { closeModal(); return renderStaff() })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e)=>{setFormErr(e.message)})
       return
     }
     if (t.dataset.delRole) {
       api('/api/admin/roles/remove', 'POST', { id: Number(t.dataset.delRole) })
-        .then(() => renderStaff()).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .then(() => renderStaff()).catch((e)=>{setFormErr(e.message)})
       return
     }
   })
@@ -2862,36 +2914,36 @@
     }
     if (el && el.id === 'wxOrgFilter') {
       wxOrgFilter = el.value || ''
-      renderWxCoupons().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      renderWxCoupons().catch((e)=>{setFormErr(e.message)})
     }
     if (el && el.id === 'walletOrgFilter') {
       walletOrgFilter = el.value || ''
-      renderWxWallet().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      renderWxWallet().catch((e)=>{setFormErr(e.message)})
     }
     if (el && el.id === 'walletApproveOrgFilter') {
       walletApproveOrgFilter = el.value || ''
-      renderWalletApprove().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      renderWalletApprove().catch((e)=>{setFormErr(e.message)})
     }
     if (el && el.id === 'walletApproveFilter') {
       walletApproveFilter = el.value
-      renderWalletApprove().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      renderWalletApprove().catch((e)=>{setFormErr(e.message)})
     }
     if (el && el.id === 'walletRechargeStatusFilter') {
       walletRechargeStatusFilter = el.value || ''
-      renderWxWallet().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      renderWxWallet().catch((e)=>{setFormErr(e.message)})
     }
   })
 
   document.getElementById('saveBtn').addEventListener('click', async () => {
     readTable()
-    document.getElementById('appErr').textContent = ''
+    setFormErr('')
     try {
       const data = await api('/api/admin/catalog', 'PUT', doc)
       doc = data.doc
-      document.getElementById('appErr').textContent = '已保存'
+      setFormErr('已保存')
       render()
     } catch (err) {
-      document.getElementById('appErr').textContent = err.message
+      setFormErr(err.message)
     }
   })
 
