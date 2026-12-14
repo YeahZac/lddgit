@@ -8,17 +8,23 @@ Page({
   data: {
     tip: '授权手机号后可领取优惠券、签到与兑换',
     busy: false,
-    privacyAgreed: false,
     showPrivacyPopup: false,
-    phoneHint: ''
+    phoneHint: '',
+    privacyContractName: '《小程序隐私保护指引》'
   },
 
   onLoad(options) {
     const tip = options && options.tip ? decodeURIComponent(options.tip) : ''
     this._redirect = options && options.redirect ? decodeURIComponent(options.redirect) : ''
     if (tip) this.setData({ tip })
-    this.initPrivacy()
+    this.resolvePrivacyAuthorization = null
+    this.bindPrivacyListener()
+    this.loadPrivacySetting()
     this.precheck()
+  },
+
+  onUnload() {
+    // onNeedPrivacyAuthorization 为覆盖式监听，离开页时不必 off
   },
 
   noop() {},
@@ -28,32 +34,65 @@ Page({
     if (st.ok && authSession.isPhoneAuthed()) this.leaveAfterLogin()
   },
 
-  initPrivacy() {
-    // 登录页始终先走「点授权 → 弹隐私底栏」，不因 getPrivacySetting 已同意而跳过弹窗
-    this.setData({ privacyAgreed: false, showPrivacyPopup: false })
+  loadPrivacySetting() {
+    if (typeof wx.getPrivacySetting !== 'function') return
+    wx.getPrivacySetting({
+      success: (res) => {
+        const name = (res && res.privacyContractName) || ''
+        if (name) this.setData({ privacyContractName: name })
+      }
+    })
   },
 
-  /** 主按钮：未同意隐私时弹出底栏；已同意则走 getPhoneNumber 按钮 */
-  onTapPhone() {
-    if (this.data.busy) return
-    this.setData({ showPrivacyPopup: true, phoneHint: '' })
+  /**
+   * 官方被动隐私授权：点 getPhoneNumber 若微信侧仍需同意，会触发此回调。
+   * 必须在用户点同意按钮的 bindagreeprivacyauthorization 后再 resolve。
+   * @see https://developers.weixin.qq.com/miniprogram/dev/api/open-api/privacy/wx.onNeedPrivacyAuthorization.html
+   */
+  bindPrivacyListener() {
+    if (typeof wx.onNeedPrivacyAuthorization !== 'function') return
+    wx.onNeedPrivacyAuthorization((resolve, eventInfo) => {
+      this.onAppNeedPrivacyAuthorization(resolve, eventInfo)
+    })
+  },
+
+  onAppNeedPrivacyAuthorization(resolve, eventInfo) {
+    console.log('[auth-phone] needPrivacy', eventInfo && eventInfo.referrer)
+    this.resolvePrivacyAuthorization = resolve
+    try {
+      resolve({ event: 'exposureAuthorization' })
+    } catch (_) {}
+    this.setData({ showPrivacyPopup: true })
   },
 
   onDisagreePrivacy() {
+    if (typeof this.resolvePrivacyAuthorization === 'function') {
+      try {
+        this.resolvePrivacyAuthorization({ event: 'disagree' })
+      } catch (_) {}
+      this.resolvePrivacyAuthorization = null
+    }
     this.setData({ showPrivacyPopup: false })
     wx.showToast({ title: '需同意隐私指引后才能登录', icon: 'none' })
   },
 
-  onAgreePrivacy() {
-    this.setData({
-      showPrivacyPopup: false,
-      privacyAgreed: true,
-      phoneHint: '请再点「授权手机号」，在微信弹窗里选一个号码'
-    })
+  /**
+   * 用户点了 open-type 含 agreePrivacyAuthorization 的按钮后触发。
+   * 若存在 pending 的 getPhoneNumber，在此 resolve 让其继续执行。
+   * 注意：不要在这里关掉隐私弹层——会销毁同意按钮，导致微信选号半屏出不来。
+   */
+  onAgreePrivacyAuthorization() {
+    if (typeof this.resolvePrivacyAuthorization === 'function') {
+      try {
+        // buttonId 必须与用户刚点的同意按钮 id 一致
+        const btnId = this.data.showPrivacyPopup ? 'agree-btn' : 'phone-login-btn'
+        this.resolvePrivacyAuthorization({ buttonId: btnId, event: 'agree' })
+      } catch (_) {}
+      this.resolvePrivacyAuthorization = null
+    }
   },
 
   openPrivacyDoc() {
-    // 优先微信官方隐私合同；否则打开小程序内指引（云端完整版可再点）
     if (typeof wx.openPrivacyContract === 'function') {
       wx.openPrivacyContract({
         fail: () => this.openLocalPrivacy()
@@ -77,14 +116,26 @@ Page({
   },
 
   onCancel() {
+    if (typeof this.resolvePrivacyAuthorization === 'function') {
+      try {
+        this.resolvePrivacyAuthorization({ event: 'disagree' })
+      } catch (_) {}
+      this.resolvePrivacyAuthorization = null
+    }
     this.setData({ showPrivacyPopup: false })
     wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home' }) })
   },
 
+  isQuotaError(detail) {
+    // 官方：额度不足 errno === 1400001（不是隐私错误）
+    return Number(detail && detail.errno) === 1400001
+  },
+
   isPrivacyError(detail) {
+    if (this.isQuotaError(detail)) return false
     const msg = String((detail && detail.errMsg) || '')
     const errno = Number(detail && detail.errno)
-    if (/privacy permission|privacy authorize|未授权.*隐私|隐私.*未|1400001/i.test(msg)) return true
+    if (/privacy permission|privacy authorize|未授权.*隐私|隐私.*未/i.test(msg)) return true
     if (errno === 112) return true
     return false
   },
@@ -96,18 +147,21 @@ Page({
   },
 
   explainPhoneFail(detail) {
+    if (this.isQuotaError(detail)) {
+      return '手机号验证次数已用完，请到公众平台「付费管理」购买资源包'
+    }
     if (this.isUserCancel(detail)) {
       return '你取消了选号。请再点「授权手机号」并选择号码'
     }
     if (this.isPrivacyError(detail)) {
-      return '请先同意隐私保护指引'
+      return '请先同意隐私保护指引后再授权'
     }
     const msg = String((detail && detail.errMsg) || '')
     if (/no permission|not allow|未开通|no privilege|auth deny/i.test(msg)) {
-      return '尚未开通「手机号快速验证」，请在公众平台开通后用真机重试'
+      return '账号无手机号快速验证权限（需非个人主体且已认证）'
     }
     if (/fail/i.test(msg)) {
-      return '未能完成授权。请用真机预览（模拟器经常弹不出选号）'
+      return msg.slice(0, 48) || '授权失败，请用真机重试'
     }
     return '请在微信弹窗里选择手机号'
   },
@@ -115,19 +169,23 @@ Page({
   async onGetPhoneNumber(e) {
     if (this.data.busy) return
     const detail = (e && e.detail) || {}
-    const errMsg = String(detail.errMsg || '')
+    console.log('[auth-phone] getPhoneNumber', {
+      errMsg: detail.errMsg,
+      errno: detail.errno,
+      hasCode: !!detail.code
+    })
 
+    const errMsg = String(detail.errMsg || '')
     if (errMsg && errMsg.indexOf('ok') < 0) {
       if (this.isPrivacyError(detail)) {
         this.setData({
-          privacyAgreed: false,
           showPrivacyPopup: true,
           phoneHint: '请先同意隐私保护指引'
         })
         return
       }
       const tip = this.explainPhoneFail(detail)
-      this.setData({ phoneHint: tip })
+      this.setData({ phoneHint: tip, showPrivacyPopup: false })
       wx.showToast({ title: tip, icon: 'none', duration: 2800 })
       return
     }
@@ -136,13 +194,13 @@ Page({
     if (!phoneCode) {
       const tip = detail.encryptedData && detail.iv
         ? '微信版本偏旧，请升级后重试'
-        : '未拿到授权码。请用真机，并确认已开通手机号快速验证'
+        : '未拿到授权码。请确认已用真机，且隐私指引已声明「手机号」'
       this.setData({ phoneHint: tip })
       wx.showToast({ title: tip, icon: 'none', duration: 2800 })
       return
     }
 
-    this.setData({ busy: true, phoneHint: '登录中…' })
+    this.setData({ busy: true, phoneHint: '登录中…', showPrivacyPopup: false })
     try {
       const login = await remote.loginWithPhone(phoneCode)
       if (!login || !login.ok) {

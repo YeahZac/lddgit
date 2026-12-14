@@ -20,7 +20,14 @@
       <view class="field flex1">
         <input value="{{phone}}" disabled placeholder="一键授权后自动填写" />
       </view>
-      <button class="phone-btn" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber">
+      <button
+        id="profile-phone-btn"
+        class="phone-btn"
+        open-type="getPhoneNumber|agreePrivacyAuthorization"
+        bindgetphonenumber="onGetPhoneNumber"
+        bindagreeprivacyauthorization="onAgreePrivacyAuthorization"
+        phone-number-no-quota-toast="{{true}}"
+      >
         {{phone ? '换绑' : '一键授权'}}
       </button>
     </view>

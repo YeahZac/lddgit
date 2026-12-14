@@ -44,10 +44,32 @@ Page({
     }
   },
 
+  onAgreePrivacyAuthorization() {
+    if (typeof this.resolvePrivacyAuthorization === 'function') {
+      try {
+        this.resolvePrivacyAuthorization({ buttonId: 'profile-phone-btn', event: 'agree' })
+      } catch (_) {}
+      this.resolvePrivacyAuthorization = null
+    }
+  },
+
+  onAppNeedPrivacyAuthorization(resolve) {
+    this.resolvePrivacyAuthorization = resolve
+    try {
+      resolve({ event: 'exposureAuthorization' })
+    } catch (_) {}
+    // 资料页已登录场景通常已同意隐私；若仍触发，提示回登录页完成一次授权
+    wx.showToast({ title: '请先完成隐私同意后再授权', icon: 'none' })
+  },
+
   async onGetPhoneNumber(event) {
     const detail = event.detail || {}
     if (detail.errMsg && detail.errMsg.indexOf('ok') < 0) {
-      wx.showToast({ title: '需要授权手机号才能一键填写', icon: 'none' })
+      const errno = Number(detail.errno)
+      const tip = errno === 1400001
+        ? '手机号验证次数已用完'
+        : '需要授权手机号才能一键填写'
+      wx.showToast({ title: tip, icon: 'none' })
       return
     }
     const code = detail.code

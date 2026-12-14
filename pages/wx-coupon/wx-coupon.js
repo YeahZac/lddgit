@@ -52,7 +52,6 @@ Page({
     busy: false,
     loggedIn: false,
     needLogin: false,
-    privacyAgreed: false,
     showPrivacyPopup: false,
     activityId: '',
     claimStep: 'idle'
@@ -61,34 +60,50 @@ Page({
   onLoad(options) {
     this._activityId = parseActivityId(options)
     this.setData({ activityId: this._activityId || '' })
-    this.initPrivacy()
+    this.resolvePrivacyAuthorization = null
+    this.bindPrivacyListener()
   },
 
   onShow() {
     this.reload()
   },
 
-  initPrivacy() {
-    // 与登录页一致：先弹隐私底栏，不因微信侧已同意而跳过
-    this.setData({ privacyAgreed: false, showPrivacyPopup: false })
+  bindPrivacyListener() {
+    if (typeof wx.onNeedPrivacyAuthorization !== 'function') return
+    wx.onNeedPrivacyAuthorization((resolve, eventInfo) => {
+      this.onAppNeedPrivacyAuthorization(resolve, eventInfo)
+    })
   },
 
-  onTapPhone() {
-    if (this.data.busy) return
+  onAppNeedPrivacyAuthorization(resolve, eventInfo) {
+    console.log('[wx-coupon] needPrivacy', eventInfo && eventInfo.referrer)
+    this.resolvePrivacyAuthorization = resolve
+    try {
+      resolve({ event: 'exposureAuthorization' })
+    } catch (_) {}
     this.setData({ showPrivacyPopup: true })
   },
 
   onDisagreePrivacy() {
+    if (typeof this.resolvePrivacyAuthorization === 'function') {
+      try {
+        this.resolvePrivacyAuthorization({ event: 'disagree' })
+      } catch (_) {}
+      this.resolvePrivacyAuthorization = null
+    }
     this.setData({ showPrivacyPopup: false })
     wx.showToast({ title: '需同意隐私指引后才能登录', icon: 'none' })
   },
 
-  onAgreePrivacy() {
-    this.setData({
-      showPrivacyPopup: false,
-      privacyAgreed: true
-    })
-    wx.showToast({ title: '请再点「授权手机号」选号', icon: 'none' })
+  onAgreePrivacyAuthorization() {
+    // 勿在此处关闭隐私弹层，否则会销毁同意按钮，选号半屏出不来
+    if (typeof this.resolvePrivacyAuthorization === 'function') {
+      try {
+        const btnId = this.data.showPrivacyPopup ? 'coupon-agree-btn' : 'coupon-phone-btn'
+        this.resolvePrivacyAuthorization({ buttonId: btnId, event: 'agree' })
+      } catch (_) {}
+      this.resolvePrivacyAuthorization = null
+    }
   },
 
   openPrivacyDoc() {
@@ -115,6 +130,12 @@ Page({
   },
 
   onCancelLogin() {
+    if (typeof this.resolvePrivacyAuthorization === 'function') {
+      try {
+        this.resolvePrivacyAuthorization({ event: 'disagree' })
+      } catch (_) {}
+      this.resolvePrivacyAuthorization = null
+    }
     this.setData({ showPrivacyPopup: false })
     wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home' }) })
   },
@@ -143,17 +164,18 @@ Page({
     const errMsg = String(detail.errMsg || '')
     if (errMsg && errMsg.indexOf('ok') < 0) {
       let tip = '请在微信弹窗里选择手机号'
-      if (/deny|cancel|拒绝|取消|user deny/i.test(errMsg)) {
-        tip = '你取消了授权，请再点「微信授权手机号」并选号'
-      } else if (/privacy permission|privacy authorize|1400001/i.test(errMsg)) {
-        this.setData({
-          privacyAgreed: false,
-          showPrivacyPopup: true
-        })
+      const errno = Number(detail.errno)
+      if (errno === 1400001) {
+        tip = '手机号验证次数已用完，请到公众平台「付费管理」购买资源包'
+      } else if (/deny|cancel|拒绝|取消|user deny/i.test(errMsg)) {
+        tip = '你取消了授权，请再点「授权手机号」并选号'
+      } else if (/privacy permission|privacy authorize/i.test(errMsg) || errno === 112) {
+        this.setData({ showPrivacyPopup: true })
         tip = '请先同意隐私保护指引'
       } else if (/fail/i.test(errMsg)) {
-        tip = '未能完成授权，请用真机再试'
+        tip = errMsg.slice(0, 48) || '未能完成授权，请用真机再试'
       }
+      console.log('[wx-coupon] getPhoneNumber fail', { errMsg, errno })
       wx.showToast({ title: tip, icon: 'none', duration: 2800 })
       return
     }

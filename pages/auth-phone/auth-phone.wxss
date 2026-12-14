@@ -110,6 +110,15 @@
   justify-content: center;
 }
 
+.legal {
+  margin-top: 20rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #9aa0a6;
+  line-height: 1.45;
+}
+.legal-link { color: #576b95; }
+
 /* —— 隐私政策提示底栏（对齐参考图） —— */
 .privacy-mask {
   position: fixed;

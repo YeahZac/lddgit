@@ -26,11 +26,33 @@ App({
     if (config.env && wx.cloud) {
       wx.cloud.init({ env: config.env, traceUser: true })
     }
+    // 官方建议：初始化时就注册隐私授权监听（覆盖式；页面可再覆盖）
+    this.bindPrivacyAuthorization()
     // 登录拿 token → 拉用户态 → 同步后台目录
     store.ready()
       .then(() => remote.pull())
       .catch((err) => console.warn('[ldd boot]', err && err.message))
     this.handleEntry(options || {})
+  },
+
+  bindPrivacyAuthorization() {
+    if (typeof wx.onNeedPrivacyAuthorization !== 'function') return
+    wx.onNeedPrivacyAuthorization((resolve, eventInfo) => {
+      const pages = getCurrentPages()
+      const page = pages[pages.length - 1]
+      if (page && typeof page.onAppNeedPrivacyAuthorization === 'function') {
+        page.onAppNeedPrivacyAuthorization(resolve, eventInfo)
+        return
+      }
+      try {
+        resolve({ event: 'exposureAuthorization' })
+      } catch (_) {}
+      if (page && typeof page.setData === 'function') {
+        try {
+          page.setData({ showPrivacyPopup: true })
+        } catch (_) {}
+      }
+    })
   },
 
   onShow(options) {
