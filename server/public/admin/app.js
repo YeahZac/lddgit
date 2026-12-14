@@ -875,15 +875,27 @@
         <td>${(item.redeemRate * 100).toFixed(1)}%</td>
         <td>¥ ${Number(item.subsidyYuan || 0).toFixed(2)}</td>
       </tr>`).join('')
-    const actRows = (acts.list || []).map((item) => `
+    const wxStatusHtml = (st) => {
+      const s = String(st || '').toLowerCase()
+      if (s === 'running') return '<span class="tag ok">运营中</span>'
+      if (s === 'activating') return '<span class="tag warn">激活中</span>'
+      if (s === 'unactivated' || s === 'created') return '<span class="tag warn">待激活</span>'
+      if (s === 'paused') return '<span class="tag">已暂停</span>'
+      if (s === 'stoped' || s === 'stopped') return '<span class="tag">已停止</span>'
+      return `<span class="tag">${field(st || '—')}</span>`
+    }
+    const actRows = (acts.list || []).map((item) => {
+      const wxSt = String(item.wxStatus || '').toLowerCase()
+      const needActivate = wxSt === 'unactivated' || wxSt === 'created' || wxSt === 'activating'
+      return `
       <tr>
         <td>${field(item.displayTitle || item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
         <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
         <td>${item.status === 'off' ? '<span class="tag">停用</span>' : '<span class="tag ok">启用</span>'}</td>
-        <td>${String(item.wxStatus || '') === 'unactivated' ? '<span class="tag">待激活</span>' : field(item.wxStatus || '—')}</td>
+        <td>${wxStatusHtml(item.wxStatus)}</td>
         <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
         <td>
-          ${String(item.wxStatus || '') === 'unactivated'
+          ${needActivate
             ? `<button class="primary" type="button" data-wx-act-activate="${field(item.id)}">激活投放</button>`
             : ''}
           <button class="ghost" type="button" data-wx-act-qr="${field(item.id)}">领取码</button>
@@ -894,7 +906,8 @@
             : ''}
           <button class="danger" type="button" data-wx-act-del="${field(item.id)}">删除</button>
         </td>
-      </tr>`).join('')
+      </tr>`
+    }).join('')
     const recvRows = (board.recentReceives || []).slice(0, 12).map((item) => `
       <tr>
         <td>${field(item.name || item.stockId)}</td>
@@ -956,7 +969,10 @@
         <div class="tools">
           ${isOpsView ? `<select id="wxOrgFilter" class="field" style="width:auto;min-width:160px"><option value="">筛选公司</option>${orgOptions}</select>` : ''}
           <button class="primary" type="button" id="openCreateStock">创建优惠券活动</button>
+          <button class="ghost" type="button" id="wxSyncStocks">同步微信状态</button>
         </div>
+        <p class="hint" style="margin:0 0 10px">创建后先写入列表并后台激活，弹窗不必久等。API 建的代金券通常<strong>不会</strong>出现在商户平台「管理代金券」里，请点「同步微信状态」用接口核对批次号（如 ${field(((acts.list || [])[0] && (acts.list || [])[0].stockId) || '—')}）。</p>
+        <div id="wxSyncResult" class="hint" style="margin:0 0 10px"></div>
         <div class="table-card">
           <div class="table-head"><h2>优惠券活动</h2></div>
           <table>
@@ -1820,16 +1836,34 @@
       renderWxCoupons().catch((e)=>{setFormErr(e.message)})
       return
     }
-    if (t.id === 'wxRemoteStatus') {
-      const box = document.getElementById('wxNotifyResult')
-      const say = (text) => { if (box) box.textContent = text; else setFormErr(text)}
+    if (t.id === 'wxRemoteStatus' || t.id === 'wxSyncStocks') {
+      const box = document.getElementById(t.id === 'wxSyncStocks' ? 'wxSyncResult' : 'wxNotifyResult')
+      const say = (html) => {
+        if (box) box.innerHTML = html
+        else setFormErr(String(html).replace(/<[^>]+>/g, ''))
+      }
+      say('正在查询微信接口…')
       api('/api/admin/wx-coupons/wx-status')
         .then((data) => {
           if (!data.apiReady) throw new Error(data.hint || '证书未配置')
           const cb = data.callback || {}
-          say(`微信当前地址：${cb.notifyUrl || '还没写入'}。AppID ${cb.appid || '未填'}。${cb.matched ? '和本服务一致。' : '和本服务不一致，请再写一次。'}`)
+          const stockLines = (data.stocks || []).map((s) => {
+            if (s.error) return `· ${field(s.stockId)} ${field(s.name)} → <span style="color:var(--color-danger)">${field(s.error)}</span>`
+            return `· ${field(s.stockId)} ${field(s.stockName || s.name)} → <strong>${field(s.status)}</strong>（${field(s.begin)} ~ ${field(s.end)}）`
+          }).join('<br>')
+          const listedLines = (data.listed || []).map((s) =>
+            `· ${field(s.stockId)} ${field(s.stockName)} → ${field(s.status)}`
+          ).join('<br>')
+          say(
+            `${field(data.note || '')}<br>` +
+            `制券商户 ${field(data.mchId)}。回调：${field(cb.notifyUrl || cb.error || '还没写入')}；AppID ${field(cb.appid || '未填')}。${cb.matched ? '与本服务一致。' : (cb.error ? '' : '与本服务不一致时可再写一次。')}<br><br>` +
+            `<strong>LDD 已映射批次（查详情）</strong><br>${stockLines || '（无）'}<br><br>` +
+            `<strong>条件查询批次列表</strong>${data.listedError ? `：${field(data.listedError)}` : ''}<br>${listedLines || '（空）'}`
+          )
+          if (t.id === 'wxSyncStocks') return renderWxCoupons()
+          return null
         })
-        .catch((e) => { say(e.message) })
+        .catch((e) => { say(field(e.message)) })
       return
     }
     if (t.id === 'wxSetCallback') {
@@ -1996,7 +2030,7 @@
             </div>
             <div style="display:flex;gap:8px">
               <button class="ghost" type="button" data-close-modal>取消</button>
-              <button class="primary" type="button" id="submitCreateStock">创建并投放</button>
+              <button class="primary" type="button" id="submitCreateStock">创建活动</button>
             </div>
           </footer></div>`)
         const syncBudget = () => {
