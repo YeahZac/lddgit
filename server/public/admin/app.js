@@ -905,22 +905,20 @@
         <td>${item.redeemTime ? new Date(item.redeemTime).toLocaleString() : ''}</td>
         <td>${field(item.source)}</td>
       </tr>`).join('')
-    const checklist = (board.setupChecklist || []).map((item) => `
+    const isOpsView = !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+    const checklist = isOpsView
+      ? (board.setupChecklist || []).map((item) => `
       <div class="todo-row">
         <span>${item.done ? '✓' : '○'} ${field(item.label)}</span>
         <span class="hint">${field(item.owner || '')}</span>
       </div>`).join('')
+      : ''
 
     host().innerHTML = `
       ${wxCouponTab === 'board' ? `
         <div class="tools">
-          ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<select id="wxOrgFilter" class="field" style="width:auto;min-width:160px"><option value="">全部公司</option>${orgOptions}</select>` : ''}
+          ${isOpsView ? `<select id="wxOrgFilter" class="field" style="width:auto;min-width:160px"><option value="">全部公司</option>${orgOptions}</select>` : ''}
           <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
-        </div>
-        <div class="panel" style="margin-bottom:12px">
-          <div class="table-head"><h2>发券接入清单</h2></div>
-          ${checklist || '<p class="hint">暂无清单</p>'}
-          <p class="hint" style="margin-top:8px">核销回调配置请到左侧「核销回调」。商家准入请到「市场经营商户」。</p>
         </div>
         <div class="metric-strip">
           <div class="metric"><div><div class="label">领取张数</div><div class="value">${sum.receiveCnt || 0}</div></div></div>
@@ -979,12 +977,12 @@
           <button class="primary" type="button" id="wxSetCallback">写入本服务回调地址</button>
         </div>
         <div class="panel">
-          <div id="wxNotifyResult" class="hint">点上方按钮查询或写入。写入成功后，新建批次会走本服务核销入库。</div>
+          <div id="wxNotifyResult" class="hint">点上方按钮查询或写入。写入成功后，新建活动会走本服务核销入库。</div>
         </div>
-        <div class="panel" style="margin-top:12px">
-          <div class="table-head"><h2>发券接入清单</h2></div>
-          ${checklist || '<p class="hint">暂无清单</p>'}
-        </div>
+        ${isOpsView && checklist ? `<div class="panel" style="margin-top:12px">
+          <div class="table-head"><h2>发券接入清单（仅运营可见）</h2></div>
+          ${checklist}
+        </div>` : ''}
       ` : ''}`
   }
 
