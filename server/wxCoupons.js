@@ -1417,13 +1417,42 @@ function parseShanghai(input, label) {
   return { stamp, ms }
 }
 
+function explainWxStockError(err) {
+  const detail = (err && err.detail) || {}
+  const code = String(detail.code || detail.error_code || '').toUpperCase()
+  const msg = String((err && err.message) || detail.message || '')
+  if (code === 'NO_AUTH' || /特殊权限/.test(msg)) {
+    return (
+      '微信建批被拒：你配置的信息需要开通特殊权限。' +
+      '常见原因（多数不是真的缺权限）：①优惠面额须 ≥0.1 元；②支付门槛须 ≥0.1 元且大于面额；③批次名最多 9 个汉字、勿含 _,;|；④可用时间跨度 ≤90 天。' +
+      '请先按上面核对参数；若参数都合规，再到微信支付商户平台 → 产品中心确认已开通「预充值代金券」。'
+    )
+  }
+  if (code === 'NOT_ENOUGH' || /预算不足|余额不足/.test(msg)) {
+    return '微信运营账户余额不足，无法激活预充值代金券。请用制券方商户号在商户平台为运营账户充值后再创建。'
+  }
+  if (code === 'REQUEST_BLOCKED' || /产品权限未开通|无权/.test(msg)) {
+    return '制券方商户号尚未开通代金券产品权限。请登录 pay.weixin.qq.com → 产品中心 → 开通「预充值代金券」。'
+  }
+  return msg || '微信建批失败'
+}
+
 async function submitAndActivate(pay, payload) {
-  const result = await wxpay.apiV3('POST', '/v3/marketing/favor/coupon-stocks', payload)
+  let result
+  try {
+    result = await wxpay.apiV3('POST', '/v3/marketing/favor/coupon-stocks', payload)
+  } catch (err) {
+    throw fail(explainWxStockError(err), (err && err.status) || 400)
+  }
   const stockId = String(result.stock_id || '')
   if (!stockId) throw fail('微信未返回 stock_id')
-  await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
-    stock_creator_mchid: pay.mchId
-  })
+  try {
+    await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
+      stock_creator_mchid: pay.mchId
+    })
+  } catch (err) {
+    throw fail(`批次已创建但激活失败：${explainWxStockError(err)}`, (err && err.status) || 400)
+  }
   return stockId
 }
 
@@ -1458,11 +1487,14 @@ async function createStock(body = {}, admin) {
   if (!description) throw fail('请填写使用说明')
   if ([...description].length > 1000) throw fail('使用说明最多 1000 字')
   const faceFen = wxpay.yuanToFen(body.faceYuan != null ? body.faceYuan : body.face_yuan)
-  if (faceFen < 1) throw fail('请填写面额')
+  // 微信官方：coupon_amount 须 10~100000 分（0.1~1000 元）；低于下限常被误报成「需要开通特殊权限」
+  if (faceFen < 10) throw fail('优惠面额至少 0.1 元（微信规定）')
+  if (faceFen > 100000) throw fail('优惠面额最多 1000 元（微信规定）')
   let thresholdFen = wxpay.yuanToFen(body.thresholdYuan != null ? body.thresholdYuan : body.threshold_yuan)
-  if (thresholdFen < 1) throw fail('请填写支付门槛')
+  if (thresholdFen < 10) throw fail('支付门槛至少 0.1 元（微信规定）')
+  if (thresholdFen > 10000000) throw fail('支付门槛过大')
   if (thresholdFen <= faceFen) {
-    throw fail('支付门槛必须大于优惠面额（用户实付金额须大于优惠金额）')
+    throw fail('支付门槛必须大于优惠面额（且至少多 0.01 元）')
   }
   const maxCoupons = Math.round(Number(body.maxCoupons != null ? body.maxCoupons : body.max_coupons))
   if (!Number.isFinite(maxCoupons) || maxCoupons < 5 || maxCoupons > 10000000) {
@@ -1657,7 +1689,8 @@ async function createStocks(body = {}, admin) {
     const faceFen = wxpay.yuanToFen(tier.faceYuan != null ? tier.faceYuan : tier.face_yuan)
     const thFen = wxpay.yuanToFen(tier.thresholdYuan != null ? tier.thresholdYuan : tier.threshold_yuan)
     const maxCoupons = Math.round(Number(tier.maxCoupons != null ? tier.maxCoupons : tier.max_coupons))
-    if (faceFen < 1) throw fail(`第 ${index + 1} 档请填写优惠面额`)
+    if (faceFen < 10) throw fail(`第 ${index + 1} 档优惠面额至少 0.1 元（微信规定）`)
+    if (thFen < 10) throw fail(`第 ${index + 1} 档支付门槛至少 0.1 元（微信规定）`)
     if (thFen <= faceFen) throw fail(`第 ${index + 1} 档：支付门槛必须大于优惠面额`)
     if (!Number.isFinite(maxCoupons) || maxCoupons < 5) throw fail(`第 ${index + 1} 档发放张数至少 5`)
     needCent += faceFen * maxCoupons

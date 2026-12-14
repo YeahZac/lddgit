@@ -1935,9 +1935,10 @@
               <strong>档位</strong>
               <button class="ghost" type="button" data-cs-del-tier style="padding:2px 8px">删除</button>
             </div>
-            <div><label>优惠面额（元） <em>*</em></label><input class="field cs-tier-face" type="number" step="0.01" min="0.01" value="${face}" /></div>
-            <div><label>支付门槛（元） <em>*</em></label><input class="field cs-tier-th" type="number" step="0.01" min="0.02" value="${th}" />
-              <span class="hint">对应微信 transaction_minimum；默认面额+1 元，订单金额须 ≥ 门槛</span></div>
+            <div><label>优惠面额（元） <em>*</em></label><input class="field cs-tier-face" type="number" step="0.1" min="0.1" value="${face}" />
+              <span class="hint">微信规定至少 0.1 元</span></div>
+            <div><label>支付门槛（元） <em>*</em></label><input class="field cs-tier-th" type="number" step="0.01" min="0.11" value="${th}" />
+              <span class="hint">须大于面额；默认面额+1 元；订单金额须 ≥ 门槛</span></div>
             <div><label>名称 <em>*</em></label><input class="field cs-tier-name" placeholder="现金立减券3元" maxlength="20" value="${field(name || '')}" /></div>
             <div><label>发放张数 <em>*</em></label><input class="field cs-tier-max" type="number" min="5" value="${max}" /></div>
           </div>`
@@ -2137,19 +2138,19 @@
           setFormErr(`第 ${i + 1} 档请填写名称`)
           return
         }
-        if (!Number.isFinite(faceYuan) || faceYuan <= 0) {
+        if (!Number.isFinite(faceYuan) || faceYuan < 0.1) {
           markInvalid(faceEl, true)
-          setFormErr(`第 ${i + 1} 档请填写有效优惠面额`)
+          setFormErr(`第 ${i + 1} 档优惠面额至少 0.1 元（微信规定，低于此值会报「需要开通特殊权限」）`)
           return
         }
-        if (!Number.isFinite(thresholdYuan) || thresholdYuan <= 0) {
+        if (!Number.isFinite(thresholdYuan) || thresholdYuan < 0.1) {
           markInvalid(thEl, true)
-          setFormErr(`第 ${i + 1} 档请填写支付门槛`)
+          setFormErr(`第 ${i + 1} 档支付门槛至少 0.1 元`)
           return
         }
         if (thresholdYuan <= faceYuan) {
           markInvalid(thEl, true)
-          setFormErr(`第 ${i + 1} 档：支付门槛必须大于优惠面额（用户实付须大于优惠金额）`)
+          setFormErr(`第 ${i + 1} 档：支付门槛必须大于优惠面额`)
           return
         }
         if (!Number.isFinite(maxCoupons) || maxCoupons < 5) {
