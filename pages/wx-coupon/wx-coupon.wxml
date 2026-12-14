@@ -40,7 +40,7 @@
           <view class="ticket {{item.soldOut || !item.canDraw ? 'ticket-off' : ''}}">
             <view class="ticket-notch ticket-notch-top"></view>
             <view class="ticket-notch ticket-notch-bottom"></view>
-            <view class="ticket-ribbon">确认领取</view>
+            <view class="ticket-ribbon">点击领取</view>
             <view class="ticket-left">
               <text class="ticket-badge">现金</text>
               <view class="ticket-face">
@@ -52,7 +52,7 @@
             <view class="ticket-right">
               <text class="ticket-title">{{item.displayTitle || item.name || '现金立减券'}}</text>
               <text class="ticket-sub">满 {{item.thresholdYuan}} 元可用 · 每笔仅用 1 张</text>
-              <text class="ticket-tip">点此打开微信领券</text>
+              <text class="ticket-tip">点此领取到微信卡包</text>
             </view>
           </view>
         </send-coupon>

@@ -254,6 +254,7 @@ Page({
             ? ''
             : (tiers.find((t) => t.reason) || {}).reason || '暂不可领'
 
+      const canShowPlugin = !!(offer.open && offer.pluginReady && drawable.length)
       this.setData({
         title: focusTier
           ? focusTier.displayTitle || focusTier.name || '领取优惠券'
@@ -265,7 +266,7 @@ Page({
         open: !!offer.open && drawable.length > 0,
         pluginReady: !!offer.pluginReady,
         payHint: offer.payHint || '',
-        canShowPlugin: !!(offer.open && offer.pluginReady && drawable.length),
+        canShowPlugin,
         readyToSend: false,
         send_coupon_params: [],
         sign: '',
@@ -278,6 +279,13 @@ Page({
         claimStep: 'idle',
         activityId
       })
+      // 进页预准备：票券直接挂 send-coupon，一点即出「领取到卡包」
+      if (canShowPlugin) {
+        const target = focusTier || drawable[0]
+        if (target && target.id) {
+          await this.prepareForTier(target.id, { silent: true })
+        }
+      }
     } catch (err) {
       const msg = (err && err.message) || '加载失败'
       if (/登录|身份|401/.test(msg)) {
@@ -312,7 +320,6 @@ Page({
   },
 
   async prepare(event) {
-    if (this.data.busy) return
     const fromTier = event && event.currentTarget && event.currentTarget.dataset
     if (fromTier && (fromTier.soldout === true || fromTier.soldout === 'true')) {
       this.onSoldOutTap()
@@ -320,21 +327,28 @@ Page({
     }
     const activityId =
       (fromTier && fromTier.id) || this._activityId || (this.data.focusTier && this.data.focusTier.id) || ''
+    await this.prepareForTier(activityId, { silent: false })
+  },
 
+  async prepareForTier(activityId, opts) {
+    if (this.data.busy) return false
+    const silent = !!(opts && opts.silent)
     this.setData({ busy: true })
     try {
       const ok = await this.ensureUserLogin()
       if (!ok) {
-        wx.showToast({ title: '请先登录后再领取', icon: 'none' })
-        return
+        if (!silent) wx.showToast({ title: '请先登录后再领取', icon: 'none' })
+        return false
       }
       const payload = { scene: activityId ? 'qr' : 'today' }
       if (activityId) payload.activityId = activityId
       const data = take(await remote.invoke('/api/wx-coupons/prepare', 'POST', payload))
       if (!data.ok) {
-        wx.showToast({ title: data.message || '暂不可领', icon: 'none' })
-        await this.reload()
-        return
+        if (!silent) {
+          wx.showToast({ title: data.message || '暂不可领', icon: 'none' })
+          await this.reload()
+        }
+        return false
       }
       this.setData({
         readyToSend: true,
@@ -346,11 +360,12 @@ Page({
         pickedId: activityId || (data.activity && data.activity.id) || '',
         outRequestNo: data.outRequestNo || ''
       })
-      // 不 toast「请点击领取」：同一张票券会切成官方领券入口
+      return true
     } catch (err) {
       const msg = (err && err.message) || '领取失败'
       if (/登录|身份|401/.test(msg)) this.setData({ needLogin: true, loggedIn: false })
-      wx.showToast({ title: msg, icon: 'none' })
+      if (!silent) wx.showToast({ title: msg, icon: 'none' })
+      return false
     } finally {
       this.setData({ busy: false })
     }
@@ -387,7 +402,13 @@ Page({
     const results = [].concat(detail.send_coupon_result || [])
     // 用户取消领券：静默恢复，下次可再点同一张券领取
     if (this.isSendCancelled(detail, results)) {
+      // 取消后静默重新预准备，保证下次仍一点即出卡包
       this.resetClaimReady()
+      const id = this._activityId || (this.data.focusTier && this.data.focusTier.id) || ''
+      if (id || (this.data.tiers && this.data.tiers[0])) {
+        const tierId = id || this.data.tiers[0].id
+        setTimeout(() => this.prepareForTier(tierId, { silent: true }), 200)
+      }
       return
     }
     const pluginOk = results.some((item) => String(item.code || '').toUpperCase() === 'SUCCESS')
