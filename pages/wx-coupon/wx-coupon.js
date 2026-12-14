@@ -50,7 +50,6 @@ Page({
     loggedIn: false,
     needLogin: false,
     privacyAgreed: false,
-    showPrivacyPopup: false,
     activityId: '',
     claimStep: 'idle'
   },
