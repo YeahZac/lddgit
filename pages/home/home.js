@@ -7,14 +7,6 @@ const api = require('../../utils/remote')
 const location = require('../../utils/location')
 const authSession = require('../../utils/authSession')
 
-const CORE_PATHS = [
-  '/pages/wx-coupon/wx-coupon',
-  '/pages/checkin/checkin',
-  '/pages/exchange/exchange',
-  '/pages/lottery/lottery',
-  '/pages/goods/goods'
-]
-
 Page({
   data: {
     banners: catalog.bannerList(),
@@ -110,17 +102,14 @@ Page({
   },
 
   needsPhoneGate(url) {
-    const path = String(url || '').split('?')[0]
-    return CORE_PATHS.some((p) => path === p || path.indexOf(p) === 0)
+    return authSession.needsAuthPath(url)
   },
 
   async gateCore(url, tip) {
-    if (this.data.phoneAuthed || authSession.isPhoneAuthed()) return true
-    const st = await authSession.requirePhone({
-      tip: tip || '授权手机号后继续',
+    return authSession.ensureAuthed({
+      tip: tip || authSession.tipForPath(url, '授权手机号后继续'),
       redirect: url || ''
     })
-    return !!(st && st.ok)
   },
 
   refresh() {
@@ -192,6 +181,10 @@ Page({
 
   async syncSteps(event) {
     const force = !!(event && event.type === 'tap')
+    if (force) {
+      const ok = await this.gateCore('/pages/home/home', '授权手机号后同步步数')
+      if (!ok) return
+    }
     const result = await werun.syncSteps({ force })
     if (result.count) await store.setSteps(result.count, result.source)
     const hint = result.source === 'mock'
@@ -229,7 +222,7 @@ Page({
     wx.navigateTo({ url })
   },
 
-  openBanner(event) {
+  async openBanner(event) {
     const id = event.currentTarget.dataset.id
     const item = (this.data.banners || []).find((row) => row.id === id) || {}
     const link = item.link || {}
@@ -253,6 +246,10 @@ Page({
     const path = link.path || item.url || ''
     if (!path) return
     if (path.indexOf('/pages/') === 0) {
+      if (this.needsPhoneGate(path)) {
+        const ok = await this.gateCore(path)
+        if (!ok) return
+      }
       const tabRoots = ['/pages/home/home', '/pages/memo/memo', '/pages/bless/bless', '/pages/mood/mood', '/pages/mine/mine']
       const pure = path.split('?')[0]
       if (tabRoots.indexOf(pure) >= 0) wx.switchTab({ url: pure })

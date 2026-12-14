@@ -1,5 +1,6 @@
 const store = require('../../utils/store')
 const remote = require('../../utils/remote')
+const authSession = require('../../utils/authSession')
 
 function parseScene(scene) {
   const raw = decodeURIComponent(String(scene || '').trim())
@@ -62,6 +63,11 @@ Page({
 
   async claim() {
     if (this.data.busy || this.data.owned || !this.data.coupon) return
+    const ok = await authSession.ensureAuthed({
+      tip: '授权手机号后领取优惠券',
+      redirect: `/pages/coupon-detail/coupon-detail?id=${encodeURIComponent(this.couponId || '')}`
+    })
+    if (!ok) return
     this.setData({ busy: true, tip: '' })
     try {
       const result = await store.claimBendCoupon(this.data.coupon.id)

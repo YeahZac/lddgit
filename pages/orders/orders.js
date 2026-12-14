@@ -1,6 +1,7 @@
 const store = require('../../utils/store')
 const catalog = require('../../utils/catalog')
 const remote = require('../../utils/lddRemote')
+const authSession = require('../../utils/authSession')
 
 function timeText(time) {
   const date = new Date(time)
@@ -11,6 +12,11 @@ function timeText(time) {
 Page({
   data: { orders: [], emptyText: '', pointsName: '乐豆' },
   async onShow() {
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后查看兑换订单',
+      redirect: '/pages/orders/orders'
+    })
+    if (!ok) return
     await store.ready()
     await remote.pull()
     const copy = catalog.homeCopy()

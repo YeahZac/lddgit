@@ -18,8 +18,16 @@ Page({
   },
 
   async onShow() {
+    const redirect = `/pages/goods/goods?id=${encodeURIComponent(this.id || '')}`
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后兑换商品',
+      redirect
+    })
+    if (!ok) {
+      this.setData({ phoneAuthed: false })
+      return
+    }
     await store.ready()
-    const st = await authSession.refreshPhoneAuth()
     const data = store.read()
     const goods = store.goodsView('').find((item) => item.id === this.id)
     if (!goods) return
@@ -33,7 +41,7 @@ Page({
       couponId: '',
       pay: goods.points,
       off: 0,
-      phoneAuthed: !!(st && st.ok)
+      phoneAuthed: true
     })
   },
 
@@ -51,13 +59,12 @@ Page({
   },
 
   async submit() {
-    if (!this.data.phoneAuthed && !authSession.isPhoneAuthed()) {
-      authSession.openPhoneLogin({
-        tip: '授权手机号后兑换商品',
-        redirect: `/pages/goods/goods?id=${encodeURIComponent(this.id || '')}`
-      })
-      return
-    }
+    const redirect = `/pages/goods/goods?id=${encodeURIComponent(this.id || '')}`
+    const ok = await authSession.ensureAuthed({
+      tip: '授权手机号后兑换商品',
+      redirect
+    })
+    if (!ok) return
     const result = await store.exchange({
       goodsId: this.id,
       couponId: this.data.couponId,
@@ -65,10 +72,7 @@ Page({
     })
     if (!result.ok) {
       if (/手机号|登录|NEED_PHONE|403/.test(String(result.message || ''))) {
-        authSession.openPhoneLogin({
-          tip: '授权手机号后兑换商品',
-          redirect: `/pages/goods/goods?id=${encodeURIComponent(this.id || '')}`
-        })
+        authSession.openPhoneLogin({ tip: '授权手机号后兑换商品', redirect })
         return
       }
       wx.showToast({ title: result.message, icon: 'none' })

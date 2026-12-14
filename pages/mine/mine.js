@@ -4,17 +4,6 @@ const remote = require('../../utils/lddRemote')
 const api = require('../../utils/remote')
 const authSession = require('../../utils/authSession')
 
-const CORE_PATHS = [
-  '/pages/checkin/checkin',
-  '/pages/exchange/exchange',
-  '/pages/lottery/lottery',
-  '/pages/wx-coupon/wx-coupon',
-  '/pages/coupon/coupon',
-  '/pages/orders/orders',
-  '/pages/address/address',
-  '/pages/ledger/ledger'
-]
-
 Page({
   data: {
     profile: {},
@@ -56,14 +45,12 @@ Page({
 
   async open(event) {
     const url = event.currentTarget.dataset.url
-    const path = String(url || '').split('?')[0]
-    const needPhone = CORE_PATHS.some((p) => path === p)
-    if (needPhone && !this.data.phoneAuthed && !authSession.isPhoneAuthed()) {
-      const st = await authSession.requirePhone({
-        tip: '授权手机号后继续',
+    if (authSession.needsAuthPath(url)) {
+      const ok = await authSession.ensureAuthed({
+        tip: authSession.tipForPath(url, '授权手机号后继续'),
         redirect: url
       })
-      if (!st.ok) return
+      if (!ok) return
     }
     wx.navigateTo({ url })
   }

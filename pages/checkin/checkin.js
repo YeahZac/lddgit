@@ -17,10 +17,18 @@ Page({
   },
 
   async onShow() {
-    await store.ready()
-    await remote.pull()
     const st = await authSession.refreshPhoneAuth()
     const phoneAuthed = !!(st && st.ok)
+    if (!phoneAuthed) {
+      this.setData({
+        copy: catalog.homeCopy(),
+        phoneAuthed: false,
+        needLogin: true
+      })
+      return
+    }
+    await store.ready()
+    await remote.pull()
     const data = store.read()
     const view = store.checkinView(data)
     this.setData({
@@ -31,8 +39,8 @@ Page({
       gain: view.gain,
       giftLabel: view.giftLabel || '',
       week: view.week,
-      phoneAuthed,
-      needLogin: !phoneAuthed
+      phoneAuthed: true,
+      needLogin: false
     })
   },
 
@@ -44,10 +52,11 @@ Page({
   },
 
   async sign() {
-    if (!this.data.phoneAuthed && !authSession.isPhoneAuthed()) {
-      this.goLogin()
-      return
-    }
+    const ok = await authSession.ensureAuthed({
+      tip: '授权手机号后领取签到奖励',
+      redirect: '/pages/checkin/checkin'
+    })
+    if (!ok) return
     const result = await store.doCheckin()
     if (result && /手机号|登录|NEED_PHONE|403/.test(String(result.message || ''))) {
       this.goLogin()

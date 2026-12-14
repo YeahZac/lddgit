@@ -1,5 +1,6 @@
 const store = require('../../utils/store')
 const calendar = require('../../utils/calendar')
+const authSession = require('../../utils/authSession')
 
 Page({
   data: { date: '', title: '', lunar: '', notes: [] },
@@ -9,6 +10,11 @@ Page({
   },
 
   async onShow() {
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后查看备忘',
+      redirect: `/pages/memo-day/memo-day?date=${this.date}`
+    })
+    if (!ok) return
     await store.ready()
     this.paint()
   },
@@ -29,12 +35,17 @@ Page({
     wx.setNavigationBarTitle({ title: `${info.month}月${info.day}日` })
   },
 
-  toggle(event) {
+  async toggle(event) {
+    const ok = await authSession.ensureAuthed({ tip: '授权手机号后管理备忘' })
+    if (!ok) return
     store.toggleMemoItem(event.currentTarget.dataset.note, event.currentTarget.dataset.item)
     this.paint()
   },
 
-  create() {
-    wx.navigateTo({ url: `/pages/memo-edit/memo-edit?type=note&date=${this.date}` })
+  async create() {
+    const url = `/pages/memo-edit/memo-edit?type=note&date=${this.date}`
+    const ok = await authSession.ensureAuthed({ tip: '授权手机号后新建备忘', redirect: url })
+    if (!ok) return
+    wx.navigateTo({ url })
   }
 })

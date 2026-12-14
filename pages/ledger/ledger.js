@@ -1,4 +1,5 @@
 const store = require('../../utils/store')
+const authSession = require('../../utils/authSession')
 
 function timeText(time) {
   const date = new Date(time)
@@ -9,6 +10,11 @@ function timeText(time) {
 Page({
   data: { points: 0, list: [] },
   async onShow() {
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后查看乐豆明细',
+      redirect: '/pages/ledger/ledger'
+    })
+    if (!ok) return
     await store.ready()
     const data = store.read()
     this.setData({

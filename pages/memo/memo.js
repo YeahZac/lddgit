@@ -1,5 +1,6 @@
 const store = require('../../utils/store')
 const calendar = require('../../utils/calendar')
+const authSession = require('../../utils/authSession')
 
 Page({
   data: {
@@ -57,47 +58,72 @@ Page({
     })
   },
 
+  async gate(tip, redirect) {
+    return authSession.ensureAuthed({
+      tip: tip || '授权手机号后管理备忘',
+      redirect: redirect || '/pages/memo/memo'
+    })
+  },
+
   changeMonth(event) {
     const next = calendar.shiftMonth(this.data.year, this.data.month, Number(event.currentTarget.dataset.delta))
     this.setData(next)
     this.render()
   },
 
-  pickDay(event) {
+  async pickDay(event) {
     const key = event.currentTarget.dataset.key
     const cell = this.data.cells.find((item) => item.key === key)
     if (!cell || !cell.inMonth) return
+    const ok = await this.gate('授权手机号后查看备忘', `/pages/memo-day/memo-day?date=${key}`)
+    if (!ok) return
     wx.navigateTo({ url: `/pages/memo-day/memo-day?date=${key}` })
   },
 
-  openCounts() {
+  async openCounts() {
+    const ok = await this.gate('授权手机号后查看倒数日', '/pages/memo-counts/memo-counts')
+    if (!ok) return
     wx.navigateTo({ url: '/pages/memo-counts/memo-counts' })
   },
 
-  create() {
-    wx.navigateTo({ url: '/pages/memo-edit/memo-edit?type=note' })
+  async create() {
+    const url = '/pages/memo-edit/memo-edit?type=note'
+    const ok = await this.gate('授权手机号后新建备忘', url)
+    if (!ok) return
+    wx.navigateTo({ url })
   },
 
-  openNote(event) {
-    wx.navigateTo({ url: `/pages/memo-edit/memo-edit?type=note&id=${event.currentTarget.dataset.id}` })
+  async openNote(event) {
+    const url = `/pages/memo-edit/memo-edit?type=note&id=${event.currentTarget.dataset.id}`
+    const ok = await this.gate('授权手机号后编辑备忘', url)
+    if (!ok) return
+    wx.navigateTo({ url })
   },
 
-  toggle(event) {
+  async toggle(event) {
+    const ok = await this.gate()
+    if (!ok) return
     store.toggleMemoItem(event.currentTarget.dataset.note, event.currentTarget.dataset.item)
     this.render()
   },
 
-  finishCount(event) {
+  async finishCount(event) {
+    const ok = await this.gate()
+    if (!ok) return
     store.finishMemoItem(event.detail.noteId, event.detail.itemId)
     this.render()
   },
 
-  cancelCount(event) {
+  async cancelCount(event) {
+    const ok = await this.gate()
+    if (!ok) return
     store.hideMemoCountdown(event.detail.noteId, event.detail.itemId)
     this.render()
   },
 
-  removeCount(event) {
+  async removeCount(event) {
+    const ok = await this.gate()
+    if (!ok) return
     store.removeMemoItem(event.detail.noteId, event.detail.itemId)
     this.render()
   }

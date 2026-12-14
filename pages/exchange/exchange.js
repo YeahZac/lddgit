@@ -7,14 +7,21 @@ Page({
   onHide() { clearInterval(this.timer) },
   onUnload() { clearInterval(this.timer) },
   async load() {
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后兑换商品',
+      redirect: '/pages/exchange/exchange'
+    })
+    if (!ok) {
+      this.setData({ phoneAuthed: false })
+      return
+    }
     await store.ready()
-    const st = await authSession.refreshPhoneAuth()
     const goods = store.goodsView('')
     this.setData({
       goods,
       points: store.read().points,
       clock: goods[0] ? goods[0].remain : '',
-      phoneAuthed: !!(st && st.ok)
+      phoneAuthed: true
     })
     clearInterval(this.timer)
     this.timer = setInterval(() => {
@@ -25,13 +32,11 @@ Page({
   async open(event) {
     const id = event.currentTarget.dataset.id
     const url = `/pages/goods/goods?id=${id}`
-    if (!this.data.phoneAuthed && !authSession.isPhoneAuthed()) {
-      const st = await authSession.requirePhone({
-        tip: '授权手机号后兑换商品',
-        redirect: url
-      })
-      if (!st.ok) return
-    }
+    const ok = await authSession.ensureAuthed({
+      tip: '授权手机号后兑换商品',
+      redirect: url
+    })
+    if (!ok) return
     wx.navigateTo({ url })
   }
 })

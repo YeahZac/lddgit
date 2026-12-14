@@ -1,6 +1,7 @@
 const store = require('../../utils/store')
 const catalog = require('../../utils/catalog')
 const remote = require('../../utils/lddRemote')
+const authSession = require('../../utils/authSession')
 
 function formatTime(time) {
   const date = new Date(time)
@@ -37,18 +38,29 @@ Page({
     this.setData({ posts })
   },
 
+  async gate(tip, redirect) {
+    return authSession.ensureAuthed({
+      tip: tip || '授权手机号后使用心情',
+      redirect: redirect || '/pages/mood/mood'
+    })
+  },
+
   filter(event) {
     this.setData({ mood: event.currentTarget.dataset.id })
     this.load()
   },
 
   async like(event) {
+    const ok = await this.gate('授权手机号后点赞')
+    if (!ok) return
     await store.toggleLike(event.currentTarget.dataset.id)
     this.load()
   },
 
-  remove(event) {
+  async remove(event) {
     const id = event.currentTarget.dataset.id
+    const ok = await this.gate('授权手机号后删除心情')
+    if (!ok) return
     wx.showModal({
       title: '删除这条心情？',
       success: async (res) => {
@@ -59,7 +71,10 @@ Page({
     })
   },
 
-  publish() {
-    wx.navigateTo({ url: '/pages/mood-edit/mood-edit' })
+  async publish() {
+    const url = '/pages/mood-edit/mood-edit'
+    const ok = await this.gate('授权手机号后发布心情', url)
+    if (!ok) return
+    wx.navigateTo({ url })
   }
 })

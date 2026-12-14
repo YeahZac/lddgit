@@ -1,8 +1,14 @@
 const store = require('../../utils/store')
+const authSession = require('../../utils/authSession')
 
 Page({
   data: { name: '', phone: '', detail: '' },
   async onLoad() {
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后管理收货地址',
+      redirect: '/pages/address/address'
+    })
+    if (!ok) return
     await store.ready()
     const address = store.read().address || {}
     this.setData({
@@ -15,6 +21,8 @@ Page({
     this.setData({ [event.currentTarget.dataset.key]: event.detail.value })
   },
   async save() {
+    const ok = await authSession.ensureAuthed({ tip: '授权手机号后保存地址' })
+    if (!ok) return
     if (!this.data.name || !/^1\d{10}$/.test(this.data.phone) || !this.data.detail) {
       wx.showToast({ title: '请填写姓名、11 位手机号和地址', icon: 'none' })
       return

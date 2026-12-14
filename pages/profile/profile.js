@@ -1,11 +1,17 @@
 const store = require('../../utils/store')
 const media = require('../../utils/media')
 const remote = require('../../utils/remote')
+const authSession = require('../../utils/authSession')
 
 Page({
   data: { nickName: '乐多多用户', signature: '', phone: '', avatar: '', saving: false },
 
   async onLoad() {
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后编辑资料',
+      redirect: '/pages/profile/profile'
+    })
+    if (!ok) return
     await store.ready()
     const profile = store.read().profile || {}
     this.setData({
@@ -62,6 +68,8 @@ Page({
 
   async save() {
     if (this.data.saving) return
+    const ok = await authSession.ensureAuthed({ tip: '授权手机号后保存资料' })
+    if (!ok) return
     const nickName = (this.data.nickName || '').trim() || '乐多多用户'
     this.setData({ saving: true })
     try {

@@ -38,6 +38,11 @@ Page({
   },
 
   async onShow() {
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后参与抽奖',
+      redirect: '/pages/lottery/lottery'
+    })
+    if (!ok) return
     await store.ready()
     const doc = await remote.pull()
     const lottery = (doc && doc.lottery) || catalog.lotteryConfig() || LOCAL
@@ -55,13 +60,11 @@ Page({
 
   async draw() {
     if (this.data.spinning) return
-    if (!authSession.isPhoneAuthed()) {
-      const st = await authSession.requirePhone({
-        tip: '授权手机号后参与抽奖',
-        redirect: '/pages/lottery/lottery'
-      })
-      if (!st.ok) return
-    }
+    const ok = await authSession.ensureAuthed({
+      tip: '授权手机号后参与抽奖',
+      redirect: '/pages/lottery/lottery'
+    })
+    if (!ok) return
     const data = store.read()
     if (data.points < this.lottery.cost) {
       wx.showToast({ title: '乐豆不够', icon: 'none' })

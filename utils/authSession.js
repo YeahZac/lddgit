@@ -1,10 +1,44 @@
 /**
- * 手机号登录门禁：核心能力（领券/签到/兑换/抽奖/步数兑豆）需 token + 已绑定手机号。
+ * 手机号登录门禁：凡写入/读取个人数据的操作，需 token + 已绑定手机号。
+ * 未登录时统一弹出 auth-phone 登录页（底部授权面板）。
  */
 const remote = require('./remote')
 
 const PHONE_FLAG = 'ldd_has_phone'
 const PHONE_VALUE = 'ldd_phone_mask'
+
+/** 进入即视为个人数据页，未登录直接弹登录 */
+const PERSONAL_PATHS = [
+  '/pages/wx-coupon/wx-coupon',
+  '/pages/checkin/checkin',
+  '/pages/exchange/exchange',
+  '/pages/lottery/lottery',
+  '/pages/goods/goods',
+  '/pages/coupon/coupon',
+  '/pages/coupon-detail/coupon-detail',
+  '/pages/orders/orders',
+  '/pages/address/address',
+  '/pages/ledger/ledger',
+  '/pages/profile/profile',
+  '/pages/memo-edit/memo-edit',
+  '/pages/mood-edit/mood-edit'
+]
+
+const PATH_TIPS = {
+  '/pages/wx-coupon/wx-coupon': '授权手机号后领取优惠券',
+  '/pages/checkin/checkin': '授权手机号后签到领礼',
+  '/pages/exchange/exchange': '授权手机号后兑换商品',
+  '/pages/lottery/lottery': '授权手机号后参与抽奖',
+  '/pages/goods/goods': '授权手机号后兑换商品',
+  '/pages/coupon/coupon': '授权手机号后查看优惠券',
+  '/pages/coupon-detail/coupon-detail': '授权手机号后领取优惠券',
+  '/pages/orders/orders': '授权手机号后查看兑换订单',
+  '/pages/address/address': '授权手机号后管理收货地址',
+  '/pages/ledger/ledger': '授权手机号后查看乐豆明细',
+  '/pages/profile/profile': '授权手机号后编辑资料',
+  '/pages/memo-edit/memo-edit': '授权手机号后管理备忘',
+  '/pages/mood-edit/mood-edit': '授权手机号后发布心情'
+}
 
 function readHasPhone() {
   try {
@@ -35,6 +69,20 @@ function syncFromProfile(profile) {
 
 function isPhoneAuthed() {
   return !!(remote.getToken() && readHasPhone())
+}
+
+function pathOf(url) {
+  return String(url || '').split('?')[0]
+}
+
+function needsAuthPath(url) {
+  const path = pathOf(url)
+  return PERSONAL_PATHS.some((p) => path === p || path.indexOf(p) === 0)
+}
+
+function tipForPath(url, fallback) {
+  const path = pathOf(url)
+  return PATH_TIPS[path] || fallback || '登录后继续使用'
 }
 
 /**
@@ -108,12 +156,60 @@ async function requirePhone(opts) {
   return st
 }
 
+/**
+ * 交互门禁：未登录则弹出登录页，返回 false；已登录返回 true。
+ */
+async function ensureAuthed(opts) {
+  const options = opts || {}
+  if (isPhoneAuthed()) return true
+  const st = await refreshPhoneAuth()
+  if (st && st.ok) return true
+  if (options.redirect === false) return false
+  openPhoneLogin({
+    tip: options.tip || tipForPath(options.redirect, '登录后继续使用'),
+    redirect: options.redirect || ''
+  })
+  return false
+}
+
+/**
+ * 页面进入门禁：未登录弹一次登录；取消返回时自动 navigateBack，避免循环弹窗。
+ */
+async function guardPage(page, opts) {
+  const options = opts || {}
+  if (isPhoneAuthed()) {
+    if (page) page._lddAuthOpened = false
+    return true
+  }
+  const st = await refreshPhoneAuth()
+  if (st && st.ok) {
+    if (page) page._lddAuthOpened = false
+    return true
+  }
+  if (page && page._lddAuthOpened) {
+    page._lddAuthOpened = false
+    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home' }) })
+    return false
+  }
+  if (page) page._lddAuthOpened = true
+  openPhoneLogin({
+    tip: options.tip || tipForPath(options.redirect, '登录后继续使用'),
+    redirect: options.redirect || ''
+  })
+  return false
+}
+
 module.exports = {
   isPhoneAuthed,
   readHasPhone,
   refreshPhoneAuth,
   requirePhone,
+  ensureAuthed,
+  guardPage,
   openPhoneLogin,
   syncFromProfile,
-  writeHasPhone
+  writeHasPhone,
+  needsAuthPath,
+  tipForPath,
+  PERSONAL_PATHS
 }

@@ -1,5 +1,6 @@
 const store = require('../../utils/store')
 const calendar = require('../../utils/calendar')
+const authSession = require('../../utils/authSession')
 
 function blankItem(remindAt) {
   return {
@@ -34,6 +35,17 @@ Page({
   },
 
   async onLoad(query) {
+    this._query = query || {}
+    const redirect = query && query.id
+      ? `/pages/memo-edit/memo-edit?type=note&id=${query.id}`
+      : (query && query.date
+        ? `/pages/memo-edit/memo-edit?type=note&date=${query.date}`
+        : '/pages/memo-edit/memo-edit?type=note')
+    const ok = await authSession.guardPage(this, {
+      tip: '授权手机号后管理备忘',
+      redirect
+    })
+    if (!ok) return
     await store.ready()
     wx.setNavigationBarTitle({ title: query.id ? '编辑备忘' : '新建备忘' })
     const found = query.id ? store.read().notes.find((item) => item.id === query.id) : null
@@ -142,6 +154,8 @@ Page({
   },
 
   async save() {
+    const ok = await authSession.ensureAuthed({ tip: '授权手机号后保存备忘' })
+    if (!ok) return
     const result = await store.saveNote({
       id: this.data.id,
       title: this.data.title,
@@ -154,11 +168,13 @@ Page({
     wx.navigateBack()
   },
 
-  remove() {
+  async remove() {
     if (!this.data.id) {
       wx.navigateBack()
       return
     }
+    const ok = await authSession.ensureAuthed({ tip: '授权手机号后删除备忘' })
+    if (!ok) return
     wx.showModal({
       title: '删除这条备忘？',
       success: async (res) => {
