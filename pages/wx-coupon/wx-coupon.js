@@ -69,18 +69,8 @@ Page({
   },
 
   initPrivacy() {
-    try {
-      if (typeof wx.getPrivacySetting === 'function') {
-        wx.getPrivacySetting({
-          success: (res) => {
-            this.setData({ privacyAgreed: !!(res && !res.needAuthorization) })
-          },
-          fail: () => this.setData({ privacyAgreed: false })
-        })
-        return
-      }
-    } catch (_) {}
-    this.setData({ privacyAgreed: false })
+    // 与登录页一致：先弹隐私底栏，不因微信侧已同意而跳过
+    this.setData({ privacyAgreed: false, showPrivacyPopup: false })
   },
 
   onTapPhone() {

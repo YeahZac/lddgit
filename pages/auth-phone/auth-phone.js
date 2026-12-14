@@ -29,19 +29,8 @@ Page({
   },
 
   initPrivacy() {
-    try {
-      if (typeof wx.getPrivacySetting === 'function') {
-        wx.getPrivacySetting({
-          success: (res) => {
-            // needAuthorization=false 表示微信侧已同意，可直接选号
-            this.setData({ privacyAgreed: !!(res && !res.needAuthorization) })
-          },
-          fail: () => this.setData({ privacyAgreed: false })
-        })
-        return
-      }
-    } catch (_) {}
-    this.setData({ privacyAgreed: false })
+    // 登录页始终先走「点授权 → 弹隐私底栏」，不因 getPrivacySetting 已同意而跳过弹窗
+    this.setData({ privacyAgreed: false, showPrivacyPopup: false })
   },
 
   /** 主按钮：未同意隐私时弹出底栏；已同意则走 getPhoneNumber 按钮 */
