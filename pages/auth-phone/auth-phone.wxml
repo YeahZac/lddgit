@@ -22,7 +22,7 @@
         phone-number-no-quota-toast="{{true}}"
       >手机号登录</button>
 
-      <view class="cancel tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="onCancel">暂不登录</view>
+      <button class="cancel" bindtap="onCancel" hover-class="tap-soft-hover">暂不登录</button>
 
       <text class="help warn" wx:if="{{phoneHint}}">{{phoneHint}}</text>
     </view>
