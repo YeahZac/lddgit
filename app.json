@@ -83,8 +83,7 @@
   },
   "requiredPrivateInfos": [
     "getLocation",
-    "chooseLocation",
-    "getWeRunData"
+    "chooseLocation"
   ],
   "plugins": {
     "sendCoupon": {
