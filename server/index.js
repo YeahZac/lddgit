@@ -483,6 +483,14 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: await wxCoupons.createStocks(await readBody(req), admin) })
     return true
   }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/activate') {
+    const body = await readBody(req)
+    send(res, 200, {
+      code: 0,
+      data: await wxCoupons.activateActivity(body.id || body.activityId, admin)
+    })
+    return true
+  }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/activity-qrcode') {
     const body = await readBody(req)
     send(res, 200, {

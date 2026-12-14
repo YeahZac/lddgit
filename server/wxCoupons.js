@@ -1339,8 +1339,9 @@ async function createTodayStocks(body = {}, admin) {
     const freezeRef = `today_${organizationId}_${face.yuan}_${Date.now()}`
     await orgWallet.freezeForStock(organizationId, faceFreeze, freezeRef, admin && admin.id, `今日${face.yuan}元档冻结`)
     let stockId = ''
+    let activated = false
     try {
-      stockId = await submitAndActivate(pay, {
+      const createdStock = await submitAndActivate(pay, {
         stock_name: `现金立减券${face.yuan}元`.slice(0, 9),
         comment: `公司#${organizationId}预充值券`,
         belong_merchant: pay.mchId,
@@ -1369,9 +1370,15 @@ async function createTodayStocks(body = {}, admin) {
         stock_type: 'NORMAL',
         out_request_no: `${pay.mchId}${beginStamp.slice(0, 10).replace(/-/g, '')}${face.yuan}${crypto.randomBytes(3).toString('hex')}`
       })
+      stockId = createdStock.stockId
+      activated = !!createdStock.activated
     } catch (err) {
-      await orgWallet.unfreezeForStock(organizationId, faceFreeze, freezeRef, admin && admin.id, `今日${face.yuan}元档失败解冻`)
-      throw err
+      stockId = String((err && err.stockId) || '')
+      if (!stockId) {
+        await orgWallet.unfreezeForStock(organizationId, faceFreeze, freezeRef, admin && admin.id, `今日${face.yuan}元档失败解冻`)
+        throw err
+      }
+      activated = false
     }
     const activity = await saveActivity({
       name: `今日${face.yuan}元券`,
@@ -1387,12 +1394,12 @@ async function createTodayStocks(body = {}, admin) {
       displayTitle: `现金立减券${face.yuan}元`,
       displayHint: '扫档口收款码付款抵扣；订单金额须满门槛，每笔仅用 1 张券',
       stallMchids: merchants,
-      wxStatus: 'running',
-      status: 'on',
-      meta: { freezeRef },
+      wxStatus: activated ? 'running' : 'unactivated',
+      status: activated ? 'on' : 'off',
+      meta: { freezeRef, wantStatus: 'on' },
       createdBy: Number(admin && admin.id) || 0
     }, admin)
-    created.push({ stockId, faceYuan: face.yuan, activityId: activity.id })
+    created.push({ stockId, faceYuan: face.yuan, activityId: activity.id, activated })
   }
   return { ok: true, created, organizationId, merchantCount: merchants.length, begin: beginStamp, end: endStamp }
 }
@@ -1452,9 +1459,67 @@ function isWxActivateRetryable(err) {
   return /卡包信息尚未注册|批次规则尚未同步|系统繁忙|SYSTEM_ERROR|稍后重试|频率/.test(msg)
 }
 
+function attachStockId(err, stockId) {
+  if (err && stockId) err.stockId = String(stockId)
+  return err
+}
+
+/** 查询微信批次详情（用于激活前确认卡包是否已同步） */
+async function fetchWxStock(pay, stockId) {
+  return wxpay.apiV3(
+    'GET',
+    `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}?stock_creator_mchid=${encodeURIComponent(pay.mchId)}`
+  )
+}
+
+/**
+ * 对已存在的微信批次调用激活。创建后不能立刻激活（卡包异步注册），需等待并重试。
+ * @returns {'running'|'pending'} pending=仍未注册完，可稍后再试
+ */
+async function startWxStock(pay, stockId, delaysMs) {
+  const waits = delaysMs || [3000, 5000, 8000, 12000, 18000, 25000]
+  let lastErr = null
+  for (let i = 0; i < waits.length; i++) {
+    await sleep(waits[i])
+    try {
+      const detail = await fetchWxStock(pay, stockId)
+      const st = String((detail && detail.status) || '').toLowerCase()
+      if (st === 'running') return 'running'
+    } catch (_) {
+      // 查询失败不阻断，继续尝试激活
+    }
+    try {
+      await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
+        stock_creator_mchid: pay.mchId
+      })
+      return 'running'
+    } catch (err) {
+      lastErr = err
+      if (!isWxActivateRetryable(err)) {
+        throw attachStockId(
+          fail(`批次 ${stockId} 已创建但激活失败：${explainWxStockError(err)}`, (err && err.status) || 400),
+          stockId
+        )
+      }
+    }
+  }
+  if (lastErr) {
+    throw attachStockId(
+      fail(
+        `批次 ${stockId} 已在微信侧创建，但卡包信息仍未注册完成（属微信异步同步，不是权限问题）。` +
+          `请到 LDD 列表点「激活投放」，或登录 pay.weixin.qq.com（商户号 ${pay.mchId}）→ 营销中心 → 代金券 → 管理代金券 →「待激活」手动激活。`,
+        (lastErr && lastErr.status) || 400
+      ),
+      stockId
+    )
+  }
+  return 'pending'
+}
+
 /**
  * 创建批次后立即激活常失败：微信要求等卡包/规则异步注册完成。
  * 官方说明：不可以创建后马上激活，需稍后重试。
+ * 返回 { stockId, activated }
  */
 async function submitAndActivate(pay, payload) {
   let result
@@ -1466,26 +1531,56 @@ async function submitAndActivate(pay, payload) {
   const stockId = String(result.stock_id || '')
   if (!stockId) throw fail('微信未返回 stock_id')
 
-  const delaysMs = [2500, 3500, 5000, 8000, 12000]
-  let lastErr = null
-  for (let i = 0; i < delaysMs.length; i++) {
-    await sleep(delaysMs[i])
-    try {
-      await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
-        stock_creator_mchid: pay.mchId
-      })
-      return stockId
-    } catch (err) {
-      lastErr = err
-      if (!isWxActivateRetryable(err)) {
-        throw fail(`批次 ${stockId} 已创建但激活失败：${explainWxStockError(err)}`, (err && err.status) || 400)
-      }
-    }
+  try {
+    const state = await startWxStock(pay, stockId)
+    return { stockId, activated: state === 'running' }
+  } catch (err) {
+    throw attachStockId(err, stockId)
   }
-  throw fail(
-    `批次 ${stockId} 已创建，但微信卡包信息仍未注册完成。请约 1 分钟后再试一次「创建并投放」（勿连续猛点）；若持续失败，到商户平台用该批次号手动激活。`,
-    (lastErr && lastErr.status) || 400
-  )
+}
+
+/**
+ * 对 LDD 中「待激活」活动再次调用微信激活（不新建批次，避免孤儿券）。
+ */
+async function activateActivity(activityId, admin) {
+  const pay = wxpay.status()
+  if (!pay.apiReady) throw fail(pay.hint, 503)
+  const aid = String(activityId || '').trim()
+  if (!aid) throw fail('缺少活动 id')
+  const rows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [aid])
+  if (!rows[0]) throw fail('活动不存在')
+  if (!admin) throw fail('未登录', 401)
+  rbac.assertOwnedRow(admin, rows[0], '活动')
+  const act = mapActivity(rows[0])
+  if (!act.stockId) throw fail('活动缺少微信批次号')
+  const st = String(act.wxStatus || '').toLowerCase()
+  if (st === 'running') {
+    return { ok: true, stockId: act.stockId, activated: true, tip: '该批次已在运营中' }
+  }
+  try {
+    const state = await startWxStock(pay, act.stockId, [2000, 4000, 8000, 12000, 20000])
+    if (state !== 'running') throw fail(`批次 ${act.stockId} 仍待微信卡包注册完成，请稍后再点「激活投放」`)
+  } catch (err) {
+    throw attachStockId(
+      fail(explainWxStockError(err) || (err && err.message) || '激活失败', (err && err.status) || 400),
+      act.stockId
+    )
+  }
+  const wantOn = act.status === 'on' || (act.meta && act.meta.wantStatus === 'on')
+  await q('UPDATE wx_coupon_activity SET wx_status=?, status=?, updated_at=? WHERE id=?', [
+    'running',
+    wantOn ? 'on' : act.status,
+    Date.now(),
+    aid
+  ])
+  return {
+    ok: true,
+    stockId: act.stockId,
+    activated: true,
+    tip: wantOn
+      ? '已激活并启用发放，用户可领取。'
+      : '已激活。当前为停用，启用后用户才可领取。'
+  }
 }
 
 const BG_COLORS = new Set([
@@ -1642,12 +1737,22 @@ async function createStock(body = {}, admin) {
     out_request_no: `${pay.mchId}${begin.stamp.slice(0, 10).replace(/-/g, '')}${crypto.randomBytes(4).toString('hex')}`
   }
   if (comment) payload.comment = comment
+  const wantStatus =
+    body.status === 'off' || body.autoShelf === false || body.auto_shelf === false ? 'off' : 'on'
   let stockId = ''
+  let activated = false
   try {
-    stockId = await submitAndActivate(pay, payload)
+    const created = await submitAndActivate(pay, payload)
+    stockId = created.stockId
+    activated = !!created.activated
   } catch (err) {
-    await orgWallet.unfreezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, '微信建批失败解冻')
-    throw err
+    stockId = String((err && err.stockId) || '')
+    if (!stockId) {
+      await orgWallet.unfreezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, '微信建批失败解冻')
+      throw err
+    }
+    // 微信侧已建批、仅激活未完成：写入 LDD「待激活」，保留预留，避免列表空白且勿重复建批
+    activated = false
   }
   const activity = await saveActivity({
     name: stockName,
@@ -1668,9 +1773,9 @@ async function createStock(body = {}, admin) {
     displayTitle: body.displayTitle || stockName,
     displayHint: body.displayHint || '扫市场经营户收款码自动抵扣',
     stallMchids: merchants,
-    wxStatus: 'running',
-    status:
-      body.status === 'off' || body.autoShelf === false || body.auto_shelf === false ? 'off' : 'on',
+    wxStatus: activated ? 'running' : 'unactivated',
+    // 未激活前强制停用，激活成功后再按 wantStatus 启用
+    status: activated ? wantStatus : 'off',
     meta: {
       description,
       comment,
@@ -1682,7 +1787,8 @@ async function createStock(body = {}, admin) {
       jumpTarget: jumpTarget || 'PAYMENT_CODE',
       goodsTag,
       tradeType,
-      availableItems
+      availableItems,
+      wantStatus
     }
   }, admin)
   const enabled = activity.status !== 'off'
@@ -1698,10 +1804,14 @@ async function createStock(body = {}, admin) {
     maxAmountFen: totalBudget,
     frozenYuan: freezeCent / 100,
     autoMapped: true,
+    activated,
+    pendingActivate: !activated,
     status: activity.status,
-    tip: enabled
-      ? '优惠券活动已创建并启用发放。已从贵司可发起预算中预留本批「面额×张数」。'
-      : '优惠券活动已创建（停用）。启用后用户才可领取发放。'
+    tip: activated
+      ? enabled
+        ? '优惠券活动已创建并启用发放。已从贵司可发起预算中预留本批「面额×张数」。'
+        : '优惠券活动已创建（停用）。启用后用户才可领取发放。'
+      : `微信批次 ${stockId} 已创建，卡包仍在注册中。已写入列表（待激活，预算已预留）。请约 1 分钟后点「激活投放」，勿再次「创建并投放」以免重复建批。也可在 pay.weixin.qq.com（商户号 ${pay.mchId}）→ 营销中心 → 代金券 → 管理代金券 →「待激活」查看。`
   }
 }
 
@@ -1766,12 +1876,16 @@ async function createStocks(body = {}, admin) {
       throw err2
     }
   }
+  const pending = created.filter((item) => item.pendingActivate).length
   return {
     ok: true,
     created,
     frozenYuan,
     organizationId,
-    tip: `已创建 ${created.length} 个优惠券活动，共预留 ¥${frozenYuan.toFixed(2)}`
+    pendingActivate: pending,
+    tip: pending
+      ? `已创建 ${created.length} 个优惠券活动（其中 ${pending} 个待激活），共预留 ¥${frozenYuan.toFixed(2)}。请约 1 分钟后在列表点「激活投放」，勿重复创建。`
+      : `已创建 ${created.length} 个优惠券活动，共预留 ¥${frozenYuan.toFixed(2)}`
   }
 }
 
@@ -1799,6 +1913,7 @@ module.exports = {
   createTodayStocks,
   createStock,
   createStocks,
+  activateActivity,
   makeActivityQr
 }
 

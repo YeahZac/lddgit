@@ -880,9 +880,12 @@
         <td>${field(item.displayTitle || item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
         <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
         <td>${item.status === 'off' ? '<span class="tag">停用</span>' : '<span class="tag ok">启用</span>'}</td>
-        <td>${field(item.wxStatus || '—')}</td>
+        <td>${String(item.wxStatus || '') === 'unactivated' ? '<span class="tag">待激活</span>' : field(item.wxStatus || '—')}</td>
         <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
         <td>
+          ${String(item.wxStatus || '') === 'unactivated'
+            ? `<button class="primary" type="button" data-wx-act-activate="${field(item.id)}">激活投放</button>`
+            : ''}
           <button class="ghost" type="button" data-wx-act-qr="${field(item.id)}">领取码</button>
           <button class="ghost" type="button" data-wx-act-toggle="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">${item.status === 'off' ? '启用' : '停用'}</button>
           <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
@@ -1858,6 +1861,21 @@
             </div></div>`)
         })
         .catch((e) => setFormErr(e.message))
+      return
+    }
+    if (t.dataset.wxActActivate) {
+      const btn = t
+      btn.disabled = true
+      setFormErr('正在激活微信批次，请稍候（可能需要几十秒）…')
+      api('/api/admin/wx-coupons/activate', 'POST', { id: t.dataset.wxActActivate })
+        .then((data) => {
+          setFormErr(data.tip || '激活成功')
+          return renderWxCoupons()
+        })
+        .catch((e) => {
+          setFormErr(e.message || '激活失败')
+          btn.disabled = false
+        })
       return
     }
     if (t.dataset.wxActToggle) {
