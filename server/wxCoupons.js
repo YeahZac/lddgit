@@ -608,7 +608,10 @@ async function publicOfferList() {
       displayHint: soldOut
         ? '今日已发完，明天再来'
         : !started
-          ? '即将开始，稍后再领'
+          ? (() => {
+              const mins = Math.max(1, Math.ceil(((act.availableBeginTime || 0) - now) / 60000))
+              return mins <= 60 ? `即将开始（约 ${mins} 分钟）` : '即将开始，稍后再领'
+            })()
           : !running
             ? '批次暂停发放中'
             : act.displayHint || '扫码结账抵现',
@@ -656,15 +659,27 @@ async function todayOffer(openid) {
   const tiers = []
   for (const act of acts) {
     // 启用即展示：不再按「小程序开放起止」时段限制；抽奖权重仅作兼容字段，领取时均视为可领
-    const inBatch =
-      (!act.availableBeginTime || now >= act.availableBeginTime) &&
-      (!act.availableEndTime || now <= act.availableEndTime)
+    const beginAt = Number(act.availableBeginTime) || 0
+    const endAt = Number(act.availableEndTime) || 0
+    const notStarted = beginAt > 0 && now < beginAt
+    const ended = endAt > 0 && now > endAt
+    // 已过期超过 2 天的批次不再占领券页（避免「第一张消失」被旧测试批干扰）；刚过期仍展示原因
+    if (ended && now - endAt > 2 * 24 * 60 * 60 * 1000) continue
+    const inBatch = !notStarted && !ended
     const got = openid ? await userReceivedToday(openid, act.stockId) : 0
     const hitLimit = got >= (act.perUserLimit || 1)
     const claimedTotal = await stockClaimedTotal(act.stockId)
     const soldOut = fused || stockSoldOut(act, claimedTotal)
     const canDraw =
       !soldOut && inBatch && !hitLimit && act.wxStatus === 'running' && act.status === 'on'
+    let reason = ''
+    if (soldOut) reason = '已领完'
+    else if (notStarted) {
+      const mins = Math.max(1, Math.ceil((beginAt - now) / 60000))
+      reason = mins <= 60 ? `即将开始（约 ${mins} 分钟）` : '即将开始'
+    } else if (ended) reason = '批次已过期'
+    else if (hitLimit) reason = '今日已领过'
+    else if (act.wxStatus !== 'running') reason = '批次未在运行'
     tiers.push({
       id: act.id,
       name: act.name,
@@ -680,15 +695,9 @@ async function todayOffer(openid) {
       perUserLimit: act.perUserLimit,
       canDraw,
       soldOut,
-      reason: soldOut
-        ? '已领完'
-        : !inBatch
-          ? '不在批次有效期'
-          : hitLimit
-            ? '今日已领过'
-            : act.wxStatus !== 'running'
-              ? '批次未在运行'
-              : ''
+      availableBeginTime: beginAt,
+      availableEndTime: endAt,
+      reason
     })
   }
 
@@ -1422,14 +1431,11 @@ function shanghaiStamp(date) {
 }
 
 function todayWindow() {
+  // 默认可用窗：约 2 分钟后开始，连续 7 天（避免「建批当天 23:59 结束」导致次日券整批消失）
   const begin = new Date(Date.now() + 2 * 60 * 1000)
+  const end = new Date(begin.getTime() + 7 * 24 * 60 * 60 * 1000)
   const beginStamp = shanghaiStamp(begin)
-  const day = beginStamp.slice(0, 10)
-  let endStamp = `${day}T23:59:59+08:00`
-  if (endStamp <= beginStamp) {
-    const next = new Date(begin.getTime() + 24 * 60 * 60 * 1000)
-    endStamp = `${shanghaiStamp(next).slice(0, 10)}T23:59:59+08:00`
-  }
+  const endStamp = `${shanghaiStamp(end).slice(0, 10)}T23:59:59+08:00`
   return { beginStamp, endStamp }
 }
 
@@ -1477,13 +1483,24 @@ async function marketingRemoteStatus() {
     try {
       const detail = await fetchWxStock(pay, act.stockId)
       const wxStatus = String(detail.status || '').slice(0, 24)
+      const beginMs = Date.parse(String(detail.available_begin_time || ''))
+      const endMs = Date.parse(String(detail.available_end_time || ''))
+      const sets = ['updated_at=?']
+      const params = [Date.now()]
       if (wxStatus) {
-        await q('UPDATE wx_coupon_activity SET wx_status=?, updated_at=? WHERE id=?', [
-          wxStatus,
-          Date.now(),
-          act.id
-        ])
+        sets.unshift('wx_status=?')
+        params.unshift(wxStatus)
       }
+      if (Number.isFinite(beginMs) && beginMs > 0) {
+        sets.unshift('available_begin_time=?')
+        params.unshift(beginMs)
+      }
+      if (Number.isFinite(endMs) && endMs > 0) {
+        sets.unshift('available_end_time=?')
+        params.unshift(endMs)
+      }
+      params.push(act.id)
+      await q(`UPDATE wx_coupon_activity SET ${sets.join(', ')} WHERE id=?`, params)
       stocks.push({
         activityId: act.id,
         stockId: act.stockId,
@@ -1493,6 +1510,8 @@ async function marketingRemoteStatus() {
         status: wxStatus,
         begin: detail.available_begin_time || '',
         end: detail.available_end_time || '',
+        beginMs: Number.isFinite(beginMs) ? beginMs : 0,
+        endMs: Number.isFinite(endMs) ? endMs : 0,
         stockName: detail.stock_name || ''
       })
     } catch (err) {

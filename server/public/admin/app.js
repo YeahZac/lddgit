@@ -157,6 +157,8 @@
   let materialQuery = { q: '', status: '' }
   let blessQuery = { cat: '' }
   let wxCouponTab = 'board'
+  /** 优惠券活动列表缓存（勿用 template.textContent：template 子节点在 content 片段里，textContent 常为空） */
+  let wxActCacheList = []
 
   function token() { return localStorage.getItem(TOKEN_KEY) || '' }
   async function api(path, method, body) {
@@ -924,15 +926,32 @@
       if (s === 'stoped' || s === 'stopped') return '<span class="tag">已停止</span>'
       return `<span class="tag">${field(st || '—')}</span>`
     }
+    wxActCacheList = acts.list || []
+    const fmtWindow = (ms) => {
+      const n = Number(ms) || 0
+      if (!n) return '—'
+      try { return new Date(n).toLocaleString('zh-CN', { hour12: false }) } catch (_) { return String(n) }
+    }
     const actRows = (acts.list || []).map((item) => {
       const wxSt = String(item.wxStatus || '').toLowerCase()
       const needActivate = wxSt === 'unactivated' || wxSt === 'created' || wxSt === 'activating'
+      const now = Date.now()
+      const beginAt = Number(item.availableBeginTime) || 0
+      const endAt = Number(item.availableEndTime) || 0
+      let winHint = ''
+      if (beginAt && now < beginAt) winHint = '<div class="hint" style="color:#b45309">尚未开始</div>'
+      else if (endAt && now > endAt) winHint = '<div class="hint" style="color:#b91c1c">已过期</div>'
       return `
       <tr>
         <td>${field(item.displayTitle || item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
         <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
         <td>${item.status === 'off' ? '<span class="tag">停用</span>' : '<span class="tag ok">启用</span>'}</td>
         <td>${wxStatusHtml(item.wxStatus)}</td>
+        <td>
+          <div class="hint">起 ${fmtWindow(beginAt)}</div>
+          <div class="hint">止 ${fmtWindow(endAt)}</div>
+          ${winHint}
+        </td>
         <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
         <td>
           ${needActivate
@@ -1018,11 +1037,10 @@
         <div class="table-card">
           <div class="table-head"><h2>优惠券活动</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>预留/已核销</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="6">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>批次有效期</th><th>预留/已核销</th><th></th></tr></thead>
+            <tbody>${actRows || '<tr><td colspan="7">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
           </table>
         </div>
-        <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
         <template id="wxOrgOptions">${orgOptions}</template>
       ` : ''}
       ${wxCouponTab === 'notify' ? `
@@ -2018,14 +2036,9 @@
     }
     if (t.dataset.wxActToggle) {
       const next = t.dataset.status === 'on' ? 'on' : 'off'
-      let cur = {}
-      try {
-        const cache = document.getElementById('wxActCache')
-        const list = JSON.parse((cache && cache.innerHTML) || '[]')
-        cur = (list || []).find((item) => String(item.id) === String(t.dataset.wxActToggle)) || {}
-      } catch (_) {}
+      const cur = (wxActCacheList || []).find((item) => String(item.id) === String(t.dataset.wxActToggle)) || {}
       if (!cur.id) {
-        setFormErr('活动不存在')
+        setFormErr('活动不存在，请刷新后再试')
         return
       }
       api('/api/admin/wx-coupons/activities', 'POST', Object.assign({}, cur, {
@@ -2077,10 +2090,10 @@
           .map((o) => `<option value="${o.id}" ${String(initialOrgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
         const pad = (n) => String(n).padStart(2, '0')
         const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+        // 默认：约 5 分钟后开始，连续 7 天（避免「当天 23:59 结束」次日整批不可领）
         const begin = new Date(Date.now() + 5 * 60 * 1000)
-        const end = new Date()
+        const end = new Date(begin.getTime() + 7 * 24 * 60 * 60 * 1000)
         end.setHours(23, 59, 0, 0)
-        if (end <= begin) end.setDate(end.getDate() + 1)
         const w = (walletData && walletData.wallet) || {}
         const avail = Number(w.availableYuan || 0)
         const frozen = Number(w.frozenYuan || 0)
@@ -2628,73 +2641,96 @@
         .catch((e) => { setFormErr(e.message) })
       return
     }
-    if (t.id === 'openWxAct' || t.dataset.wxActEdit) {
-      let cur = {
-        id: '', name: '', stockId: '', faceYuan: 3, thresholdYuan: 0, probabilityWeight: 100,
-        openBeginHm: '00:00', openEndHm: '23:59', perUserLimit: 1, budgetFuseCent: 0,
-        displayTitle: '', displayHint: '', status: 'on', wxStatus: 'running', stallMchids: ''
+    if (t.dataset.wxActEdit) {
+      const hit = (wxActCacheList || []).find((item) => String(item.id) === String(t.dataset.wxActEdit))
+      if (!hit || !hit.id) {
+        setFormErr('活动数据未加载，请刷新页面后再点编辑')
+        return
       }
-      if (t.dataset.wxActEdit) {
-        try {
-          const list = JSON.parse((document.getElementById('wxActCache') || {}).textContent || '[]')
-          const hit = (list || []).find((item) => item.id === t.dataset.wxActEdit)
-          if (hit) {
-            cur = Object.assign({}, cur, hit, {
-              stallMchids: (hit.stallMchids || []).join(',')
-            })
-          }
-        } catch (_) {}
+      const cur = Object.assign({}, hit, {
+        stallMchids: Array.isArray(hit.stallMchids) ? hit.stallMchids.join(',') : (hit.stallMchids || '')
+      })
+      const pad = (n) => String(n).padStart(2, '0')
+      const toLocal = (ms) => {
+        const n = Number(ms) || 0
+        if (!n) return ''
+        const d = new Date(n)
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
       }
-      openModal(`<div class="modal"><header><h2>${cur.id ? '编辑优惠券活动' : '补录外部活动'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal wide"><header><h2>编辑优惠券活动</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
-          <p class="hint">${cur.id ? '可改小程序展示与上下架；微信侧面额/门槛/张数以创建时为准，创建后不可在此改。' : '仅用于挂接「已在微信商户平台建好」的活动。日常请优先用「创建优惠券活动」。'}</p>
+          <p class="hint">面额 / 门槛 / 张数 / 微信批次有效期在建批后不可改。可改小程序展示文案、发放状态与核销商户；本地「展示用有效期」仅影响领券页是否可点，需与微信一致时请先点「同步微信状态」。</p>
           <input type="hidden" id="waId" value="${field(cur.id)}" />
-          <label>活动名</label><input id="waName" class="field" value="${field(cur.name)}" placeholder="今日 3 元券" />
-          <label>微信活动 stock_id</label><input id="waStock" class="field" value="${field(cur.stockId)}" placeholder="微信商户平台创建后回填" />
-          <div class="grid-2" style="margin-top:12px">
-            <div><label>面额（元）</label><input id="waFace" class="field" type="number" step="0.1" value="${field(cur.faceYuan)}" /></div>
-            <div><label>门槛（元）</label><input id="waTh" class="field" type="number" step="0.1" value="${field(cur.thresholdYuan)}" /></div>
-            <div><label>抽奖权重</label><input id="waWeight" class="field" type="number" value="${field(cur.probabilityWeight)}" /></div>
-            <div><label>每人每日限领</label><input id="waLimit" class="field" type="number" value="${field(cur.perUserLimit)}" /></div>
-            <div><label>开放起</label><input id="waBegin" class="field" value="${field(cur.openBeginHm)}" placeholder="00:00" /></div>
-            <div><label>开放止</label><input id="waEnd" class="field" value="${field(cur.openEndHm)}" placeholder="23:59" /></div>
-            <div><label>预算熔断（分）</label><input id="waFuse" class="field" type="number" value="${field(cur.budgetFuseCent)}" /></div>
-            <div><label>发放状态</label><select id="waStatus" class="field"><option value="on" ${cur.status!=='off'?'selected':''}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select></div>
+          <input type="hidden" id="waStock" value="${field(cur.stockId)}" />
+          <input type="hidden" id="waFace" value="${field(cur.faceYuan)}" />
+          <input type="hidden" id="waTh" value="${field(cur.thresholdYuan)}" />
+          <input type="hidden" id="waWeight" value="${field(cur.probabilityWeight || 100)}" />
+          <input type="hidden" id="waFuse" value="${field(cur.budgetFuseCent || 0)}" />
+          <input type="hidden" id="waOpenBegin" value="${field(cur.openBeginHm || '00:00')}" />
+          <input type="hidden" id="waOpenEnd" value="${field(cur.openEndHm || '23:59')}" />
+          <div class="panel" style="margin-bottom:12px">
+            <div><strong>${field(cur.displayTitle || cur.name)}</strong></div>
+            <div class="hint mono">stock_id：${field(cur.stockId || '—')}</div>
+            <div class="hint">面额 ${field(cur.faceYuan)} 元 · 满 ${field(cur.thresholdYuan)} 元 · 微信状态 ${field(cur.wxStatus || '—')}</div>
           </div>
+          <label>活动名</label><input id="waName" class="field" value="${field(cur.name)}" />
           <label>展示标题</label><input id="waTitle" class="field" value="${field(cur.displayTitle)}" />
-          <label>展示说明</label><input id="waHint" class="field" value="${field(cur.displayHint)}" placeholder="扫市场经营户收款码自动抵扣" />
-          <label>可用市场经营商户号（逗号分隔，必填；须为已开通的微信支付商户号）</label><textarea id="waStalls" class="field" rows="2">${field(cur.stallMchids)}</textarea>
-          <p class="hint">过期日、总预算、单日预算请在微信批次里设；这里的熔断只用于我方暂停抽档展示。</p>
+          <label>展示说明</label><input id="waHint" class="field" value="${field(cur.displayHint)}" placeholder="扫档口商家收款码付款自动抵扣" />
+          <div class="grid-2" style="margin-top:12px">
+            <div><label>每人可领</label><input id="waLimit" class="field" type="number" min="1" max="60" value="${field(cur.perUserLimit || 1)}" /></div>
+            <div><label>发放状态</label><select id="waStatus" class="field"><option value="on" ${cur.status!=='off'?'selected':''}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select></div>
+            <div><label>展示用开始</label><input id="waBeginAt" class="field" type="datetime-local" value="${toLocal(cur.availableBeginTime)}" /></div>
+            <div><label>展示用结束</label><input id="waEndAt" class="field" type="datetime-local" value="${toLocal(cur.availableEndTime)}" /></div>
+          </div>
+          <label>可核销商户号（逗号分隔）</label><textarea id="waStalls" class="field" rows="2">${field(cur.stallMchids)}</textarea>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitWxAct">保存</button></footer></div>`)
       return
     }
     if (t.id === 'submitWxAct') {
-      let curOrg = Number(meAdmin.organizationId || 0)
-      try {
-        const list = JSON.parse((document.getElementById('wxActCache') || {}).textContent || '[]')
-        const hit = (list || []).find((item) => String(item.id) === String(document.getElementById('waId').value))
-        if (hit && hit.organizationId) curOrg = Number(hit.organizationId)
-      } catch (_) {}
+      const editId = String((document.getElementById('waId') || {}).value || '')
+      const hit = (wxActCacheList || []).find((item) => String(item.id) === editId)
+      if (!editId || !hit) {
+        setFormErr('活动不存在，请关闭后刷新再编辑')
+        return
+      }
+      let curOrg = Number(hit.organizationId || meAdmin.organizationId || 0)
       if ((meAdmin.isSuper || meAdmin.isOpsOrg) && wxOrgFilter) curOrg = Number(wxOrgFilter)
-      api('/api/admin/wx-coupons/activities', 'POST', {
-        id: document.getElementById('waId').value,
+      const beginVal = (document.getElementById('waBeginAt') || {}).value || ''
+      const endVal = (document.getElementById('waEndAt') || {}).value || ''
+      const parseLocalMs = (raw) => {
+        const s = String(raw || '').trim()
+        if (!s) return undefined
+        const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
+        if (!m) return undefined
+        const ms = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+08:00`)
+        return Number.isFinite(ms) ? ms : undefined
+      }
+      const payload = {
+        id: editId,
         name: document.getElementById('waName').value,
-        stockId: document.getElementById('waStock').value,
+        stockId: document.getElementById('waStock').value || hit.stockId,
         organizationId: curOrg || undefined,
         faceYuan: Number(document.getElementById('waFace').value),
         thresholdYuan: Number(document.getElementById('waTh').value),
-        probabilityWeight: Number(document.getElementById('waWeight').value),
+        probabilityWeight: Number(document.getElementById('waWeight').value) || 100,
         perUserLimit: Number(document.getElementById('waLimit').value),
-        openBeginHm: document.getElementById('waBegin').value,
-        openEndHm: document.getElementById('waEnd').value,
-        budgetFuseCent: Number(document.getElementById('waFuse').value),
+        openBeginHm: document.getElementById('waOpenBegin').value || '00:00',
+        openEndHm: document.getElementById('waOpenEnd').value || '23:59',
+        budgetFuseCent: Number(document.getElementById('waFuse').value) || 0,
         status: document.getElementById('waStatus').value,
         displayTitle: document.getElementById('waTitle').value,
         displayHint: document.getElementById('waHint').value,
-        stallMchids: document.getElementById('waStalls').value
-      }).then(() => { closeModal(); wxCouponTab = 'acts'; return renderWxCoupons() })
+        stallMchids: document.getElementById('waStalls').value,
+        wxStatus: hit.wxStatus
+      }
+      const beginMs = parseLocalMs(beginVal)
+      const endMs = parseLocalMs(endVal)
+      if (beginMs != null) payload.availableBeginTime = beginMs
+      if (endMs != null) payload.availableEndTime = endMs
+      api('/api/admin/wx-coupons/activities', 'POST', payload)
+        .then(() => { closeModal(); wxCouponTab = 'acts'; return renderWxCoupons() })
         .catch((e)=>{setFormErr(e.message)})
       return
     }
