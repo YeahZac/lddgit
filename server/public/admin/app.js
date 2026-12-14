@@ -1917,9 +1917,10 @@
             <p><strong>入账公司</strong> ${field(data.organizationName || (data.recharge && data.recharge.organizationName) || '—')}</p>
             <p>金额 <strong>¥ ${Number((data.recharge && data.recharge.amountYuan) || 0).toFixed(2)}</strong> · 单号 <span class="mono">${field(tr.outRechargeNo || (data.recharge && data.recharge.remittanceCode) || '')}</span></p>
             <p class="hint" style="margin-top:8px">户名 ${field(tr.accountName || '—')}</p>
-            <p class="hint">开户行 ${field(tr.bankName || '—')}</p>
+            <p class="hint">开户行 ${field(tr.bankName || '财付通-备付金账户')} · 行号 <span class="mono">${field(tr.bankCode || '991584000049')}</span></p>
             <p><strong class="mono" style="font-size:18px">${field(tr.accountNo || '—')}</strong></p>
-            <p class="hint" style="margin-top:10px">${field(data.tip || '转账完成后点「同步到账」。此额度仅该公司可用。')}</p>
+            <p class="hint" style="margin-top:10px">${field(tr.sameNameHint || '须用与户名同名的银行账户转出；网银搜「财付通」或行号 991584000049。')}</p>
+            <p class="hint">${field(data.tip || '转账完成后点「同步到账」。此额度仅该公司可用。')}</p>
           </div>
           <footer>
             <button class="ghost" type="button" data-close-modal>稍后转账</button>
@@ -1943,9 +1944,10 @@
           <p><strong>入账公司</strong> ${field(cur.organizationName || '—')}</p>
           <p>金额 <strong>¥ ${Number(cur.amountYuan || 0).toFixed(2)}</strong> · 单号 <span class="mono">${field(tr.outRechargeNo || cur.remittanceCode || '')}</span></p>
           <p class="hint" style="margin-top:8px">户名 ${field(tr.accountName || '—')}</p>
-          <p class="hint">开户行 ${field(tr.bankName || '—')}</p>
+          <p class="hint">开户行 ${field(tr.bankName || '财付通-备付金账户')} · 行号 <span class="mono">${field(tr.bankCode || '991584000049')}</span></p>
           <p><strong class="mono" style="font-size:18px">${field(tr.accountNo || '—')}</strong></p>
-          <p class="hint" style="margin-top:10px">状态：${field(cur.wxRechargeStateLabel || '待转账')} · 仅该公司额度</p>
+          <p class="hint" style="margin-top:10px">${field(tr.sameNameHint || '须同名账户转出；搜「财付通」或行号 991584000049。')}</p>
+          <p class="hint">状态：${field(cur.wxRechargeStateLabel || '待转账')} · 仅该公司额度</p>
         </div>
         <footer>
           <button class="ghost" type="button" data-close-modal>关闭</button>

@@ -66,10 +66,13 @@ function transferFromRow(row) {
     rechargeId: row.wx_recharge_id || '',
     state: row.wx_recharge_state || '',
     stateLabel: wxStateLabel(row.wx_recharge_state),
-    bankName: row.wx_transfer_bank_name || '',
+    bankName: row.wx_transfer_bank_name || '财付通-备付金账户',
     accountName: row.wx_transfer_account_name || '',
     accountNo,
-    bankCode: row.wx_transfer_bank_code || ''
+    bankCode: row.wx_transfer_bank_code || '991584000049',
+    sameNameRequired: true,
+    sameNameHint:
+      '微信规定转账充值须同名：只能用与收款户名完全一致的银行账户转出（海川众核对公户），不能用其它 B 公司账户直接转入。'
   }
 }
 
