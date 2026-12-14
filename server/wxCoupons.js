@@ -540,34 +540,62 @@ async function userOrganizationId(openid) {
   return Number(rows[0] && rows[0].organization_id) || 0
 }
 
-/** 小程序今日领券页：活动态 + 是否可领（仅用户所属 B 端公司的批次） */
+/**
+ * 首页「可领的券」公开列表：启用且微信运营中的现金券（不必登录）。
+ * 真正发券仍走 prepare/confirm，扫活动码会绑定公司。
+ */
+async function publicOfferList() {
+  const pay = wxpay.status()
+  const now = Date.now()
+  const acts = (await listActivities({ status: 'on' })).list.filter(
+    (item) => String(item.wxStatus || '').toLowerCase() === 'running'
+  )
+  const list = []
+  for (const act of acts) {
+    const inBatch =
+      (!act.availableBeginTime || now >= act.availableBeginTime) &&
+      (!act.availableEndTime || now <= act.availableEndTime)
+    if (!inBatch) continue
+    list.push({
+      id: act.id,
+      name: act.name,
+      stockId: act.stockId,
+      faceYuan: act.faceYuan,
+      thresholdYuan: act.thresholdYuan,
+      displayTitle: act.displayTitle || act.name,
+      displayHint: act.displayHint || '扫码结账抵现',
+      organizationId: act.organizationId,
+      canDraw: true
+    })
+  }
+  return {
+    ok: true,
+    title: '可领现金券',
+    hint: '扫档口收款码付款时自动抵扣；订单金额须满门槛，每笔仅用 1 张券',
+    pluginReady: pay.pluginReady,
+    list,
+    ymd: todayYmd()
+  }
+}
+
+/** 小程序领券页：优先本公司批次；无归属公司时展示全部在运营现金券（领取时按活动绑定） */
 async function todayOffer(openid) {
   const pay = wxpay.status()
   const organizationId = await userOrganizationId(openid)
-  if (!organizationId) {
-    return {
-      ok: true,
-      title: '领取今日券',
-      hint: '请从所属市场/公司入口进入后再领券',
-      pluginReady: pay.pluginReady,
-      payHint: pay.hint,
-      fused: false,
-      subsidyYuan: 0,
-      fuseYuan: 0,
-      open: false,
-      tiers: [],
-      organizationId: 0,
-      ymd: todayYmd()
-    }
-  }
-  const acts = (await listActivities({ status: 'on', organizationId })).list.filter(
+  let acts = (await listActivities({ status: 'on', organizationId: organizationId || undefined })).list.filter(
     (item) => item.wxStatus === 'running' || item.wxStatus === 'paused'
   )
+  // 无公司归属时仍展示全部运营中批次，便于首页/今日券统一入口
+  if (!organizationId || !acts.length) {
+    acts = (await listActivities({ status: 'on' })).list.filter(
+      (item) => item.wxStatus === 'running' || item.wxStatus === 'paused'
+    )
+  }
   const now = Date.now()
   const fuseLines = acts.map((a) => a.budgetFuseCent).filter((n) => n > 0)
   const fuse = fuseLines.length ? Math.min(...fuseLines) : 0
-  const subsidy = await todaySubsidyCent(organizationId)
-  const fused = fuse > 0 && subsidy >= fuse
+  const subsidy = organizationId ? await todaySubsidyCent(organizationId) : 0
+  const fused = organizationId > 0 && fuse > 0 && subsidy >= fuse
 
   const tiers = []
   for (const act of acts) {
@@ -605,10 +633,12 @@ async function todayOffer(openid) {
   const drawable = tiers.filter((t) => t.canDraw)
   return {
     ok: true,
-    title: '领取今日券',
+    title: '领取现金券',
     hint: fused
       ? '今日优惠已达上限，明天再来'
-      : '扫档口收款码付款时自动抵扣；订单金额须满门槛，每笔支付仅用 1 张券',
+      : !tiers.length
+        ? '暂无可领现金券，请稍后再来或联系市场工作人员'
+        : '扫档口收款码付款时自动抵扣；订单金额须满门槛，每笔支付仅用 1 张券',
     pluginReady: pay.pluginReady,
     payHint: pay.hint,
     fused,
@@ -616,7 +646,7 @@ async function todayOffer(openid) {
     fuseYuan: fuse / 100,
     open: drawable.length > 0,
     tiers,
-    organizationId,
+    organizationId: organizationId || 0,
     ymd: todayYmd()
   }
 }
@@ -2028,6 +2058,7 @@ module.exports = {
   removeMerchant,
   releaseActivityRemain,
   todayOffer,
+  publicOfferList,
   prepareClaim,
   confirmClaim,
   myReceives,

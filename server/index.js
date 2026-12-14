@@ -144,6 +144,10 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: await bendCoupons.publicCoupon(id, requestOrigin(req)) })
     return true
   }
+  if (req.method === 'GET' && url === '/api/public/wx-coupons') {
+    send(res, 200, { code: 0, data: await wxCoupons.publicOfferList() })
+    return true
+  }
   if (req.method === 'GET' && url === '/api/media') {
     const key = new URL(req.url, 'http://local').searchParams.get('key')
     const file = await cos.getObject(key)

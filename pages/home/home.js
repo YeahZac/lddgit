@@ -3,6 +3,7 @@ const catalog = require('../../utils/catalog')
 const calendar = require('../../utils/calendar')
 const werun = require('../../utils/werun')
 const remote = require('../../utils/lddRemote')
+const api = require('../../utils/remote')
 const location = require('../../utils/location')
 
 Page({
@@ -16,6 +17,7 @@ Page({
     gain: 5,
     points: 0,
     coupons: [],
+    wxCouponCount: 0,
     goods: [],
     clock: '',
     stepsCount: 0,
@@ -36,6 +38,7 @@ Page({
     await store.ready()
     const catalogDoc = await remote.pull()
     this.refresh()
+    this.loadWxCoupons()
     if (!catalogDoc) {
       const st = remote.status && remote.status()
       if (st && st.message) console.warn('[ldd catalog]', st.message)
@@ -94,7 +97,6 @@ Page({
     const checkin = store.checkinView(data)
     const day = calendar.today()
     const next = store.nearestCountdown()
-    const coupons = store.couponCards(data).slice(0, 3)
     const copy = catalog.homeCopy()
     this.setData({
       copy,
@@ -104,10 +106,25 @@ Page({
       checked: checkin.checked,
       gain: checkin.gain,
       points: data.points,
-      coupons,
       goods: store.goodsView(this.data.keyword)
     })
     this.paintSteps()
+  },
+
+  async loadWxCoupons() {
+    try {
+      if (!api.enabled()) return
+      const res = await api.invoke('/api/public/wx-coupons', 'GET')
+      const body = res && (res.data != null ? res.data : res)
+      const list = (body && body.list) || []
+      this.setData({
+        coupons: list.slice(0, 6),
+        wxCouponCount: list.length
+      })
+    } catch (err) {
+      console.warn('[home wx-coupons]', err && err.message)
+      this.setData({ coupons: [], wxCouponCount: 0 })
+    }
   },
 
   paintSteps() {
@@ -191,10 +208,16 @@ Page({
     wx.switchTab({ url: '/pages/memo/memo' })
   },
 
+  goWxCoupon(event) {
+    const id = event.currentTarget.dataset.id
+    const url = id
+      ? `/pages/wx-coupon/wx-coupon?a=${encodeURIComponent(id)}`
+      : '/pages/wx-coupon/wx-coupon'
+    wx.navigateTo({ url })
+  },
+
   async claim(event) {
-    const result = await store.claimCoupon(event.currentTarget.dataset.id)
-    wx.showToast({ title: result.message, icon: 'none' })
-    this.refresh()
+    this.goWxCoupon(event)
   },
 
   onShareAppMessage() {
