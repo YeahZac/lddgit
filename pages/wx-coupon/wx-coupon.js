@@ -46,6 +46,7 @@ Page({
     sign: '',
     send_coupon_merchant: '',
     pickedFace: '',
+    pickedId: '',
     outRequestNo: '',
     closedReason: '',
     mine: [],
@@ -270,6 +271,7 @@ Page({
         sign: '',
         send_coupon_merchant: '',
         pickedFace: '',
+        pickedId: '',
         outRequestNo: '',
         closedReason,
         mine,
@@ -341,9 +343,10 @@ Page({
         sign: data.sign || '',
         send_coupon_merchant: data.send_coupon_merchant || '',
         pickedFace: (data.activity && data.activity.faceYuan) || '',
+        pickedId: activityId || (data.activity && data.activity.id) || '',
         outRequestNo: data.outRequestNo || ''
       })
-      wx.showToast({ title: data.message || '请点击领取', icon: 'none' })
+      // 不 toast「请点击领取」：同一张票券会切成官方领券入口
     } catch (err) {
       const msg = (err && err.message) || '领取失败'
       if (/登录|身份|401/.test(msg)) this.setData({ needLogin: true, loggedIn: false })
@@ -353,9 +356,40 @@ Page({
     }
   },
 
+  resetClaimReady() {
+    this.setData({
+      readyToSend: false,
+      claimStep: 'idle',
+      pickedId: '',
+      send_coupon_params: [],
+      sign: '',
+      send_coupon_merchant: '',
+      outRequestNo: ''
+    })
+  },
+
+  isSendCancelled(detail, results) {
+    const raw = JSON.stringify(detail || {})
+    if (/USER_CANCEL|USER_REJECT|cancel|取消|用户取消/i.test(raw)) return true
+    if (!results.length && /调用成功|send_coupon_result/i.test(String((detail && detail.msg) || ''))) {
+      return true
+    }
+    // 插件常见：无 SUCCESS，且 msg 是技术提示文案
+    const hasSuccess = results.some((item) => String(item.code || '').toUpperCase() === 'SUCCESS')
+    if (!hasSuccess && /send_coupon_result|依据/i.test(String((detail && detail.msg) || ''))) {
+      return true
+    }
+    return false
+  },
+
   async onSendCoupon(event) {
     const detail = (event && event.detail) || {}
     const results = [].concat(detail.send_coupon_result || [])
+    // 用户取消领券：静默恢复，下次可再点同一张券领取
+    if (this.isSendCancelled(detail, results)) {
+      this.resetClaimReady()
+      return
+    }
     const pluginOk = results.some((item) => String(item.code || '').toUpperCase() === 'SUCCESS')
     let serverOk = false
     let serverMsg = ''
@@ -373,15 +407,19 @@ Page({
       serverMsg = (err && err.message) || '领取确认失败，请稍后在「我领到的」中查看'
     }
     const ok = pluginOk && (serverOk || !serverMsg)
-    wx.showToast({
-      title: ok ? '领取成功' : serverMsg || detail.msg || '领取未完成，请重试',
-      icon: 'none'
-    })
-    this.setData({ readyToSend: false, claimStep: 'idle' })
+    if (ok) {
+      wx.showToast({ title: '领取成功', icon: 'success' })
+    } else if (serverMsg) {
+      wx.showToast({ title: serverMsg, icon: 'none' })
+    } else {
+      // 未成功也非取消：不弹插件原始技术文案
+      wx.showToast({ title: '领取未完成，请重试', icon: 'none' })
+    }
+    this.resetClaimReady()
     this.reload()
   },
 
   onUserConfirm() {
-    wx.showToast({ title: '请扫档口收款码付款；订单金额须满门槛，每笔仅用1张券', icon: 'none' })
+    // 领券成功后的官方确认回调：不弹长文案，避免打扰
   }
 })

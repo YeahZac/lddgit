@@ -1,10 +1,4 @@
 <view class="page wx-coupon">
-  <view class="hero">
-    <text class="hero-title">{{title}}</text>
-    <text class="hero-hint">{{hint}}</text>
-    <text class="hero-day" wx:if="{{ymd}}">{{ymd}}</text>
-  </view>
-
   <view class="card login-card" wx:if="{{needLogin}}">
     <view class="login-brand">乐</view>
     <text class="login-welcome">欢迎使用 乐多多</text>
@@ -21,8 +15,8 @@
       phone-number-no-quota-toast="{{true}}"
     >手机号登录</button>
 
-    <text class="privacy-tip" style="margin-top:12rpx">点击后将弹出隐私提示；同意后由微信弹出号码列表。</text>
-    <view class="claim-btn ghost tap" hover-class="tap-hover" hover-stay-time="80" bindtap="onCancelLogin">暂不领取</view>
+    <text class="privacy-tip">点击后将弹出隐私提示；同意后由微信弹出号码列表。</text>
+    <button class="claim-btn ghost" bindtap="onCancelLogin">暂不领取</button>
   </view>
 
   <block wx:else>
@@ -31,47 +25,65 @@
       <text class="muted">{{payHint || '请稍后再试，或联系市场工作人员。'}}</text>
     </view>
 
-    <view class="card tiers" wx:if="{{tiers.length}}">
-      <view class="tier" wx:for="{{tiers}}" wx:key="id">
-        <view class="tier-val"><text>{{item.faceYuan}}</text><text class="tier-unit">元</text></view>
-        <view class="tier-body">
-          <text class="tier-name">{{item.displayTitle || item.name}}</text>
-          <text class="muted">满 {{item.thresholdYuan}} 元可用 · 每笔仅用 1 张</text>
-          <text class="muted" wx:if="{{item.reason}}">{{item.reason}}</text>
-        </view>
+    <view class="ticket-list" wx:if="{{tiers.length}}">
+      <block wx:for="{{tiers}}" wx:key="id">
+        <!-- 已准备发券：整张票券作为官方领券组件入口，不再另起红色大按钮 -->
+        <send-coupon
+          wx:if="{{canShowPlugin && readyToSend && pickedId === item.id}}"
+          bind:sendcoupon="onSendCoupon"
+          bind:userconfirm="onUserConfirm"
+          send_coupon_params="{{send_coupon_params}}"
+          sign="{{sign}}"
+          send_coupon_merchant="{{send_coupon_merchant}}"
+          suggest_immediate_use="{{false}}"
+        >
+          <view class="ticket {{item.soldOut || !item.canDraw ? 'ticket-off' : ''}}">
+            <view class="ticket-notch ticket-notch-top"></view>
+            <view class="ticket-notch ticket-notch-bottom"></view>
+            <view class="ticket-ribbon">确认领取</view>
+            <view class="ticket-left">
+              <text class="ticket-badge">现金</text>
+              <view class="ticket-face">
+                <text class="ticket-num">{{item.faceYuan}}</text>
+                <text class="ticket-yuan">元</text>
+              </view>
+            </view>
+            <view class="ticket-dash"></view>
+            <view class="ticket-right">
+              <text class="ticket-title">{{item.displayTitle || item.name || '现金立减券'}}</text>
+              <text class="ticket-sub">满 {{item.thresholdYuan}} 元可用 · 每笔仅用 1 张</text>
+              <text class="ticket-tip">点此打开微信领券</text>
+            </view>
+          </view>
+        </send-coupon>
+
         <view
-          class="tier-claim {{item.soldOut || !item.canDraw ? 'off' : ''}}"
-          wx:if="{{!readyToSend}}"
+          wx:else
+          class="ticket {{item.soldOut || !item.canDraw ? 'ticket-off' : ''}}"
           data-id="{{item.id}}"
           data-soldout="{{item.soldOut}}"
           data-candraw="{{item.canDraw}}"
           bindtap="onTierClaim"
-        >{{item.soldOut ? '已领完' : (item.canDraw ? '领取' : (item.reason === '今日已领过' ? '已领取' : '暂不可领'))}}</view>
-      </view>
-    </view>
-
-    <view class="card action" wx:if="{{canShowPlugin && readyToSend}}">
-      <text class="action-tip">点击下方按钮，打开微信官方领券窗口</text>
-      <send-coupon
-        bind:sendcoupon="onSendCoupon"
-        bind:userconfirm="onUserConfirm"
-        send_coupon_params="{{send_coupon_params}}"
-        sign="{{sign}}"
-        send_coupon_merchant="{{send_coupon_merchant}}"
-        suggest_immediate_use="{{false}}"
-      >
-        <view class="claim-btn">确认领取 {{pickedFace}}元</view>
-      </send-coupon>
-    </view>
-
-    <view class="card action" wx:elif="{{canShowPlugin && focusTier && !readyToSend && !focusTier.soldOut && focusTier.canDraw}}">
-      <text class="action-tip">领取成功后，到档口扫收款码付款即可抵扣</text>
-      <view class="claim-btn" data-id="{{focusTier.id}}" bindtap="prepare">领取 {{focusTier.faceYuan}} 元券</view>
-    </view>
-
-    <view class="card action" wx:elif="{{focusTier && focusTier.soldOut}}">
-      <text class="action-tip">本档现金券已发完</text>
-      <view class="claim-btn ghost" bindtap="onSoldOutTap">已领完</view>
+        >
+          <view class="ticket-notch ticket-notch-top"></view>
+          <view class="ticket-notch ticket-notch-bottom"></view>
+          <view class="ticket-ribbon">{{item.soldOut ? '已领完' : (item.canDraw ? '点击领取' : (item.reason === '今日已领过' ? '已领取' : '暂不可领'))}}</view>
+          <view class="ticket-left">
+            <text class="ticket-badge">现金</text>
+            <view class="ticket-face">
+              <text class="ticket-num">{{item.faceYuan}}</text>
+              <text class="ticket-yuan">元</text>
+            </view>
+          </view>
+          <view class="ticket-dash"></view>
+          <view class="ticket-right">
+            <text class="ticket-title">{{item.displayTitle || item.name || '现金立减券'}}</text>
+            <text class="ticket-sub">满 {{item.thresholdYuan}} 元可用 · 每笔仅用 1 张</text>
+            <text class="ticket-tip" wx:if="{{item.reason && !item.canDraw}}">{{item.reason}}</text>
+            <text class="ticket-tip" wx:elif="{{item.canDraw}}">扫档口收款码付款可抵扣</text>
+          </view>
+        </view>
+      </block>
     </view>
 
     <view class="card empty-card" wx:elif="{{!canShowPlugin}}">
@@ -89,9 +101,9 @@
 
     <view class="card how">
       <text class="h1">领取与使用</text>
-      <text class="muted">1. 授权手机号后点击领取，弹出微信官方领券窗</text>
+      <text class="muted">1. 点上方票券领取，打开微信官方领券窗</text>
       <text class="muted">2. 领成功后到档口扫商家收款码付款</text>
-      <text class="muted">3. 订单须满券门槛；多张互斥券优先用面额更大的一张</text>
+      <text class="muted">3. 订单须满券门槛；每笔仅用 1 张</text>
     </view>
   </block>
 
