@@ -215,6 +215,39 @@ async function bindPhone(phoneCode) {
   return invoke('/api/auth/phone', 'POST', { code: phoneCode })
 }
 
+/**
+ * 授权手机号登录：隐私同意后，getPhoneNumber → 本接口。
+ * 一次完成 openid 会话 + 绑定手机号。
+ */
+async function loginWithPhone(phoneCode) {
+  if (!enabled()) return { ok: false, message: '未配置远端' }
+  const code = String(phoneCode || '').trim()
+  if (!code) return { ok: false, message: '缺少手机号授权码' }
+  let loginCode = ''
+  try {
+    loginCode = await wxLoginCode()
+  } catch (err) {
+    return { ok: false, message: (err && err.message) || 'wx.login 失败' }
+  }
+  try {
+    const res = await invoke('/api/auth/phone-login', 'POST', {
+      loginCode,
+      phoneCode: code
+    })
+    const payloadBody = res && res.data && typeof res.data === 'object' ? res.data : res
+    const token = (payloadBody && payloadBody.token) || (res && res.token) || ''
+    const openid = (payloadBody && payloadBody.openid) || (res && res.openid) || ''
+    if (!res || res.ok === false || !token) {
+      return { ok: false, message: (res && res.message) || '手机号登录失败' }
+    }
+    setToken(token)
+    if (openid) setOpenid(openid)
+    return Object.assign({ ok: true }, payloadBody || {}, { token, openid })
+  } catch (err) {
+    return { ok: false, message: (err && err.message) || '手机号登录失败' }
+  }
+}
+
 async function uploadImageBase64({ data, filename, mime, folder }) {
   return invoke('/api/upload', 'POST', {
     data,
@@ -237,5 +270,6 @@ module.exports = {
   setOpenid,
   ensureLogin,
   bindPhone,
+  loginWithPhone,
   uploadImageBase64
 }

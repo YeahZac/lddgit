@@ -70,6 +70,12 @@ function requestJson(url, { method = 'GET', body = null, timeoutMs = 12000 } = {
 async function code2Session(jsCode) {
   const code = String(jsCode || '').trim()
   if (!code) throw fail('缺少登录 code')
+  if (!SECRET) {
+    throw fail(
+      '云托管未配置 WX_SECRET（小程序 AppSecret）。请到微信公众平台 → 开发管理 → 开发设置复制 AppSecret，写入云托管环境变量 WX_APPID / WX_SECRET 后重启服务。',
+      503
+    )
+  }
   const url =
     `${WX_OPEN_API_HOST}/sns/jscode2session` +
     `?appid=${encodeURIComponent(APPID)}` +
@@ -78,7 +84,14 @@ async function code2Session(jsCode) {
     '&grant_type=authorization_code'
   const data = await requestJson(url)
   if (!data.openid) {
-    throw fail(data.errmsg || '微信登录失败，请检查 WX_APPID / WX_SECRET', 502)
+    const msg = String(data.errmsg || '')
+    if (/appsecret missing|invalid appsecret|secret/i.test(msg)) {
+      throw fail(
+        '微信返回 appsecret missing：请检查云托管 WX_SECRET 是否与公众平台 AppSecret 一致，并确认 WX_APPID 正确。',
+        502
+      )
+    }
+    throw fail(msg || '微信登录失败，请检查 WX_APPID / WX_SECRET', 502)
   }
   return {
     openid: String(data.openid),
@@ -208,19 +221,57 @@ async function resolveOpenid(req) {
 async function bindPhone(openid, phoneCode) {
   const code = String(phoneCode || '').trim()
   if (!code) throw fail('缺少手机号授权 code')
-  const accessToken = await wxcode.getAccessToken()
+  let accessToken = ''
+  try {
+    accessToken = await wxcode.getAccessToken()
+  } catch (err) {
+    throw fail(
+      (err && err.message) ||
+        '无法获取 access_token：请在云托管配置 WX_SECRET（小程序 AppSecret）',
+      503
+    )
+  }
   const data = await requestJson(
     `${WX_OPEN_API_HOST}/wxa/business/getuserphonenumber?access_token=${encodeURIComponent(accessToken)}`,
     { method: 'POST', body: { code } }
   )
   if (data.errcode && data.errcode !== 0) {
-    throw fail(data.errmsg || `手机号授权失败(${data.errcode})`, 400)
+    const msg = String(data.errmsg || '')
+    if (/appsecret missing|invalid appsecret/i.test(msg)) {
+      throw fail('微信返回 appsecret missing：请配置正确的 WX_SECRET 后重试', 502)
+    }
+    throw fail(msg || `手机号授权失败(${data.errcode})`, 400)
   }
   const info = data.phone_info || data.phoneInfo || {}
   const phone = String(info.purePhoneNumber || info.phoneNumber || '').replace(/\s+/g, '')
   if (!/^1\d{10}$/.test(phone)) throw fail('未拿到有效手机号')
   await q('UPDATE users SET phone=?, last_active_at=? WHERE openid=?', [phone, Date.now(), openid])
   return { ok: true, phone }
+}
+
+/**
+ * 手机号一键登录：wx.login code + getPhoneNumber code → openid + 绑定手机号 + 签发 token
+ */
+async function loginWithPhone({ loginCode, phoneCode }, origin = '') {
+  const session = await code2Session(loginCode)
+  await ensureUserRow(session.openid)
+  if (session.sessionKey) {
+    try {
+      await q('UPDATE users SET session_key=? WHERE openid=?', [
+        session.sessionKey.slice(0, 128),
+        session.openid
+      ])
+    } catch (_) {}
+  }
+  const phoneRes = await bindPhone(session.openid, phoneCode)
+  const token = await issueToken(session.openid)
+  return {
+    ok: true,
+    token,
+    openid: session.openid,
+    phone: phoneRes.phone,
+    profile: await profileOf(session.openid, origin)
+  }
 }
 
 async function logout(token) {
@@ -232,6 +283,7 @@ async function logout(token) {
 module.exports = {
   loginWithCode,
   loginWithOpenid,
+  loginWithPhone,
   resolveOpenid,
   bindPhone,
   logout,

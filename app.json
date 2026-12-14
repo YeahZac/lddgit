@@ -70,6 +70,7 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
+  "__usePrivacyCheck__": true,
   "permission": {
     "scope.userLocation": {
       "desc": "用于确认你在广州或佛山，以便展示菜市场今日券"
@@ -77,7 +78,8 @@
   },
   "requiredPrivateInfos": [
     "getLocation",
-    "chooseLocation"
+    "chooseLocation",
+    "getPhoneNumber"
   ],
   "plugins": {
     "sendCoupon": {

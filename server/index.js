@@ -192,6 +192,22 @@ async function handleConsole(req, res, url) {
     }
     return true
   }
+  if (req.method === 'POST' && url === '/api/auth/phone-login') {
+    try {
+      const body = await readBody(req)
+      const result = await auth.loginWithPhone(
+        {
+          loginCode: body.loginCode || body.code || body.js_code,
+          phoneCode: body.phoneCode || body.phone_code
+        },
+        requestOrigin(req)
+      )
+      send(res, 200, result)
+    } catch (err) {
+      send(res, err.status || 500, { ok: false, message: err.message || '手机号登录失败' })
+    }
+    return true
+  }
   if (req.method === 'POST' && url === '/api/auth/logout') {
     await auth.logout(auth.bearer(req))
     send(res, 200, { ok: true })

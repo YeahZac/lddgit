@@ -70,7 +70,12 @@ async function getAccessToken(force = false) {
   // 这里尝试容器内旁路
   const raw = await requestRaw(`${WX_OPEN_API_HOST}/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(APPID)}&secret=`)
   const data = JSON.parse(raw.buffer.toString('utf8') || '{}')
-  if (!data.access_token) throw new Error('缺少 WX_SECRET，且开放接口未能签发 token')
+  if (!data.access_token) {
+    throw new Error(
+      data.errmsg ||
+        '缺少 WX_SECRET（小程序 AppSecret）。请到微信公众平台 → 开发管理 → 开发设置复制 AppSecret，写入云托管环境变量后重启。'
+    )
+  }
   tokenCache = {
     value: data.access_token,
     expireAt: now + Math.max(60, Number(data.expires_in || 7200) - 120) * 1000

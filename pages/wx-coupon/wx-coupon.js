@@ -47,6 +47,8 @@ Page({
     busy: false,
     loggedIn: false,
     needLogin: false,
+    privacyAgreed: false,
+    showPrivacyPopup: false,
     activityId: '',
     claimStep: 'idle'
   },
@@ -54,14 +56,60 @@ Page({
   onLoad(options) {
     this._activityId = parseActivityId(options)
     this.setData({ activityId: this._activityId || '' })
+    this.initPrivacy()
   },
 
   onShow() {
     this.reload()
   },
 
+  initPrivacy() {
+    try {
+      if (typeof wx.getPrivacySetting === 'function') {
+        wx.getPrivacySetting({
+          success: (res) => {
+            const need = !!(res && res.needAuthorization)
+            this.setData({
+              privacyAgreed: !need,
+              showPrivacyPopup: need
+            })
+          },
+          fail: () => {
+            this.setData({ privacyAgreed: false, showPrivacyPopup: true })
+          }
+        })
+        return
+      }
+    } catch (_) {}
+    this.setData({ privacyAgreed: false, showPrivacyPopup: true })
+  },
+
+  openPrivacyContract() {
+    if (typeof wx.openPrivacyContract === 'function') {
+      wx.openPrivacyContract({
+        fail: () => wx.showToast({ title: '暂时无法打开隐私指引', icon: 'none' })
+      })
+    }
+  },
+
+  onAgreePrivacy() {
+    this.setData({ privacyAgreed: true, showPrivacyPopup: false })
+  },
+
+  onDisagreePrivacy() {
+    this.setData({ privacyAgreed: false, showPrivacyPopup: false })
+    wx.showToast({ title: '需同意隐私政策后才能授权手机号', icon: 'none' })
+  },
+
+  onCancelLogin() {
+    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home' }) })
+  },
+
+  noop() {},
+
   async ensureUserLogin() {
     await store.ready()
+    // 静默：已有会话则直接通过；否则走手机号授权页，不再用 wx.login 静默码登录
     const login = await remote.ensureLogin(false)
     if (!login || !login.ok) {
       this.setData({ loggedIn: false, needLogin: true })
@@ -71,17 +119,28 @@ Page({
     return true
   },
 
-  async onTapLogin() {
+  async onGetPhoneNumber(e) {
     if (this.data.busy) return
+    const detail = (e && e.detail) || {}
+    if (detail.errMsg && detail.errMsg.indexOf('ok') < 0) {
+      wx.showToast({ title: '需要授权手机号才能领取', icon: 'none' })
+      return
+    }
+    const phoneCode = detail.code || ''
+    if (!phoneCode) {
+      wx.showToast({ title: '未拿到手机号授权码，请升级基础库后重试', icon: 'none' })
+      return
+    }
     this.setData({ busy: true })
     try {
-      const login = await remote.ensureLogin(true)
+      const login = await remote.loginWithPhone(phoneCode)
       if (!login || !login.ok) {
-        wx.showToast({ title: (login && login.message) || '登录失败', icon: 'none' })
+        wx.showToast({ title: (login && login.message) || '手机号登录失败', icon: 'none' })
         this.setData({ needLogin: true, loggedIn: false })
         return
       }
       this.setData({ loggedIn: true, needLogin: false })
+      wx.showToast({ title: '登录成功', icon: 'success' })
       await this.reload()
     } finally {
       this.setData({ busy: false })
