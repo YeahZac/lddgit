@@ -2003,18 +2003,13 @@ async function createStock(body = {}, admin) {
   const freezeRef = `stock_pending_${organizationId}_${Date.now()}`
   await orgWallet.freezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, `建批冻结 ${stockName}`)
   const comment = String(body.comment || `公司#${organizationId}`).trim().slice(0, 60)
-  // 防刷默认开；自然人限领默认关（按运营要求取消）。显式传 true 才开启。建批后微信侧不可改。
+  // 防刷默认开；自然人限领固定关闭（不在后台暴露开关）。建批后微信侧不可改。
   // combine_use 固定 false：同制券方批次互斥，每笔支付仅用 1 张代金券
-  const naturalPersonLimit =
-    body.naturalPersonLimit === true ||
-    body.natural_person_limit === true ||
-    body.naturalPersonLimit === 1 ||
-    body.natural_person_limit === 1
   const stockUseRule = {
     max_coupons: maxCoupons,
     max_amount: totalBudget,
     max_coupons_per_user: perUser,
-    natural_person_limit: !!naturalPersonLimit,
+    natural_person_limit: false,
     prevent_api_abuse: true
   }
   if (maxAmountByDay > 0) stockUseRule.max_amount_by_day = maxAmountByDay
