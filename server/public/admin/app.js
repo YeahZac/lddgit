@@ -2096,7 +2096,8 @@
             <div><label>支付门槛（元） <em>*</em></label><input class="field cs-tier-th" type="number" step="0.01" min="0.11" value="${th}" />
               <span class="hint">须大于面额；默认面额+1 元；订单金额须 ≥ 门槛</span></div>
             <div><label>名称 <em>*</em></label><input class="field cs-tier-name" placeholder="现金立减券3元" maxlength="20" value="${field(name || '')}" /></div>
-            <div><label>发放张数 <em>*</em></label><input class="field cs-tier-max" type="number" min="5" value="${max}" /></div>
+            <div><label>发放张数 <em>*</em></label><input class="field cs-tier-max" type="number" min="1" value="${max}" />
+              <span class="hint">测试期本后台允许 ≥1；微信官方文档仍写最少 5，过低可能被微信拒收</span></div>
           </div>`
         openModal(`<div class="modal wide"><header><h2>创建优惠券活动</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
@@ -2309,9 +2310,9 @@
           setFormErr(`第 ${i + 1} 档：支付门槛必须大于优惠面额`)
           return
         }
-        if (!Number.isFinite(maxCoupons) || maxCoupons < 5) {
+        if (!Number.isFinite(maxCoupons) || maxCoupons < 1) {
           markInvalid(maxEl, true)
-          setFormErr(`第 ${i + 1} 档发放张数至少 5 张`)
+          setFormErr(`第 ${i + 1} 档发放张数至少 1 张`)
           return
         }
         costYuan += faceYuan * maxCoupons

@@ -1581,7 +1581,7 @@ async function createTodayStocks(body = {}, admin) {
   if (merchants.length > 50) throw fail('创建接口一次最多 50 个可用商户，请先停用多余的')
   const existing = (await listActivities({ status: 'on', organizationId }, admin)).list
   if (existing.length && !body.force) throw fail('本公司已有上架档位。确认要再新建今日三档时请带 force')
-  const maxCoupons = Math.max(5, Math.round(Number(body.maxCoupons) || 100))
+  const maxCoupons = Math.max(1, Math.round(Number(body.maxCoupons) || 100))
   const { beginStamp, endStamp } = todayWindow()
   const faces = [
     { yuan: 3, weight: 70 },
@@ -1938,8 +1938,9 @@ async function createStock(body = {}, admin) {
     throw fail('支付门槛必须大于优惠面额（且至少多 0.01 元）')
   }
   const maxCoupons = Math.round(Number(body.maxCoupons != null ? body.maxCoupons : body.max_coupons))
-  if (!Number.isFinite(maxCoupons) || maxCoupons < 5 || maxCoupons > 10000000) {
-    throw fail('发放张数最少 5，最多 1000 万')
+  // 测试期放宽本后台下限；微信侧官方文档仍写最少 5，若接口拒收会原样返回错误
+  if (!Number.isFinite(maxCoupons) || maxCoupons < 1 || maxCoupons > 10000000) {
+    throw fail('发放张数最少 1，最多 1000 万')
   }
   const perUser = Math.round(Number(body.perUserLimit != null ? body.perUserLimit : body.per_user_limit) || 1)
   if (perUser < 1 || perUser > 60 || perUser > maxCoupons) throw fail('每人可领 1 到 60 张，且不能超过发放张数')
@@ -2140,7 +2141,7 @@ async function createStocks(body = {}, admin) {
     if (faceFen < 10) throw fail(`第 ${index + 1} 档优惠面额至少 0.1 元（微信规定）`)
     if (thFen < 10) throw fail(`第 ${index + 1} 档支付门槛至少 0.1 元（微信规定）`)
     if (thFen <= faceFen) throw fail(`第 ${index + 1} 档：支付门槛必须大于优惠面额`)
-    if (!Number.isFinite(maxCoupons) || maxCoupons < 5) throw fail(`第 ${index + 1} 档发放张数至少 5`)
+    if (!Number.isFinite(maxCoupons) || maxCoupons < 1) throw fail(`第 ${index + 1} 档发放张数至少 1`)
     needCent += faceFen * maxCoupons
   })
   const wallet = await orgWallet.ensureWallet(organizationId)
