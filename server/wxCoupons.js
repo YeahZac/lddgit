@@ -1417,10 +1417,20 @@ function parseShanghai(input, label) {
   return { stamp, ms }
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 function explainWxStockError(err) {
   const detail = (err && err.detail) || {}
   const code = String(detail.code || detail.error_code || '').toUpperCase()
   const msg = String((err && err.message) || detail.message || '')
+  if (/卡包信息尚未注册|批次规则尚未同步/.test(msg)) {
+    return (
+      '微信侧卡包信息还在注册中（创建批次后不能立刻激活，属正常异步过程）。' +
+      '系统会自动等待重试；若仍失败，请约 1 分钟后再点「创建并投放」。'
+    )
+  }
   if (code === 'NO_AUTH' || /特殊权限/.test(msg)) {
     return (
       '微信建批被拒：你配置的信息需要开通特殊权限。' +
@@ -1437,6 +1447,15 @@ function explainWxStockError(err) {
   return msg || '微信建批失败'
 }
 
+function isWxActivateRetryable(err) {
+  const msg = String((err && err.message) || ((err && err.detail && err.detail.message) || ''))
+  return /卡包信息尚未注册|批次规则尚未同步|系统繁忙|SYSTEM_ERROR|稍后重试|频率/.test(msg)
+}
+
+/**
+ * 创建批次后立即激活常失败：微信要求等卡包/规则异步注册完成。
+ * 官方说明：不可以创建后马上激活，需稍后重试。
+ */
 async function submitAndActivate(pay, payload) {
   let result
   try {
@@ -1446,14 +1465,27 @@ async function submitAndActivate(pay, payload) {
   }
   const stockId = String(result.stock_id || '')
   if (!stockId) throw fail('微信未返回 stock_id')
-  try {
-    await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
-      stock_creator_mchid: pay.mchId
-    })
-  } catch (err) {
-    throw fail(`批次已创建但激活失败：${explainWxStockError(err)}`, (err && err.status) || 400)
+
+  const delaysMs = [2500, 3500, 5000, 8000, 12000]
+  let lastErr = null
+  for (let i = 0; i < delaysMs.length; i++) {
+    await sleep(delaysMs[i])
+    try {
+      await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/start`, {
+        stock_creator_mchid: pay.mchId
+      })
+      return stockId
+    } catch (err) {
+      lastErr = err
+      if (!isWxActivateRetryable(err)) {
+        throw fail(`批次 ${stockId} 已创建但激活失败：${explainWxStockError(err)}`, (err && err.status) || 400)
+      }
+    }
   }
-  return stockId
+  throw fail(
+    `批次 ${stockId} 已创建，但微信卡包信息仍未注册完成。请约 1 分钟后再试一次「创建并投放」（勿连续猛点）；若持续失败，到商户平台用该批次号手动激活。`,
+    (lastErr && lastErr.status) || 400
+  )
 }
 
 const BG_COLORS = new Set([
