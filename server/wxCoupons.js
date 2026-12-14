@@ -1607,7 +1607,7 @@ async function createTodayStocks(body = {}, admin) {
           max_amount: fen * maxCoupons,
           max_amount_by_day: fen * maxCoupons,
           max_coupons_per_user: 1,
-          natural_person_limit: true,
+          natural_person_limit: false,
           prevent_api_abuse: true
         },
         pattern_info: {
@@ -2003,20 +2003,18 @@ async function createStock(body = {}, admin) {
   const freezeRef = `stock_pending_${organizationId}_${Date.now()}`
   await orgWallet.freezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, `建批冻结 ${stockName}`)
   const comment = String(body.comment || `公司#${organizationId}`).trim().slice(0, 60)
-  // 防刷默认开；自然人限领可关（联调/测试多号常被 NATURELIMIT 拦住）。建批后微信侧不可改，只能新建批次。
+  // 防刷默认开；自然人限领默认关（按运营要求取消）。显式传 true 才开启。建批后微信侧不可改。
   // combine_use 固定 false：同制券方批次互斥，每笔支付仅用 1 张代金券
   const naturalPersonLimit =
-    body.naturalPersonLimit === false ||
-    body.natural_person_limit === false ||
-    body.naturalPersonLimit === 0 ||
-    body.natural_person_limit === 0
-      ? false
-      : true
+    body.naturalPersonLimit === true ||
+    body.natural_person_limit === true ||
+    body.naturalPersonLimit === 1 ||
+    body.natural_person_limit === 1
   const stockUseRule = {
     max_coupons: maxCoupons,
     max_amount: totalBudget,
     max_coupons_per_user: perUser,
-    natural_person_limit: naturalPersonLimit,
+    natural_person_limit: !!naturalPersonLimit,
     prevent_api_abuse: true
   }
   if (maxAmountByDay > 0) stockUseRule.max_amount_by_day = maxAmountByDay

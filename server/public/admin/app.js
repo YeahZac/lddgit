@@ -2125,8 +2125,8 @@
             <label style="margin-top:12px">使用说明 <em>*</em></label><textarea id="csDesc" class="field" rows="2">到已登记档口扫微信支付商家收款码付款时自动抵扣；订单须满门槛，每笔仅用 1 张；无需在收银台手动选券。</textarea>
             <label>小程序展示说明</label><input id="csHint" class="field" value="扫档口商家收款码付款自动抵扣；满门槛、每笔 1 张" />
             <label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px">
-              <input id="csNatural" type="checkbox" checked />
-              <span>开启自然人限领（防刷；同一实名多微信号也算一人。联调多号测试可取消勾选；已建批次微信侧不能改，只能新建）</span>
+              <input id="csNatural" type="checkbox" />
+              <span>开启自然人限领（默认关。开启后同一身份证下多个微信号合计计入「每人可领」；已建批次微信不能改，只能新建）</span>
             </label>
             <label style="margin-top:12px">可核销商户 <em>*</em>（最多50）</label>
             <div class="panel" style="max-height:160px;overflow:auto">${boxes || '<p class="hint">还没有启用的核销商户。请先到「核销商户」登记。</p>'}</div>
