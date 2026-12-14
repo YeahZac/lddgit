@@ -105,22 +105,4 @@
     </view>
   </block>
 
-  <view class="privacy-mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
-    <view class="privacy-sheet">
-      <text class="privacy-title">隐私政策提示</text>
-      <text class="privacy-desc">
-        在你使用服务之前，请仔细阅读
-        <text class="privacy-link" bindtap="openPrivacyContract">小程序隐私保护指引</text>
-        。如果你同意，请点击「同意」开始使用。
-      </text>
-      <view class="privacy-actions">
-        <view class="privacy-btn ghost" bindtap="onDisagreePrivacy">不同意</view>
-        <button
-          class="privacy-btn primary"
-          open-type="agreePrivacyAuthorization"
-          bindagreeprivacyauthorization="onAgreePrivacy"
-        >同意</button>
-      </view>
-    </view>
-  </view>
 </view>

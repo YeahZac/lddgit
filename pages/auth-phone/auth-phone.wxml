@@ -1,4 +1,3 @@
-<!-- Hallmark · page: auth-phone · genre: modern-minimal · brand: ldd-red -->
 <view class="page auth">
   <view class="wash"></view>
 
@@ -19,7 +18,7 @@
       </view>
     </view>
 
-    <!-- 步骤 1：必须用微信原生 open-type 同意隐私，否则 getPhoneNumber 会被拦 -->
+    <!-- 仅一条路径：未同意 → 同意按钮；已同意 → 手机号按钮。不再叠第二层弹窗 -->
     <button
       wx:if="{{!privacyAgreed}}"
       class="cta"
@@ -27,7 +26,6 @@
       bindagreeprivacyauthorization="onAgreePrivacy"
     >同意隐私政策并继续</button>
 
-    <!-- 步骤 2：原生 getPhoneNumber，点后由微信弹出选号面板 -->
     <block wx:else>
       <button
         class="cta"
@@ -36,7 +34,7 @@
         loading="{{busy}}"
         disabled="{{busy}}"
       >微信授权手机号</button>
-      <text class="help">点击后由微信弹出号码列表，选一个即可登录。不会额外收费。</text>
+      <text class="help">点击后微信会弹出号码列表，选一个即可。不会额外收费。</text>
     </block>
 
     <view class="cancel" bindtap="onCancel">暂不登录</view>
@@ -45,24 +43,5 @@
       详情见
       <text class="legal-link" bindtap="openPrivacyContract">《小程序隐私保护指引》</text>
     </text>
-  </view>
-
-  <!-- 系统未弹隐私窗时的兜底 -->
-  <view class="mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
-    <view class="mask-sheet">
-      <text class="mask-title">隐私政策提示</text>
-      <text class="mask-desc">
-        使用领券、签到、兑换前，请阅读并同意
-        <text class="legal-link" bindtap="openPrivacyContract">小程序隐私保护指引</text>。
-      </text>
-      <view class="mask-row">
-        <view class="mask-btn ghost" bindtap="onDisagreePrivacy">不同意</view>
-        <button
-          class="mask-btn solid"
-          open-type="agreePrivacyAuthorization"
-          bindagreeprivacyauthorization="onAgreePrivacy"
-        >同意</button>
-      </view>
-    </view>
   </view>
 </view>

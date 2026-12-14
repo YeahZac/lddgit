@@ -71,19 +71,14 @@ Page({
         wx.getPrivacySetting({
           success: (res) => {
             const need = !!(res && res.needAuthorization)
-            this.setData({
-              privacyAgreed: !need,
-              showPrivacyPopup: need
-            })
+            this.setData({ privacyAgreed: !need })
           },
-          fail: () => {
-            this.setData({ privacyAgreed: false, showPrivacyPopup: true })
-          }
+          fail: () => this.setData({ privacyAgreed: false })
         })
         return
       }
     } catch (_) {}
-    this.setData({ privacyAgreed: false, showPrivacyPopup: true })
+    this.setData({ privacyAgreed: true })
   },
 
   openPrivacyContract() {
@@ -95,12 +90,8 @@ Page({
   },
 
   onAgreePrivacy() {
-    this.setData({ privacyAgreed: true, showPrivacyPopup: false })
-  },
-
-  onDisagreePrivacy() {
-    this.setData({ privacyAgreed: false, showPrivacyPopup: false })
-    wx.showToast({ title: '需同意隐私政策后才能授权手机号', icon: 'none' })
+    this._privacyLocked = true
+    this.setData({ privacyAgreed: true })
   },
 
   onCancelLogin() {
@@ -131,10 +122,13 @@ Page({
     const errMsg = String(detail.errMsg || '')
     if (errMsg && errMsg.indexOf('ok') < 0) {
       let tip = '请在微信弹窗里选择手机号'
-      if (/deny|cancel|拒绝|取消/i.test(errMsg)) tip = '你取消了授权，请再点「微信授权手机号」并选号'
-      else if (/privacy|隐私/i.test(errMsg)) {
-        tip = '请先同意隐私政策'
-        this.setData({ privacyAgreed: false, showPrivacyPopup: true })
+      if (/deny|cancel|拒绝|取消|user deny/i.test(errMsg)) {
+        tip = '你取消了授权，请再点「微信授权手机号」并选号'
+      } else if (/privacy permission|privacy authorize|1400001/i.test(errMsg) && !this._privacyLocked) {
+        tip = '请先点「同意隐私政策并继续」'
+        this.setData({ privacyAgreed: false })
+      } else if (/fail/i.test(errMsg)) {
+        tip = '未能完成授权，请用真机再试'
       }
       wx.showToast({ title: tip, icon: 'none', duration: 2800 })
       return
