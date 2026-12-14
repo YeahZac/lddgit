@@ -57,6 +57,11 @@ const BUILTIN_ROLES = {
   company: {
     name: '公司管理员',
     modules: ['overview', 'wxBoard', 'wxActs', 'wxWallet', 'bendMerchants', 'bendCoupons', 'users', 'bendUsers', 'bendStaff']
+  },
+  /** B 端仅本公司钱包充值：不能审批、不能建批、不能管商户 */
+  company_recharge: {
+    name: '公司充值员',
+    modules: ['overview', 'wxWallet']
   }
 }
 
@@ -358,7 +363,9 @@ async function ensure() {
     } else {
       roleId = rows[0].id
       if (code === 'super_admin') await setRolePerms(roleId, ALL_MODULE_KEYS)
-      else if (code === 'company' || code === 'ops') await setRolePerms(roleId, meta.modules)
+      else if (code === 'company' || code === 'ops' || code === 'company_recharge') {
+        await setRolePerms(roleId, meta.modules)
+      }
     }
   }
   await migrateAllRoleModules()
