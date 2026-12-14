@@ -8,14 +8,14 @@
   <view class="card login-card" wx:if="{{needLogin}}">
     <view class="login-brand">乐</view>
     <text class="login-welcome">欢迎使用 乐多多</text>
-    <text class="muted">授权手机号后可领取微信支付优惠券，仅用于确认领券身份。</text>
+    <text class="login-sub">授权手机号后可领取微信支付优惠券，仅用于确认领券身份。</text>
 
     <button
       wx:if="{{!privacyAgreed}}"
       class="claim-btn"
       open-type="agreePrivacyAuthorization"
       bindagreeprivacyauthorization="onAgreePrivacy"
-    >阅读并同意隐私政策后继续</button>
+    >同意隐私政策</button>
 
     <block wx:else>
       <button
@@ -36,29 +36,29 @@
 
   <block wx:else>
     <view class="card" wx:if="{{!pluginReady}}">
-      <text class="warn">发券能力暂未就绪：{{payHint}}</text>
-      <text class="muted">请稍后再试，或联系市场工作人员。</text>
+      <text class="warn">发券能力暂未就绪</text>
+      <text class="muted">{{payHint || '请稍后再试，或联系市场工作人员。'}}</text>
     </view>
 
     <view class="card tiers" wx:if="{{tiers.length}}">
       <view class="tier" wx:for="{{tiers}}" wx:key="id">
-        <view class="tier-val"><text>{{item.faceYuan}}</text>元</view>
+        <view class="tier-val"><text>{{item.faceYuan}}</text><text class="tier-unit">元</text></view>
         <view class="tier-body">
           <text class="tier-name">{{item.displayTitle || item.name}}</text>
-          <text class="muted">满 {{item.thresholdYuan}} 元可用 · 每笔支付仅用 1 张券</text>
+          <text class="muted">满 {{item.thresholdYuan}} 元可用 · 每笔仅用 1 张</text>
           <text class="muted" wx:if="{{item.reason}}">{{item.reason}}</text>
-          <view
-            class="tier-claim"
-            wx:if="{{item.canDraw && canShowPlugin && !readyToSend}}"
-            data-id="{{item.id}}"
-            bindtap="prepare"
-          >领取这张</view>
         </view>
+        <view
+          class="tier-claim"
+          wx:if="{{item.canDraw && canShowPlugin && !readyToSend}}"
+          data-id="{{item.id}}"
+          bindtap="prepare"
+        >领取</view>
       </view>
     </view>
 
     <view class="card action" wx:if="{{canShowPlugin && readyToSend}}">
-      <text class="action-tip">请点击下方按钮，打开微信官方领券窗口完成领取</text>
+      <text class="action-tip">点击下方按钮，打开微信官方领券窗口</text>
       <send-coupon
         bind:sendcoupon="onSendCoupon"
         bind:userconfirm="onUserConfirm"
@@ -67,37 +67,36 @@
         send_coupon_merchant="{{send_coupon_merchant}}"
         suggest_immediate_use="{{false}}"
       >
-        <view class="claim-btn">确认领取 · {{pickedFace}}元</view>
+        <view class="claim-btn">确认领取 {{pickedFace}}元</view>
       </send-coupon>
     </view>
 
     <view class="card action" wx:elif="{{canShowPlugin && focusTier && !readyToSend}}">
-      <text class="action-tip">登录后领取；领取成功后到档口扫收款码付款即可抵扣</text>
-      <view class="claim-btn" data-id="{{focusTier.id}}" bindtap="prepare">立即领取 {{focusTier.faceYuan}} 元</view>
+      <text class="action-tip">领取成功后，到档口扫收款码付款即可抵扣</text>
+      <view class="claim-btn" data-id="{{focusTier.id}}" bindtap="prepare">领取 {{focusTier.faceYuan}} 元券</view>
     </view>
 
-    <view class="card" wx:elif="{{!canShowPlugin}}">
+    <view class="card empty-card" wx:elif="{{!canShowPlugin}}">
       <text class="muted">{{closedReason || '今日暂不可领'}}</text>
-      <view class="claim-btn ghost" bindtap="reload">刷新</view>
+      <view class="claim-btn ghost" bindtap="reload">刷新试试</view>
     </view>
 
     <view class="card" wx:if="{{mine.length}}">
       <text class="h1">我领到的</text>
       <view class="mine-row" wx:for="{{mine}}" wx:key="id">
-        <text>{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
-        <text class="muted">{{item.receiveText}}</text>
+        <text class="mine-name">{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
+        <text class="muted mine-time">{{item.receiveText}}</text>
       </view>
     </view>
 
     <view class="card how">
       <text class="h1">领取与使用</text>
-      <text class="muted">1. 授权手机号登录后点击领取，弹出微信官方领券窗</text>
-      <text class="muted">2. 领成功后到档口扫商家收款码，输入订单金额</text>
-      <text class="muted">3. 订单金额须满券门槛；若有多张互斥券，微信优先用面额更大的一张（每笔只用 1 张）</text>
+      <text class="muted">1. 授权手机号后点击领取，弹出微信官方领券窗</text>
+      <text class="muted">2. 领成功后到档口扫商家收款码付款</text>
+      <text class="muted">3. 订单须满券门槛；多张互斥券优先用面额更大的一张</text>
     </view>
   </block>
 
-  <!-- 自定义隐私弹层（无系统弹窗时兜底） -->
   <view class="privacy-mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
     <view class="privacy-sheet">
       <text class="privacy-title">隐私政策提示</text>

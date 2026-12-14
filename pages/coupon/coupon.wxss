@@ -1,33 +1,87 @@
-.intro { margin: 20rpx 24rpx 0; color: #666; font-size: 26rpx; }
+.intro {
+  margin: 20rpx 24rpx 0;
+  color: #666;
+  font-size: 26rpx;
+  line-height: 1.45;
+}
+
+.section {
+  margin-top: 28rpx;
+  padding: 0 24rpx;
+}
+.section .h1 {
+  font-size: 30rpx;
+  font-weight: 700;
+  margin: 0 0 12rpx;
+  display: block;
+}
+
 .ticket {
-  margin: 16rpx 24rpx 0;
+  margin-top: 12rpx;
   background: #fff;
   border-radius: 20rpx;
   display: flex;
   align-items: center;
   overflow: hidden;
+  box-shadow: 0 8rpx 24rpx rgba(28, 20, 16, 0.04);
 }
 .val {
-  width: 180rpx;
-  background: #e23b32;
+  width: 148rpx;
+  flex-shrink: 0;
+  background: var(--ldd-red);
   color: #fff;
   text-align: center;
-  padding: 28rpx 0;
-  font-size: 22rpx;
+  padding: 28rpx 8rpx;
+  font-size: 20rpx;
+  white-space: nowrap;
 }
-.val text { display: block; font-size: 48rpx; font-weight: 750; }
-.info { flex: 1; padding: 0 16rpx; }
-.name { display: block; font-weight: 650; }
+.val text {
+  display: block;
+  font-size: 44rpx;
+  font-weight: 750;
+  line-height: 1.1;
+  margin-bottom: 4rpx;
+}
+.info {
+  flex: 1;
+  min-width: 0;
+  padding: 18rpx 14rpx;
+}
+.name {
+  display: block;
+  font-weight: 650;
+  font-size: 28rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.info .muted {
+  display: block;
+  margin-top: 4rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .btn {
   margin-right: 16rpx;
-  background: #e23b32;
+  height: 56rpx;
+  min-height: 56rpx;
+  padding: 0 22rpx;
+  background: var(--ldd-red);
   color: #fff;
   border-radius: 999rpx;
-  padding: 12rpx 20rpx;
   font-size: 24rpx;
+  font-weight: 650;
+  line-height: 56rpx;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.btn.off { background: #f0d2cf; }
+.btn.off {
+  background: var(--ldd-red-mid) !important;
+  color: #fff !important;
+}
 
-.section { margin-top: 24rpx; }
-.h1 { font-size: 30rpx; font-weight: 700; margin: 0 0 12rpx; }
-.ticket.bend { margin-bottom: 12rpx; }
+.ticket.bend { margin-bottom: 4rpx; }

@@ -1,7 +1,40 @@
-.order { display: flex; gap: 16rpx; }
-.cover { width: 140rpx; height: 140rpx; border-radius: 16rpx; overflow: hidden; flex-shrink: 0; }
+.order {
+  display: flex;
+  gap: 16rpx;
+  align-items: flex-start;
+}
+.cover {
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #f0f1f3;
+}
 .cover-img { width: 100%; height: 100%; display: block; }
-.info { flex: 1; }
-.name { font-weight: 700; }
-.status { color: #e23b32; font-size: 24rpx; }
-.price { display: block; margin-top: 6rpx; color: #e23b32; }
+.info { flex: 1; min-width: 0; }
+.name {
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 360rpx;
+}
+.status {
+  color: var(--ldd-red);
+  font-size: 24rpx;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.price {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--ldd-red);
+  font-weight: 650;
+}
+.info .muted {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

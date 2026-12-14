@@ -28,8 +28,12 @@
   color: #e23b32;
   border: 2rpx solid #f0c2be;
   border-radius: 999rpx;
-  padding: 6rpx 16rpx;
+  padding: 0 18rpx;
+  height: 48rpx;
+  line-height: 48rpx;
   font-size: 24rpx;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .tools {
   margin: 20rpx 24rpx 0;
@@ -45,4 +49,10 @@
   bottom: calc(24rpx + env(safe-area-inset-bottom));
   display: flex; gap: 16rpx;
 }
-.share .btn { flex: 1; }
+.share .btn {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 28rpx;
+  padding: 0 16rpx;
+}

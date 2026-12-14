@@ -2,11 +2,21 @@
   margin: 20rpx 24rpx 0;
   background: #fff;
   border-radius: 20rpx;
-  padding: 20rpx 24rpx;
+  padding: 22rpx 24rpx;
   display: flex;
   justify-content: space-between;
-  color: #e23b32;
+  align-items: center;
+  gap: 16rpx;
+  color: var(--ldd-red);
   font-weight: 650;
+  font-size: 26rpx;
+  box-shadow: 0 8rpx 24rpx rgba(28, 20, 16, 0.04);
+}
+.top text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .product {
   margin: 16rpx 24rpx 0;
@@ -14,9 +24,41 @@
   border-radius: 20rpx;
   display: flex;
   overflow: hidden;
+  box-shadow: 0 8rpx 24rpx rgba(28, 20, 16, 0.04);
 }
-.cover { width: 200rpx; height: 200rpx; border-radius: 16rpx; overflow: hidden; flex-shrink: 0; }
+.cover {
+  width: 200rpx;
+  height: 200rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #f0f1f3;
+}
 .cover-img { width: 100%; height: 100%; display: block; }
-.info { flex: 1; padding: 20rpx; }
-.name { display: block; font-size: 32rpx; font-weight: 700; }
-.price { display: block; margin-top: 12rpx; color: #e23b32; font-weight: 750; }
+.info {
+  flex: 1;
+  min-width: 0;
+  padding: 20rpx;
+}
+.name {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.info .muted {
+  display: block;
+  margin-top: 6rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.price {
+  display: block;
+  margin-top: 12rpx;
+  color: var(--ldd-red);
+  font-weight: 750;
+  font-size: 30rpx;
+}
