@@ -908,10 +908,24 @@
       .map((o) => `<option value="${o.id}" ${String(wxOrgFilter)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
     const pay = board.pay || acts.pay || {}
     const sum = board.summary || {}
+    const fmtTime = (ms) => {
+      const n = Number(ms) || 0
+      if (!n) return '—'
+      try { return new Date(n).toLocaleString('zh-CN', { hour12: false }) } catch (_) { return String(n) }
+    }
+    const availCell = (beginAt, endAt) => {
+      const now = Date.now()
+      let winHint = ''
+      if (beginAt && now < beginAt) winHint = '<div class="hint" style="color:#b45309">尚未开始</div>'
+      else if (endAt && now > endAt) winHint = '<div class="hint" style="color:#b91c1c">已过期</div>'
+      return `<div class="hint">起 ${fmtTime(beginAt)}</div><div class="hint">止 ${fmtTime(endAt)}</div>${winHint}`
+    }
     const stockRows = (board.byStock || []).map((item) => `
       <tr>
-        <td>${field(item.name)}<div class="hint">${field(item.stockId)}</div></td>
+        <td>${field(item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
         <td>${item.faceYuan} 元</td>
+        <td>${availCell(item.availableBeginTime, item.availableEndTime)}</td>
+        <td><div class="hint">${fmtTime(item.createdAt)}</div></td>
         <td>${item.receiveCnt} / ${item.receiveUsers} 人</td>
         <td>${item.redeemCnt} / ${item.redeemUsers} 人</td>
         <td>${(item.redeemRate * 100).toFixed(1)}%</td>
@@ -927,31 +941,19 @@
       return `<span class="tag">${field(st || '—')}</span>`
     }
     wxActCacheList = acts.list || []
-    const fmtWindow = (ms) => {
-      const n = Number(ms) || 0
-      if (!n) return '—'
-      try { return new Date(n).toLocaleString('zh-CN', { hour12: false }) } catch (_) { return String(n) }
-    }
     const actRows = (acts.list || []).map((item) => {
       const wxSt = String(item.wxStatus || '').toLowerCase()
       const needActivate = wxSt === 'unactivated' || wxSt === 'created' || wxSt === 'activating'
-      const now = Date.now()
       const beginAt = Number(item.availableBeginTime) || 0
       const endAt = Number(item.availableEndTime) || 0
-      let winHint = ''
-      if (beginAt && now < beginAt) winHint = '<div class="hint" style="color:#b45309">尚未开始</div>'
-      else if (endAt && now > endAt) winHint = '<div class="hint" style="color:#b91c1c">已过期</div>'
       return `
       <tr>
         <td>${field(item.displayTitle || item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
         <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
         <td>${item.status === 'off' ? '<span class="tag">停用</span>' : '<span class="tag ok">启用</span>'}</td>
         <td>${wxStatusHtml(item.wxStatus)}</td>
-        <td>
-          <div class="hint">起 ${fmtWindow(beginAt)}</div>
-          <div class="hint">止 ${fmtWindow(endAt)}</div>
-          ${winHint}
-        </td>
+        <td>${availCell(beginAt, endAt)}</td>
+        <td><div class="hint">${fmtTime(item.createdAt)}</div></td>
         <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
         <td>
           ${needActivate
@@ -1008,8 +1010,8 @@
         <div class="table-card">
           <div class="table-head"><h2>今日分批次</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额</th><th>领取</th><th>核销</th><th>核销率</th><th>优惠金额</th></tr></thead>
-            <tbody>${stockRows || '<tr><td colspan="6">今日暂无数据</td></tr>'}</tbody>
+            <thead><tr><th>活动</th><th>面额</th><th>可用时间</th><th>创建时间</th><th>领取</th><th>核销</th><th>核销率</th><th>优惠金额</th></tr></thead>
+            <tbody>${stockRows || '<tr><td colspan="8">今日暂无数据</td></tr>'}</tbody>
           </table>
         </div>
         <div class="layout-split">
@@ -1037,8 +1039,8 @@
         <div class="table-card">
           <div class="table-head"><h2>优惠券活动</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>批次有效期</th><th>预留/已核销</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="7">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>可用时间</th><th>创建时间</th><th>预留/已核销</th><th></th></tr></thead>
+            <tbody>${actRows || '<tr><td colspan="8">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
           </table>
         </div>
         <template id="wxOrgOptions">${orgOptions}</template>
@@ -1952,7 +1954,9 @@
             return `· ${field(s.stockId)} ${field(s.stockName || s.name)} → <strong>${field(s.status)}</strong>（${field(s.begin)} ~ ${field(s.end)}）`
           }).join('<br>')
           const listedLines = (data.listed || []).map((s) =>
-            `· ${field(s.stockId)} ${field(s.stockName)} → ${field(s.status)}`
+            `· ${field(s.stockId)} ${field(s.stockName)} → ${field(s.status)}` +
+            `；可用 ${field(s.availableBegin || '—')} ~ ${field(s.availableEnd || '—')}` +
+            `${s.createTime ? `；创建 ${field(s.createTime)}` : ''}`
           ).join('<br>')
           say(
             `${field(data.note || '')}<br>` +
@@ -2673,6 +2677,8 @@
             <div><strong>${field(cur.displayTitle || cur.name)}</strong></div>
             <div class="hint mono">stock_id：${field(cur.stockId || '—')}</div>
             <div class="hint">面额 ${field(cur.faceYuan)} 元 · 满 ${field(cur.thresholdYuan)} 元 · 微信状态 ${field(cur.wxStatus || '—')}</div>
+            <div class="hint">可用 ${toLocal(cur.availableBeginTime) || '—'} ~ ${toLocal(cur.availableEndTime) || '—'}</div>
+            <div class="hint">创建 ${fmtTime(cur.createdAt)}</div>
           </div>
           <label>活动名</label><input id="waName" class="field" value="${field(cur.name)}" />
           <label>展示标题</label><input id="waTitle" class="field" value="${field(cur.displayTitle)}" />

@@ -1228,7 +1228,8 @@ async function dashboard(query = {}, admin) {
   const orgParams = scopedOrg ? [scopedOrg] : []
   if (!scope.all && scope.createdBy) orgParams.push(scope.createdBy)
   const stats = await q(
-    `SELECT s.*, a.name AS activity_name, a.face_amount, a.probability_weight, a.status AS act_status, a.organization_id
+    `SELECT s.*, a.name AS activity_name, a.face_amount, a.probability_weight, a.status AS act_status,
+            a.organization_id, a.available_begin_time, a.available_end_time, a.created_at AS activity_created_at
      FROM wx_coupon_daily_stat s
      LEFT JOIN wx_coupon_activity a ON a.stock_id=s.stock_id
      WHERE s.stat_date=?${orgClause}${creatorClause}
@@ -1282,7 +1283,10 @@ async function dashboard(query = {}, admin) {
       redeemCnt: Number(row.redeem_cnt) || 0,
       redeemUsers: Number(row.redeem_users) || 0,
       subsidyYuan: (Number(row.subsidy_amount) || 0) / 100,
-      redeemRate: Number(row.redeem_rate) || 0
+      redeemRate: Number(row.redeem_rate) || 0,
+      availableBeginTime: Number(row.available_begin_time) || 0,
+      availableEndTime: Number(row.available_end_time) || 0,
+      createdAt: Number(row.activity_created_at) || 0
     })),
     recentReceives: recentRecv.map((row) => ({
       openid: row.openid,
