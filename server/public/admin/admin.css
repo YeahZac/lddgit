@@ -310,6 +310,20 @@ button:focus-visible {
   min-height: 1.2em;
   margin: 0 0 10px;
 }
+.field.is-invalid,
+select.field.is-invalid,
+input.field.is-invalid {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 1px var(--color-danger);
+}
+.img-cell.is-invalid {
+  outline: 1px solid var(--color-danger);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.modal .err#modalErr {
+  margin: 0 0 12px;
+}
 .tools {
   display: flex;
   gap: 8px;

@@ -376,6 +376,22 @@
     el.hidden = true
     el.innerHTML = ''
   }
+  /** 弹窗打开时错误写进 #modalErr，否则写 appErr（避免被遮罩挡住像“没反应”） */
+  function setFormErr(msg) {
+    const text = String(msg || '')
+    const modalErr = document.getElementById('modalErr')
+    if (modalErr && document.getElementById('modalHost') && !document.getElementById('modalHost').hidden) {
+      modalErr.textContent = text
+      try { modalErr.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } catch (_) {}
+      return
+    }
+    const appErr = document.getElementById('appErr')
+    if (appErr) appErr.textContent = text
+  }
+  function markInvalid(el, on) {
+    if (!el) return
+    el.classList.toggle('is-invalid', !!on)
+  }
 
   // 供 rich-editor 插图
   window.lddAdminApi = {
@@ -1931,11 +1947,12 @@
       const payee = meta.payee || {}
       openModal(`<div class="modal wide"><header><h2>发起充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
+          <div class="err" id="modalErr"></div>
           <p class="hint">任选一种方式付款，金额与申请一致；付款后上传回单/转账截图。平台审核通过后入本公司发券额度。</p>
           ${payMethodsHtml(payee, '')}
-          ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司</label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
-          <label>金额（元）</label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
-          <label>付款户名</label><input id="rcPayer" class="field" />
+          ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司 <em>*</em></label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
+          <label>金额（元） <em>*</em></label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
+          <label>付款户名</label><input id="rcPayer" class="field" placeholder="选填，便于财务核对" />
           <label>回单/转账截图 <em>*</em></label>
           <div class="img-cell" id="rcReceiptCell">
             <div class="img-empty">无图</div>
@@ -1947,13 +1964,14 @@
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitApplyRecharge">提交申请</button></footer></div>`)
       return
     }
-    if (t.id === 'rcUploadReceipt') {
+    if (t.id === 'rcUploadReceipt' || (t.closest && t.closest('#rcUploadReceipt'))) {
       uploadImage('recharges').then((data) => {
         const saved = toStoragePath(data.path || data.url || '') || (data.path || data.url || '')
         const input = document.getElementById('rcReceipt')
         const cell = document.getElementById('rcReceiptCell')
         if (input) input.value = saved
         if (cell) {
+          cell.classList.remove('is-invalid')
           let img = cell.querySelector('img')
           const empty = cell.querySelector('.img-empty')
           if (!img) {
@@ -1964,37 +1982,68 @@
           }
           img.src = displayImage(saved)
         }
-      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        setFormErr('')
+      }).catch((e) => { setFormErr(e.message) })
       return
     }
-    if (t.id === 'submitApplyRecharge') {
+    if (t.id === 'submitApplyRecharge' || (t.closest && t.closest('#submitApplyRecharge'))) {
       const rcOrg = document.getElementById('rcOrg')
-      const receiptPath = String((document.getElementById('rcReceipt') || {}).value || '').trim()
-      if (!receiptPath) {
-        document.getElementById('appErr').textContent = '请上传回单/转账截图'
+      const amountEl = document.getElementById('rcAmount')
+      const receiptEl = document.getElementById('rcReceipt')
+      const receiptCell = document.getElementById('rcReceiptCell')
+      const amountYuan = Number(amountEl && amountEl.value)
+      const receiptPath = String((receiptEl && receiptEl.value) || '').trim()
+      const orgId = rcOrg ? Number(rcOrg.value) : Number(meAdmin.organizationId || 0)
+      markInvalid(rcOrg, false)
+      markInvalid(amountEl, false)
+      markInvalid(receiptCell, false)
+      if (rcOrg && !orgId) {
+        markInvalid(rcOrg, true)
+        setFormErr('请选择公司')
         return
       }
+      if (!Number.isFinite(amountYuan) || amountYuan < 1) {
+        markInvalid(amountEl, true)
+        setFormErr('请填写充值金额，至少 1 元')
+        return
+      }
+      if (amountYuan > 1000000) {
+        markInvalid(amountEl, true)
+        setFormErr('单笔充值过大')
+        return
+      }
+      if (!receiptPath) {
+        markInvalid(receiptCell, true)
+        setFormErr('请上传回单/转账截图')
+        return
+      }
+      setFormErr('')
+      const submitBtn = document.getElementById('submitApplyRecharge')
+      if (submitBtn) submitBtn.disabled = true
       api('/api/admin/wallet/recharges', 'POST', {
-        organizationId: rcOrg ? Number(rcOrg.value) : Number(meAdmin.organizationId || 0),
-        amountYuan: Number(document.getElementById('rcAmount').value),
-        payerName: document.getElementById('rcPayer').value,
+        organizationId: orgId,
+        amountYuan,
+        payerName: (document.getElementById('rcPayer') || {}).value || '',
         receiptPath,
-        remark: document.getElementById('rcRemark').value
+        remark: (document.getElementById('rcRemark') || {}).value || ''
       }).then(async (data) => {
         closeModal()
         await renderWxWallet()
-        const payee = data.payee || {}
+        const nextPayee = data.payee || {}
         const code = (data.recharge && data.recharge.remittanceCode) || ''
         openModal(`<div class="modal wide"><header><h2>请完成付款</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
             <p><strong>入账公司</strong> ${field(data.organizationName || '—')}</p>
             <p>金额 <strong>¥ ${Number((data.recharge && data.recharge.amountYuan) || 0).toFixed(2)}</strong></p>
             <p>汇款识别码 <strong class="mono" style="font-size:18px">${field(code)}</strong></p>
-            ${payMethodsHtml(payee, code)}
+            ${payMethodsHtml(nextPayee, code)}
             <p class="hint" style="margin-top:8px">${field(data.tip || '')}</p>
           </div>
           <footer><button class="primary" type="button" data-close-modal>我知道了</button></footer></div>`)
-      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      }).catch((e) => {
+        setFormErr(e.message || '提交失败')
+        if (submitBtn) submitBtn.disabled = false
+      })
       return
     }
     if (t.dataset.showTransfer) {
@@ -2038,6 +2087,7 @@
       const cur = (meta.list || []).find((item) => String(item.id) === String(t.dataset.openApprove)) || {}
       openModal(`<div class="modal wide"><header><h2>审批充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
+          <div class="err" id="modalErr"></div>
           <p><strong>公司</strong> ${field(cur.organizationName || cur.organizationId || '—')}</p>
           <p class="hint">识别码 ${field(cur.remittanceCode)} · 申请 ¥ ${Number(cur.amountYuan || 0).toFixed(2)}</p>
           <label>是否已到海川对公账户 <em>*</em></label>
@@ -2045,7 +2095,7 @@
           <label>微信运营账户是否已由海川另行充值</label>
           <select id="apWxTop" class="field"><option value="0">否（可稍后充，不影响本次入本地额度）</option><option value="1">是，运营账户已充值</option></select>
           <label>银行流水号 / 回单号</label><input id="apSerial" class="field" value="${field(cur.bankSerial || '')}" placeholder="与回单二选一必填" />
-          <label>实到金额（元）</label><input id="apAmount" class="field" type="number" min="0.01" step="0.01" value="${Number(cur.amountYuan || 0)}" />
+          <label>实到金额（元） <em>*</em></label><input id="apAmount" class="field" type="number" min="0.01" step="0.01" value="${Number(cur.amountYuan || 0)}" />
           <label>付款户名</label><input id="apPayer" class="field" value="${field(cur.payerName || '')}" />
           <label>审批备注</label><input id="apRemark" class="field" />
           ${cur.receiptPath ? `<p class="hint"><a href="${field(displayImage(cur.receiptPath))}" target="_blank" rel="noopener">查看回单</a></p>` : '<p class="hint">无回单时请填写流水号</p>'}
@@ -2057,36 +2107,66 @@
         </footer></div>`)
       return
     }
-    if (t.id === 'submitApproveRecharge') {
-      if (document.getElementById('apFunds').value !== '1') {
-        document.getElementById('appErr').textContent = '未到账不能入账，请改用驳回'
+    if (t.id === 'submitApproveRecharge' || (t.closest && t.closest('#submitApproveRecharge'))) {
+      const btn = t.id === 'submitApproveRecharge' ? t : t.closest('#submitApproveRecharge')
+      const fundsEl = document.getElementById('apFunds')
+      const serialEl = document.getElementById('apSerial')
+      const amountEl = document.getElementById('apAmount')
+      const receiptPath = String((document.getElementById('apReceipt') || {}).value || '').trim()
+      const bankSerial = String((serialEl && serialEl.value) || '').trim()
+      const arrivedAmountYuan = Number(amountEl && amountEl.value)
+      markInvalid(fundsEl, false)
+      markInvalid(serialEl, false)
+      markInvalid(amountEl, false)
+      if (!fundsEl || fundsEl.value !== '1') {
+        markInvalid(fundsEl, true)
+        setFormErr('未到账不能入账，请改用驳回')
         return
       }
+      if (!bankSerial && !receiptPath) {
+        markInvalid(serialEl, true)
+        setFormErr('确认到账需填写银行流水号，或确保申请单已有回单')
+        return
+      }
+      if (!Number.isFinite(arrivedAmountYuan) || arrivedAmountYuan <= 0) {
+        markInvalid(amountEl, true)
+        setFormErr('请填写有效的实到金额')
+        return
+      }
+      setFormErr('')
+      if (btn) btn.disabled = true
       api('/api/admin/wallet/recharges/confirm', 'POST', {
-        id: t.dataset.id,
+        id: btn && btn.dataset.id,
         fundsArrived: true,
         wxCouponTopped: document.getElementById('apWxTop').value === '1',
-        bankSerial: document.getElementById('apSerial').value,
-        arrivedAmountYuan: Number(document.getElementById('apAmount').value),
-        payerName: document.getElementById('apPayer').value,
-        receiptPath: document.getElementById('apReceipt').value || undefined,
-        remark: document.getElementById('apRemark').value
+        bankSerial,
+        arrivedAmountYuan,
+        payerName: (document.getElementById('apPayer') || {}).value || '',
+        receiptPath: receiptPath || undefined,
+        remark: (document.getElementById('apRemark') || {}).value || ''
       }).then(() => {
         closeModal()
         document.getElementById('appErr').textContent = '已审批入账'
         return renderWalletApprove()
-      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+      }).catch((e) => {
+        setFormErr(e.message || '审批失败')
+        if (btn) btn.disabled = false
+      })
       return
     }
     if (t.dataset.rejectRecharge) {
       const reason = window.prompt('驳回原因', '')
-      if (!reason) return
-      api('/api/admin/wallet/recharges/reject', 'POST', { id: t.dataset.rejectRecharge, reason })
+      if (reason == null) return
+      if (!String(reason).trim()) {
+        setFormErr('请填写驳回原因')
+        return
+      }
+      api('/api/admin/wallet/recharges/reject', 'POST', { id: t.dataset.rejectRecharge, reason: String(reason).trim() })
         .then(() => {
           if (view === 'walletApprove') return renderWalletApprove()
           return renderWxWallet()
         })
-        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        .catch((e) => { setFormErr(e.message) })
       return
     }
     if (t.id === 'openWxAct' || t.dataset.wxActEdit) {

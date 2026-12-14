@@ -342,9 +342,12 @@ async function listRecharges(admin, query = {}) {
 }
 
 async function applyRecharge(body, admin) {
+  if (!body || typeof body !== 'object') throw fail('缺少申请参数')
   const orgId = await resolveOrgId(admin, body)
   await assertOrgAccess(admin, orgId)
-  const amountCent = yuanToCent(body.amountYuan != null ? body.amountYuan : body.amount)
+  const rawAmount = body.amountYuan != null ? body.amountYuan : body.amount
+  if (rawAmount == null || rawAmount === '') throw fail('请填写充值金额')
+  const amountCent = yuanToCent(rawAmount)
   if (amountCent < 100) throw fail('充值金额至少 1 元')
   if (amountCent > 100000000) throw fail('单笔充值过大')
   const orgRows = await q('SELECT code, name FROM cms_organization WHERE id=? LIMIT 1', [orgId])
@@ -358,8 +361,10 @@ async function applyRecharge(body, admin) {
   const now = Date.now()
   const id = `rc_${crypto.randomBytes(6).toString('hex')}`
   const receiptPath = String(body.receiptPath || body.receipt_path || '').trim().slice(0, 512)
-  if (!receiptPath) throw fail('请上传回单/转账截图')
-  const payerName = String(body.payerName || '').trim().slice(0, 80)
+  if (!receiptPath || receiptPath === 'undefined' || receiptPath === 'null') {
+    throw fail('请上传回单/转账截图')
+  }
+  const payerName = String(body.payerName || body.payer_name || '').trim().slice(0, 80)
   const remark = [
     `公司:${orgName}#${orgId}`,
     String(body.remark || '').trim()
@@ -630,12 +635,30 @@ async function confirmRecharge(body, admin) {
     throw fail('未到账不能入账，请驳回或待银行确认后再审')
   }
 
-  const bankSerial = String(body.bankSerial != null ? body.bankSerial : row.bank_serial || '').trim().slice(0, 80)
-  const receiptPath = String(body.receiptPath != null ? body.receiptPath : row.receipt_path || '').trim().slice(0, 512)
-  if (!bankSerial && !receiptPath) throw fail('确认到账需填写银行流水号或上传回单')
-  const arrivedAmountCent = body.arrivedAmountYuan != null
-    ? yuanToCent(body.arrivedAmountYuan)
-    : (Number(body.arrivedAmountCent) || Number(row.amount_cent) || 0)
+  const bankSerial = String(
+    body.bankSerial != null ? body.bankSerial : body.bank_serial != null ? body.bank_serial : row.bank_serial || ''
+  )
+    .trim()
+    .slice(0, 80)
+  const receiptPath = String(
+    body.receiptPath != null ? body.receiptPath : body.receipt_path != null ? body.receipt_path : row.receipt_path || ''
+  )
+    .trim()
+    .slice(0, 512)
+  if (!bankSerial && (!receiptPath || receiptPath === 'undefined' || receiptPath === 'null')) {
+    throw fail('确认到账需填写银行流水号或上传回单')
+  }
+  let arrivedAmountCent = 0
+  if (body.arrivedAmountYuan != null && body.arrivedAmountYuan !== '') {
+    arrivedAmountCent = yuanToCent(body.arrivedAmountYuan)
+  } else if (body.arrived_amount_yuan != null && body.arrived_amount_yuan !== '') {
+    arrivedAmountCent = yuanToCent(body.arrived_amount_yuan)
+  } else if (body.arrivedAmountCent != null || body.arrived_amount_cent != null) {
+    arrivedAmountCent = Math.round(Number(body.arrivedAmountCent != null ? body.arrivedAmountCent : body.arrived_amount_cent) || 0)
+  } else {
+    arrivedAmountCent = Math.round(Number(row.amount_cent) || 0)
+  }
+  if (arrivedAmountCent <= 0) throw fail('请填写有效的实到金额')
   const wxCouponTopped = truthyFlag(body.wxCouponTopped != null ? body.wxCouponTopped : body.wx_coupon_topped)
   return creditPendingRecharge(row, admin, {
     arrivedAmountCent,
