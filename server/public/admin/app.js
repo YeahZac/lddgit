@@ -2476,10 +2476,18 @@
       return
     }
     if (t.id === 'submitWxAct') {
+      let curOrg = Number(meAdmin.organizationId || 0)
+      try {
+        const list = JSON.parse((document.getElementById('wxActCache') || {}).textContent || '[]')
+        const hit = (list || []).find((item) => String(item.id) === String(document.getElementById('waId').value))
+        if (hit && hit.organizationId) curOrg = Number(hit.organizationId)
+      } catch (_) {}
+      if ((meAdmin.isSuper || meAdmin.isOpsOrg) && wxOrgFilter) curOrg = Number(wxOrgFilter)
       api('/api/admin/wx-coupons/activities', 'POST', {
         id: document.getElementById('waId').value,
         name: document.getElementById('waName').value,
         stockId: document.getElementById('waStock').value,
+        organizationId: curOrg || undefined,
         faceYuan: Number(document.getElementById('waFace').value),
         thresholdYuan: Number(document.getElementById('waTh').value),
         probabilityWeight: Number(document.getElementById('waWeight').value),

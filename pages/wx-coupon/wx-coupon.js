@@ -206,16 +206,25 @@ Page({
   async onSendCoupon(event) {
     const detail = (event && event.detail) || {}
     const results = [].concat(detail.send_coupon_result || [])
+    const pluginOk = results.some((item) => String(item.code || '').toUpperCase() === 'SUCCESS')
+    let serverOk = false
+    let serverMsg = ''
     try {
-      await remote.invoke('/api/wx-coupons/confirm', 'POST', {
+      const conf = await remote.invoke('/api/wx-coupons/confirm', 'POST', {
         outRequestNo: this.data.outRequestNo,
         detail,
         send_coupon_result: results
       })
-    } catch (_) {}
-    const ok = results.some((item) => String(item.code || '').toUpperCase() === 'SUCCESS')
+      serverOk = !!(conf && conf.ok !== false && (conf.updated == null || conf.updated > 0 || (conf.data && conf.data.updated > 0)))
+      if (conf && conf.ok === false) serverMsg = conf.message || '领取确认失败'
+      const updated = conf && (conf.updated != null ? conf.updated : conf.data && conf.data.updated)
+      if (updated != null) serverOk = Number(updated) > 0 || pluginOk
+    } catch (err) {
+      serverMsg = (err && err.message) || '领取确认失败，请稍后在「我领到的」中查看'
+    }
+    const ok = pluginOk && (serverOk || !serverMsg)
     wx.showToast({
-      title: ok ? '领取成功' : detail.msg || '请查看领券结果',
+      title: ok ? '领取成功' : serverMsg || detail.msg || '领取未完成，请重试',
       icon: 'none'
     })
     this.setData({ readyToSend: false, claimStep: 'idle' })

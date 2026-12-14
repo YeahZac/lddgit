@@ -157,25 +157,46 @@ async function saveActivity(body = {}, admin = null) {
   let threshold = Number(body.threshold != null ? body.threshold : 0)
   if (body.thresholdYuan != null) threshold = wxpay.yuanToFen(body.thresholdYuan)
   threshold = Math.max(0, Math.round(threshold || 0))
+  if (threshold > 0 && faceAmount > 0 && threshold <= faceAmount) {
+    throw fail('支付门槛必须大于优惠面额')
+  }
 
   const weight = Math.max(0, Math.round(Number(body.probabilityWeight != null ? body.probabilityWeight : body.probability_weight) || 0))
   const stalls = parseStallList(body.stallMchids != null ? body.stallMchids : body.stall_mchids)
   const meta = Object.assign({}, parseJson(body.meta, {}), typeof body.meta === 'object' && body.meta ? body.meta : {})
 
-  const organizationId = Math.max(0, Math.round(Number(body.organizationId || body.organization_id) || 0))
-  const frozenCent = Math.max(0, Math.round(Number(body.frozenCent || body.frozen_cent) || 0))
-  const consumedCent = Math.max(0, Math.round(Number(body.consumedCent || body.consumed_cent) || 0))
-  const existing = await q('SELECT id, organization_id, frozen_cent, consumed_cent, created_by FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
-  if (existing[0] && admin) rbac.assertOwnedRow(admin, existing[0], '批次')
+  const existing = await q(
+    'SELECT id, organization_id, frozen_cent, consumed_cent, created_by FROM wx_coupon_activity WHERE id=? LIMIT 1',
+    [id]
+  )
+  if (existing[0]) {
+    if (!admin) throw fail('未登录', 401)
+    rbac.assertOwnedRow(admin, existing[0], '活动')
+  }
+
+  // 公司隔离：B 端强制本公司；禁止通过编辑改写冻结/已核销（只走建批/核销/释放）
+  let organizationId = Math.max(0, Math.round(Number(body.organizationId || body.organization_id) || 0))
+  if (admin && !isOpsAdmin(admin)) {
+    const scope = rbac.resolveDataScope(admin)
+    organizationId = scope.organizationId
+  } else if (existing[0] && body.organizationId == null && body.organization_id == null) {
+    organizationId = Number(existing[0].organization_id) || 0
+  }
+  if (!organizationId) throw fail('活动必须归属公司')
+
+  const frozenCent = existing[0]
+    ? Number(existing[0].frozen_cent) || 0
+    : Math.max(0, Math.round(Number(body.frozenCent || body.frozen_cent) || 0))
+  const consumedCent = existing[0]
+    ? Number(existing[0].consumed_cent) || 0
+    : Math.max(0, Math.round(Number(body.consumedCent || body.consumed_cent) || 0))
   const createdBy = existing[0]
-    ? (Number(existing[0].created_by) || 0)
-    : (Number(body.createdBy || body.created_by || (admin && admin.id)) || 0)
+    ? Number(existing[0].created_by) || 0
+    : Number(body.createdBy || body.created_by || (admin && admin.id)) || 0
   const fields = [
     name,
     stockId,
-    existing[0] && body.organizationId == null && body.organization_id == null
-      ? (Number(existing[0].organization_id) || 0)
-      : organizationId,
+    organizationId,
     faceAmount,
     threshold,
     weight,
@@ -188,12 +209,8 @@ async function saveActivity(body = {}, admin = null) {
     Math.max(0, Math.round(Number(body.maxAmountByDay || body.max_amount_by_day) || 0)),
     Math.max(1, Math.round(Number(body.perUserLimit || body.per_user_limit) || 1)),
     Math.max(0, Math.round(Number(body.budgetFuseCent || body.budget_fuse_cent) || 0)),
-    body.frozenCent != null || body.frozen_cent != null
-      ? frozenCent
-      : (existing[0] ? Number(existing[0].frozen_cent) || 0 : frozenCent),
-    body.consumedCent != null || body.consumed_cent != null
-      ? consumedCent
-      : (existing[0] ? Number(existing[0].consumed_cent) || 0 : consumedCent),
+    frozenCent,
+    consumedCent,
     JSON.stringify(stalls),
     String(body.displayTitle || body.display_title || name).slice(0, 80),
     String(body.displayHint || body.display_hint || '').slice(0, 160),
@@ -233,9 +250,19 @@ async function saveActivity(body = {}, admin = null) {
   return mapActivity(rows[0])
 }
 
-async function removeActivity(id) {
+async function removeActivity(id, admin = null) {
   const aid = String(id || '').trim()
   if (!aid) throw fail('缺少活动 id')
+  const rows = await q(
+    'SELECT id, organization_id, created_by, frozen_cent FROM wx_coupon_activity WHERE id=? LIMIT 1',
+    [aid]
+  )
+  if (!rows[0]) throw fail('活动不存在')
+  if (!admin) throw fail('未登录', 401)
+  rbac.assertOwnedRow(admin, rows[0], '活动')
+  if ((Number(rows[0].frozen_cent) || 0) > 0 && !isOpsAdmin(admin)) {
+    throw fail('活动仍有预留预算，请先释放未用预留或联系运营后再删除')
+  }
   await q('DELETE FROM wx_coupon_activity WHERE id=?', [aid])
   return { ok: true }
 }
@@ -429,12 +456,23 @@ function pickByWeight(list) {
   return pool[pool.length - 1]
 }
 
+async function expireStalePendingReceives(openid, stockId) {
+  const staleBefore = Date.now() - 15 * 60 * 1000
+  await q(
+    `UPDATE wx_coupon_receive SET send_result='EXPIRED', raw_json=CONCAT(IFNULL(raw_json,''),'')
+     WHERE openid=? AND stock_id=? AND send_result IN ('PENDING','') AND receive_time<?`,
+    [openid, stockId, staleBefore]
+  )
+}
+
 async function userReceivedToday(openid, stockId) {
   const { start, end } = dayBounds()
+  // 仅 SUCCESS 计入今日已领；放弃插件弹窗的 PENDING 不占名额（超时自动 EXPIRED）
+  await expireStalePendingReceives(openid, stockId)
   const rows = await q(
     `SELECT COUNT(1) AS n FROM wx_coupon_receive
      WHERE openid=? AND stock_id=? AND receive_time>=? AND receive_time<=?
-       AND send_result IN ('SUCCESS','PENDING','')`,
+       AND send_result='SUCCESS'`,
     [openid, stockId, start, end]
   )
   return Number(rows[0] && rows[0].n) || 0
@@ -553,21 +591,26 @@ async function todayOffer(openid) {
  */
 async function prepareClaim(openid, body = {}) {
   if (!openid) throw fail('请先登录后再领取', 401)
-  // 扫活动码进入：若用户尚无渠道，自动归属到该活动所属公司
+  // 扫活动码进入：无渠道则绑定活动公司；已有错误渠道给出可行动提示
   const wantActivityId = String(body.activityId || body.activity_id || '').trim()
+  const fromQr = String(body.scene || '') === 'qr' || !!wantActivityId
   if (wantActivityId) {
     const wantRows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [wantActivityId])
     const wantAct = mapActivity(wantRows[0])
     if (wantAct && wantAct.organizationId) {
       const userOrgId0 = await userOrganizationId(openid)
       if (!userOrgId0) {
-        try {
-          const users = require('./users')
-          await users.bindChannel(openid, {
-            organizationId: wantAct.organizationId,
-            force: false
-          })
-        } catch (_) {}
+        const users = require('./users')
+        await users.bindChannel(openid, {
+          organizationId: wantAct.organizationId,
+          force: false
+        })
+      } else if (Number(userOrgId0) !== Number(wantAct.organizationId) && fromQr) {
+        return {
+          ok: false,
+          message: '当前账号已绑定其他市场渠道，请用未绑定过渠道的微信扫该公司领取码，或联系工作人员处理',
+          offer: await todayOffer(openid)
+        }
       }
     }
   }
@@ -596,6 +639,47 @@ async function prepareClaim(openid, body = {}) {
   const userOrgId = await userOrganizationId(openid)
   if (!userOrgId || Number(act.organizationId) !== userOrgId) {
     return { ok: false, message: '当前渠道无此优惠，请扫描该公司领取码进入', offer }
+  }
+
+  await expireStalePendingReceives(openid, act.stockId)
+  const pendingRows = await q(
+    `SELECT * FROM wx_coupon_receive
+     WHERE openid=? AND stock_id=? AND send_result='PENDING'
+     ORDER BY receive_time DESC LIMIT 1`,
+    [openid, act.stockId]
+  )
+  if (pendingRows[0] && pendingRows[0].out_request_no) {
+    const createMch = wxpay.createCouponMerchant()
+    const outRequestNo = pendingRows[0].out_request_no
+    const signed = wxpay.signSendCouponParams([
+      { stock_id: act.stockId, out_request_no: outRequestNo, create_coupon_merchant: createMch }
+    ])
+    return {
+      ok: true,
+      message: `可领取 ${act.faceYuan} 元券`,
+      reusedPending: true,
+      activity: {
+        id: act.id,
+        name: act.name,
+        stockId: act.stockId,
+        faceYuan: act.faceYuan,
+        thresholdYuan: act.thresholdYuan,
+        displayTitle: act.displayTitle,
+        displayHint: act.displayHint
+      },
+      outRequestNo,
+      send_coupon_merchant: signed.send_coupon_merchant,
+      sign: signed.sign,
+      send_coupon_params: [
+        {
+          stock_id: act.stockId,
+          out_request_no: outRequestNo,
+          create_coupon_merchant: createMch
+        }
+      ],
+      suggest_immediate_use: false,
+      offer
+    }
   }
 
   const outRequestNo = `ldd${todayYmd().replace(/-/g, '')}${crypto.randomBytes(8).toString('hex')}`.slice(0, 64)
@@ -779,10 +863,15 @@ async function ingestRedeems(items, source = 'notify') {
       const subsidy = Number(item.otherContribute) || 0
       const stockId = String(item.stockId || '')
       if (subsidy > 0 && stockId) {
-        try {
-          const acts = await q('SELECT id, organization_id, frozen_cent, consumed_cent FROM wx_coupon_activity WHERE stock_id=? LIMIT 1', [stockId])
-          const act = acts[0]
-          if (act && Number(act.organization_id)) {
+        const acts = await q(
+          'SELECT id, organization_id, frozen_cent, consumed_cent FROM wx_coupon_activity WHERE stock_id=? LIMIT 1',
+          [stockId]
+        )
+        const act = acts[0]
+        if (!act || !Number(act.organization_id)) {
+          console.error('[wx-coupon] redeem wallet skip: no activity/org for stock', stockId, id)
+        } else {
+          try {
             const orgWallet = require('./orgWallet')
             await orgWallet.consumeFromFrozen(act.organization_id, subsidy, id, '核销补贴 other_contribute')
             const nextFrozen = Math.max(0, (Number(act.frozen_cent) || 0) - subsidy)
@@ -791,8 +880,11 @@ async function ingestRedeems(items, source = 'notify') {
               'UPDATE wx_coupon_activity SET frozen_cent=?, consumed_cent=?, updated_at=? WHERE id=?',
               [nextFrozen, nextConsumed, Date.now(), act.id]
             )
+          } catch (walletErr) {
+            console.error('[wx-coupon] redeem wallet sync failed', id, walletErr && walletErr.message)
+            // 核销流水已幂等入库；钱包失败留给对账/人工，不吞没错误日志
           }
-        } catch (_) {}
+        }
       }
     } catch (err) {
       if (err && (err.code === 'ER_DUP_ENTRY' || String(err.message || '').indexOf('Duplicate') >= 0)) {
@@ -807,11 +899,26 @@ async function ingestRedeems(items, source = 'notify') {
 }
 
 /** 营销事件核销回调。openid 缺失时用领券流水回填，保证能统计实际使用人数。 */
-async function handlePayNotify(body) {
+async function handlePayNotify(body, headers = {}) {
+  // 最小防护：要求微信回调头 + 加密 resource（解密需 APIv3 密钥，无法伪造密文）
+  const sig = String(headers['wechatpay-signature'] || headers['Wechatpay-Signature'] || '')
+  const ts = String(headers['wechatpay-timestamp'] || headers['Wechatpay-Timestamp'] || '')
+  const nonce = String(headers['wechatpay-nonce'] || headers['Wechatpay-Nonce'] || '')
+  const hasCipher = !!(body && body.resource && body.resource.ciphertext)
+  if (!hasCipher) {
+    throw fail('核销回调缺少加密资源，已拒绝', 400)
+  }
+  if (!sig || !ts || !nonce) {
+    throw fail('核销回调缺少微信签名头，已拒绝', 401)
+  }
   const redeems = wxpay.extractCouponRedeems(body)
   if (!redeems.length) return { ok: true, inserted: 0, skipped: 0, message: '无代金券核销明细' }
   const stocks = new Set((await listActivities()).list.map((a) => a.stockId).filter(Boolean))
-  const filtered = redeems.filter((item) => !item.stockId || stocks.has(item.stockId) || stocks.size === 0)
+  if (!stocks.size) {
+    console.error('[wx-coupon] notify rejected: no mapped activities')
+    return { ok: false, inserted: 0, skipped: redeems.length, message: '系统未配置活动映射，已拒绝入账' }
+  }
+  const filtered = redeems.filter((item) => item.stockId && stocks.has(item.stockId))
   for (const item of filtered) {
     if (item.openid || !item.couponId) continue
     const rows = await q(

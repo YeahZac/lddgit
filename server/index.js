@@ -435,11 +435,11 @@ async function handleConsole(req, res, url) {
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/activities') {
-    send(res, 200, { code: 0, data: { activity: await wxCoupons.saveActivity(await readBody(req)) } })
+    send(res, 200, { code: 0, data: { activity: await wxCoupons.saveActivity(await readBody(req), admin) } })
     return true
   }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/activities/remove') {
-    send(res, 200, { code: 0, data: await wxCoupons.removeActivity((await readBody(req)).id) })
+    send(res, 200, { code: 0, data: await wxCoupons.removeActivity((await readBody(req)).id, admin) })
     return true
   }
   if (req.method === 'GET' && (url === '/api/admin/bend-merchants' || url === '/api/admin/wx-coupons/merchants')) {
@@ -635,11 +635,15 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && (url === '/api/wxpay/notify' || url === '/api/wx-coupons/notify')) {
     try {
       const body = await readBody(req, 1024 * 1024)
-      const result = await wxCoupons.handlePayNotify(body)
+      const result = await wxCoupons.handlePayNotify(body, req.headers || {})
       send(res, 200, { code: 'SUCCESS', message: '成功', data: result })
     } catch (err) {
       console.error(err)
-      send(res, 500, { code: 'FAIL', message: err.message || '处理失败' })
+      const status = err.status || 500
+      send(res, status >= 400 && status < 600 ? status : 500, {
+        code: 'FAIL',
+        message: err.message || '处理失败'
+      })
     }
     return
   }
