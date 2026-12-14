@@ -965,7 +965,6 @@
         <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div></td>
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
         <td>
-          <div class="hint">开票：${field(item.invoiceStatusLabel || (item.invoiceNeeded ? '待开票' : '不开票'))}${item.invoiceNo ? ` · ${field(item.invoiceNo)}` : ''}</div>
           ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}
           ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
           ${item.status === 'pending' ? '<div class="hint">等待平台在「充值审批」处理</div>' : ''}
@@ -980,13 +979,11 @@
         <td>${field(item.remark || item.refType)}</td>
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
       </tr>`).join('')
-    const tax = payee.tax || {}
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
         <p><strong>分工：</strong>B 端对公打款 → 海川众核收款入本地钱包 → 用于给用户发优惠券；平台管理员在「充值审批」核验到账。微信运营账户需另行充值。</p>
         <p><strong>到账定义：</strong>${field(payee.note || '')}</p>
-        <p><strong>税务口径（产品边界，非税务意见）：</strong>${field(tax.summary || '本笔为预付营销款；是否开票、何时确认收入以合同与财务为准。开票方一般为收款主体海川众核，收票方为 B 端。')}</p>
-        <p class="hint" style="margin:6px 0 0">系统只做开票申请与状态留痕，不代替开票或报税。${showAll ? '当前为全部公司汇总；切换公司可看单户余额与流水。' : ''}</p>
+        ${showAll ? '<p class="hint" style="margin:6px 0 0">当前为全部公司汇总；切换公司可看单户余额与流水。</p>' : ''}
       </div>
       <div class="tools">
         ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect}</select>` : ''}
@@ -1040,7 +1037,6 @@
         <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div>
           ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}</td>
         <td>
-          <div class="hint">开票：${field(item.invoiceStatusLabel || '—')}${item.invoiceNeeded && item.invoiceTitle ? ` · ${field(item.invoiceTitle)}` : ''}</div>
           ${item.status === 'credited' ? `<div class="hint">到账：${item.fundsArrived ? '是' : '否'} · 券已充：${item.wxCouponTopped ? '是' : '否'}</div>` : ''}
           ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
           ${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
@@ -1054,9 +1050,8 @@
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
-        <p>按公司审批：确认<strong>是否到账</strong>、<strong>微信运营账户是否已充值</strong>，并处理<strong>开票状态</strong>（开票方海川众核 → 收票方 B 端）。仅到账可入本地钱包。</p>
+        <p>按公司审批：确认<strong>是否到账</strong>、<strong>微信运营账户是否已充值</strong>。仅到账可入本地钱包。</p>
         <p class="hint" style="margin:6px 0 0">户名 ${field((data.payee||{}).accountName)} · ${(data.payee||{}).bankName} · ${(data.payee||{}).bankAccount}</p>
-        <p class="hint" style="margin:6px 0 0">${field(((data.payee||{}).tax||{}).summary || '')}</p>
       </div>
       <div class="tools">
         <select id="walletApproveOrgFilter" class="field" style="width:auto;min-width:160px">${orgSelect}</select>
@@ -1889,17 +1884,10 @@
       let meta = { orgId: '', orgs: [], payee: {} }
       try { meta = JSON.parse(document.getElementById('walletMeta').innerHTML) } catch (_) {}
       const orgOpts = (meta.orgs || []).map((o) => `<option value="${o.id}" ${String(meta.orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
-      const orgInfo = meta.organization || {}
-      const tax = (meta.payee && meta.payee.tax) || {}
       openModal(`<div class="modal wide"><header><h2>发起充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">对公打到<strong>海川众核</strong>收款户，附言填识别码。本笔是预付营销款，用于给用户发优惠券；审批到账后入本地钱包。</p>
+          <p class="hint">对公打到<strong>海川众核</strong>收款户，附言填识别码。本笔用于给用户发优惠券；审批到账后入本地钱包。</p>
           <p class="hint">户名 ${field((meta.payee||{}).accountName)} · ${(meta.payee||{}).bankName} · ${(meta.payee||{}).bankAccount}</p>
-          <div class="panel" style="margin:10px 0;padding:10px 12px">
-            <strong>开票说明</strong>
-            <p class="hint" style="margin:6px 0 0">${field(tax.summary || '')}</p>
-            <p class="hint" style="margin:4px 0 0">开票方：海川众核（收款主体） · 收票方：贵司（抬头 ${field(orgInfo.invoiceTitle || '未填写')} / 税号 ${field(orgInfo.taxNo || '未填写')}）</p>
-          </div>
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司</label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
           <label>金额（元）</label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
           <label>付款户名</label><input id="rcPayer" class="field" />
@@ -1909,10 +1897,6 @@
             <div class="img-actions"><button class="ghost" type="button" id="rcUploadReceipt">上传回单</button></div>
             <input type="hidden" id="rcReceipt" value="" />
           </div>
-          <label class="check-pill" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0">
-            <input id="rcInvoice" type="checkbox" style="width:auto;margin-top:3px" />
-            <span>需要海川众核开具发票（不另收服务费时仍可能按合同开票；勾选后财务按抬头处理，系统不自动开票）</span>
-          </label>
           <label>备注</label><input id="rcRemark" class="field" />
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitApplyRecharge">提交申请</button></footer></div>`)
@@ -1945,7 +1929,6 @@
         amountYuan: Number(document.getElementById('rcAmount').value),
         payerName: document.getElementById('rcPayer').value,
         receiptPath: document.getElementById('rcReceipt').value,
-        invoiceNeeded: document.getElementById('rcInvoice').checked,
         remark: document.getElementById('rcRemark').value
       }).then((data) => {
         closeModal()
@@ -1958,26 +1941,14 @@
       let meta = { list: [] }
       try { meta = JSON.parse(document.getElementById('approveMeta').innerHTML) } catch (_) {}
       const cur = (meta.list || []).find((item) => String(item.id) === String(t.dataset.openApprove)) || {}
-      const invDefault = cur.invoiceNeeded
-        ? (cur.invoiceStatus === 'issued' ? 'issued' : 'requested')
-        : (cur.invoiceStatus === 'waived' ? 'waived' : 'none')
       openModal(`<div class="modal wide"><header><h2>审批充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <p><strong>公司</strong> ${field(cur.organizationName || cur.organizationId || '—')}</p>
           <p class="hint">识别码 ${field(cur.remittanceCode)} · 申请 ¥ ${Number(cur.amountYuan || 0).toFixed(2)}</p>
-          <p class="hint">收票信息：抬头 ${field(cur.invoiceTitle || '未填')} · 税号 ${field(cur.taxNo || '未填')} · 申请人${cur.invoiceNeeded ? '需要开票' : '未申请开票'}</p>
           <label>是否到账 <em>*</em></label>
           <select id="apFunds" class="field"><option value="1">是，已到海川众核对公账户</option><option value="0">否，未到账</option></select>
           <label>优惠券/微信运营账户是否已充值 <em>*</em></label>
           <select id="apWxTop" class="field"><option value="0">否（本地入账后仍需另行充微信）</option><option value="1">是，商户平台运营账户已充值</option></select>
-          <label>开票状态</label>
-          <select id="apInvoiceStatus" class="field">
-            <option value="none" ${invDefault==='none'?'selected':''}>不开票</option>
-            <option value="requested" ${invDefault==='requested'?'selected':''}>待开票（财务处理中）</option>
-            <option value="issued" ${invDefault==='issued'?'selected':''}>已开票</option>
-            <option value="waived" ${invDefault==='waived'?'selected':''}>暂缓/合同约定本笔不开</option>
-          </select>
-          <label>发票号（已开票时必填）</label><input id="apInvoiceNo" class="field" value="${field(cur.invoiceNo || '')}" />
           <label>银行流水号 / 回单号</label><input id="apSerial" class="field" value="${field(cur.bankSerial || '')}" placeholder="与回单二选一必填" />
           <label>实到金额（元）</label><input id="apAmount" class="field" type="number" min="0.01" step="0.01" value="${Number(cur.amountYuan || 0)}" />
           <label>付款户名</label><input id="apPayer" class="field" value="${field(cur.payerName || '')}" />
@@ -2001,8 +1972,6 @@
         id: t.dataset.id,
         fundsArrived: true,
         wxCouponTopped: document.getElementById('apWxTop').value === '1',
-        invoiceStatus: document.getElementById('apInvoiceStatus').value,
-        invoiceNo: document.getElementById('apInvoiceNo').value,
         bankSerial: document.getElementById('apSerial').value,
         arrivedAmountYuan: Number(document.getElementById('apAmount').value),
         payerName: document.getElementById('apPayer').value,

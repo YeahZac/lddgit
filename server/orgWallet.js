@@ -33,28 +33,12 @@ function centToYuan(cent) {
   return (Number(cent) || 0) / 100
 }
 
-function taxGuide() {
-  return {
-    model: 'prepaid_coupon',
-    issuer: '深圳市海川众核科技有限公司',
-    summary: 'B 端打款给海川众核，用于向 C 端发优惠券补贴；本产品路径不另收服务费。收款记预付营销款，不等于即时确认收入。',
-    points: [
-      '两套钱：B→海川对公户（商务预付/本地钱包）；海川→微信运营账户（营销制券）。',
-      '是否开票、开票品目与确认收入时点（充值时 / 核销消耗时）以合同与财务制度为准，系统只留痕。',
-      '常见安排：开票方=收款主体海川众核；收票方=B 端公司（用其发票抬头/税号）。',
-      '「不另收服务费」不等于「一定不能开票」；也不等于「必须全额按收入开票」。由财务认定。',
-      '用户核销时的 other_contribute 是微信侧营销成本结算口径，供成本对账，不替代税务申报。'
-    ]
-  }
-}
-
 function platformPayee() {
   return {
     accountName: String(process.env.PLATFORM_BANK_ACCOUNT_NAME || process.env.PLATFORM_PAYEE_NAME || '深圳市海川众核科技有限公司').trim(),
     bankName: String(process.env.PLATFORM_BANK_NAME || '上海浦东发展银行 深圳景田支行').trim(),
     bankAccount: String(process.env.PLATFORM_BANK_ACCOUNT || '79050078801000000892').trim(),
-    note: '到账指转入平台签约主体（海川众核）对公账户，不是 B 公司自己的账户，也不等于微信运营账户已充值。',
-    tax: taxGuide()
+    note: '到账指转入平台签约主体（海川众核）对公账户，不是 B 公司自己的账户，也不等于微信运营账户已充值。'
   }
 }
 
@@ -218,16 +202,14 @@ async function getWallet(admin, query = {}) {
   const orgId = await resolveOrgId(admin, query)
   await assertOrgAccess(admin, orgId)
   const wallet = await ensureWallet(orgId)
-  const orgRows = await q('SELECT id, name, code, invoice_title, tax_no FROM cms_organization WHERE id=? LIMIT 1', [orgId])
+  const orgRows = await q('SELECT id, name, code FROM cms_organization WHERE id=? LIMIT 1', [orgId])
   return {
     wallet,
     organization: orgRows[0]
       ? {
           id: Number(orgRows[0].id),
           name: orgRows[0].name,
-          code: orgRows[0].code,
-          invoiceTitle: orgRows[0].invoice_title || '',
-          taxNo: orgRows[0].tax_no || ''
+          code: orgRows[0].code
         }
       : null,
     allCompanies: false,
@@ -305,18 +287,13 @@ async function applyRecharge(body, admin) {
   const amountCent = yuanToCent(body.amountYuan != null ? body.amountYuan : body.amount)
   if (amountCent < 100) throw fail('充值金额至少 1 元')
   if (amountCent > 100000000) throw fail('单笔充值过大')
-  const orgRows = await q('SELECT code, name, invoice_title, tax_no FROM cms_organization WHERE id=? LIMIT 1', [orgId])
+  const orgRows = await q('SELECT code, name FROM cms_organization WHERE id=? LIMIT 1', [orgId])
   if (!orgRows[0]) throw fail('公司不存在')
-  const invoiceNeeded = body.invoiceNeeded === true || body.invoice_needed === true
-  if (invoiceNeeded && !String(orgRows[0].invoice_title || '').trim()) {
-    throw fail('需要开票时请先在公司资料填写发票抬头（系统设置 / B端公司维护）')
-  }
   const code = String(orgRows[0].code || 'org').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toUpperCase() || 'ORG'
   const remittanceCode = `LDD${code}${Date.now().toString(36).toUpperCase().slice(-6)}`
   const now = Date.now()
   const id = `rc_${crypto.randomBytes(6).toString('hex')}`
   const receiptPath = String(body.receiptPath || body.receipt_path || '').trim().slice(0, 512)
-  const invoiceStatus = invoiceNeeded ? 'requested' : 'none'
   await q(
     `INSERT INTO cms_org_recharge
      (id, organization_id, amount_cent, remittance_code, status, receipt_path, bank_serial, payer_name,
@@ -330,9 +307,9 @@ async function applyRecharge(body, admin) {
       receiptPath,
       String(body.bankSerial || '').trim().slice(0, 80),
       String(body.payerName || '').trim().slice(0, 80),
-      invoiceNeeded ? 1 : 0,
-      String(body.invoiceNo || '').trim().slice(0, 64),
-      invoiceStatus,
+      0,
+      '',
+      'none',
       Number(admin && admin.id) || 0,
       String(body.remark || '').trim().slice(0, 255),
       now,
@@ -340,7 +317,7 @@ async function applyRecharge(body, admin) {
     ]
   )
   const rows = await q(
-    `SELECT r.*, o.name AS organization_name, o.invoice_title, o.tax_no
+    `SELECT r.*, o.name AS organization_name
      FROM cms_org_recharge r LEFT JOIN cms_organization o ON o.id=r.organization_id WHERE r.id=? LIMIT 1`,
     [id]
   )
@@ -348,7 +325,7 @@ async function applyRecharge(body, admin) {
     recharge: mapRecharge(rows[0], rows[0].organization_name || ''),
     organizationName: orgRows[0].name,
     payee: platformPayee(),
-    tip: `请对公转账 ${centToYuan(amountCent).toFixed(2)} 元到海川众核对公户，附言填识别码 ${remittanceCode}。到账审批通过后入本地钱包；开票由海川按合同办理（系统只记申请状态）。`
+    tip: `请对公转账 ${centToYuan(amountCent).toFixed(2)} 元到海川众核对公户，附言填识别码 ${remittanceCode}。到账审批通过后入本地钱包。`
   }
 }
 
@@ -381,20 +358,10 @@ async function confirmRecharge(body, admin) {
   const payerName = String(body.payerName != null ? body.payerName : row.payer_name || '').trim().slice(0, 80)
   const arrivedAt = body.arrivedAt ? Number(body.arrivedAt) : Date.now()
   const now = Date.now()
-  const invoiceNeeded = !!Number(row.invoice_needed)
-  let invoiceStatus = String(body.invoiceStatus || body.invoice_status || row.invoice_status || 'none').trim()
-  if (!['none', 'requested', 'issued', 'waived'].includes(invoiceStatus)) {
-    invoiceStatus = invoiceNeeded ? 'requested' : 'none'
-  }
-  const invoiceNo = String(body.invoiceNo != null ? body.invoiceNo : row.invoice_no || '').trim().slice(0, 64)
-  if (invoiceStatus === 'issued' && !invoiceNo) throw fail('标记已开票时请填写发票号')
-  if (invoiceNeeded && invoiceStatus === 'none') invoiceStatus = 'requested'
-
   const remarkParts = [
     String(body.remark != null ? body.remark : row.remark || '').trim(),
     `到账：是`,
-    `优惠券/微信运营账户已充值：${wxCouponTopped ? '是' : '否'}`,
-    `开票：${invoiceStatus}`
+    `优惠券/微信运营账户已充值：${wxCouponTopped ? '是' : '否'}`
   ].filter(Boolean)
 
   await db.withConnection(async (conn) => {
@@ -406,7 +373,7 @@ async function confirmRecharge(body, admin) {
         `UPDATE cms_org_recharge SET status='credited', bank_serial=?, receipt_path=?, payer_name=?,
          arrived_at=?, arrived_amount_cent=?, funds_arrived=1, wx_coupon_topped=?,
          confirmed_by=?, confirmed_at=?,
-         invoice_status=?, invoice_no=?, remark=?, updated_at=? WHERE id=?`,
+         invoice_status='none', invoice_no='', invoice_needed=0, remark=?, updated_at=? WHERE id=?`,
         [
           bankSerial,
           receiptPath,
@@ -416,8 +383,6 @@ async function confirmRecharge(body, admin) {
           wxCouponTopped ? 1 : 0,
           Number(admin.id) || 0,
           now,
-          invoiceStatus,
-          invoiceNo,
           remarkParts.join('；').slice(0, 255),
           now,
           id
