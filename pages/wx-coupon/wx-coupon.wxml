@@ -67,7 +67,7 @@
         >
           <view class="ticket-notch ticket-notch-top"></view>
           <view class="ticket-notch ticket-notch-bottom"></view>
-          <view class="ticket-ribbon">{{item.soldOut ? '已领完' : (item.canDraw ? '点击领取' : (item.reason === '今日已领过' ? '已领取' : (item.reason && item.reason.indexOf('即将开始') === 0 ? '即将开始' : (item.reason === '批次已过期' ? '已过期' : '暂不可领'))))}}</view>
+          <view class="ticket-ribbon">{{item.soldOut ? '已领完' : (item.canDraw ? '点击领取' : (item.reason === '已领取' || item.reason === '今日已领过' ? '已领取' : (item.reason && item.reason.indexOf('即将开始') === 0 ? '即将开始' : (item.reason === '批次已过期' ? '已过期' : '暂不可领'))))}}</view>
           <view class="ticket-left">
             <text class="ticket-badge">现金</text>
             <view class="ticket-face">
@@ -98,7 +98,7 @@
           <text class="mine-name">{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
           <text class="muted" style="display:block;margin-top:4rpx">{{item.redeemTip || ('满 ' + item.thresholdYuan + ' 元自动抵扣')}}</text>
         </view>
-        <text class="muted mine-time">{{item.receiveText}}</text>
+        <text class="muted mine-time" wx:if="{{item.receiveText}}">{{item.receiveText}}</text>
       </view>
     </view>
 

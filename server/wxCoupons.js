@@ -594,6 +594,37 @@ async function userReceivedToday(openid, stockId) {
   return Number(rows[0] && rows[0].n) || 0
 }
 
+/** 同一微信用户 + 同一批次：历史成功领取次数（终身限领） */
+async function userReceivedStock(openid, stockId) {
+  const oid = String(openid || '').trim()
+  const sid = String(stockId || '').trim()
+  if (!oid || !sid) return 0
+  await expireStalePendingReceives(oid, sid)
+  const rows = await q(
+    `SELECT COUNT(1) AS n FROM wx_coupon_receive
+     WHERE openid=? AND stock_id=? AND send_result='SUCCESS'`,
+    [oid, sid]
+  )
+  return Number(rows[0] && rows[0].n) || 0
+}
+
+function formatShanghaiTime(ms) {
+  const n = Number(ms) || 0
+  if (!n) return ''
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  })
+  const p = Object.fromEntries(fmt.formatToParts(new Date(n)).map((part) => [part.type, part.value]))
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`
+}
+
 /** 批次累计成功领取数（用于判断是否发完） */
 async function stockClaimedTotal(stockId) {
   const id = String(stockId || '').trim()
@@ -727,8 +758,10 @@ async function todayOffer(openid) {
     const ended = act.window === 'ended'
     // 已过期超过 2 天的批次不再占领券页；刚过期仍展示原因
     if (ended && endAt > 0 && now - endAt > 2 * 24 * 60 * 60 * 1000) continue
-    const got = openid ? await userReceivedToday(openid, act.stockId) : 0
-    const hitLimit = got >= (act.perUserLimit || 1)
+    // 同一 openid + stock_id 终身限领（默认 1 次）；不再按「自然日」重置
+    const got = openid ? await userReceivedStock(openid, act.stockId) : 0
+    const perUser = Math.max(1, Number(act.perUserLimit) || 1)
+    const hitLimit = got >= perUser
     const claimedTotal = await stockClaimedTotal(act.stockId)
     const soldOut = fused || stockSoldOut(act, claimedTotal)
     const wxRunning = String(act.wxStatus || '').toLowerCase() === 'running'
@@ -739,7 +772,7 @@ async function todayOffer(openid) {
     else if (notStarted) {
       const mins = Math.max(1, Math.ceil((beginAt - now) / 60000))
       reason = mins <= 60 ? `即将开始（约 ${mins} 分钟）` : '即将开始'
-    } else if (hitLimit) reason = '今日已领过'
+    } else if (hitLimit) reason = '已领取'
     else if (act.status === 'off') reason = '活动已停用'
     else if (!wxRunning) reason = '批次未在运行'
     tiers.push({
@@ -853,6 +886,11 @@ async function prepareClaim(openid, body = {}) {
   if (act.status === 'off') return { ok: false, message: '活动已停用，暂不可领取' }
   if (!act.canIssue) {
     return { ok: false, message: '该活动暂不可领（未启用、未到可用时间或微信未运营）', offer }
+  }
+  const already = await userReceivedStock(openid, act.stockId)
+  const perUser = Math.max(1, Number(act.perUserLimit) || 1)
+  if (already >= perUser) {
+    return { ok: false, message: '您已领取过该优惠券', offer: await todayOffer(openid) }
   }
   const userOrgId = await userOrganizationId(openid)
   if (!userOrgId || Number(act.organizationId) !== userOrgId) {
@@ -1029,6 +1067,15 @@ async function myReceives(openid) {
      ORDER BY r.receive_time DESC LIMIT 50`,
     [openid]
   )
+  // 同一批次只展示最近一次成功领取，避免历史重复记录刷屏
+  const seenStock = new Set()
+  const deduped = []
+  for (const row of rows) {
+    const sid = String(row.stock_id || '')
+    if (sid && seenStock.has(sid)) continue
+    if (sid) seenStock.add(sid)
+    deduped.push(row)
+  }
   return {
     // 官方：商户不能主动核销；付款码被扫时系统自动选最优券抵扣
     redeemGuide: {
@@ -1040,7 +1087,7 @@ async function myReceives(openid) {
         '须用领券的同一微信账号付款；每笔仅用 1 张'
       ]
     },
-    list: rows.map((row) => ({
+    list: deduped.map((row) => ({
       id: row.id,
       couponId: row.coupon_id,
       stockId: row.stock_id,
@@ -1048,6 +1095,7 @@ async function myReceives(openid) {
       thresholdYuan: (Number(row.threshold) || 0) / 100,
       name: row.display_title || row.activity_name || '',
       receiveTime: Number(row.receive_time) || 0,
+      receiveText: formatShanghaiTime(row.receive_time),
       effectiveTime: Number(row.effective_time) || 0,
       expireTime: Number(row.expire_time) || 0,
       scene: row.scene || '',

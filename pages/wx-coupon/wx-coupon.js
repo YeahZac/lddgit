@@ -30,6 +30,27 @@ function parseActivityId(options) {
   return parts.a || parts.act || ''
 }
 
+function formatReceiveTime(ms) {
+  const n = Number(ms) || 0
+  if (!n) return ''
+  const d = new Date(n)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (x) => (x < 10 ? '0' + x : '' + x)
+  return (
+    d.getFullYear() +
+    '-' +
+    pad(d.getMonth() + 1) +
+    '-' +
+    pad(d.getDate()) +
+    ' ' +
+    pad(d.getHours()) +
+    ':' +
+    pad(d.getMinutes()) +
+    ':' +
+    pad(d.getSeconds())
+  )
+}
+
 Page({
   data: {
     title: '领取优惠券',
@@ -233,7 +254,7 @@ Page({
         const mineBody = take(await remote.invoke('/api/wx-coupons/mine', 'GET'))
         mine = (mineBody.list || []).map((item) =>
           Object.assign({}, item, {
-            receiveText: item.receiveTime ? new Date(item.receiveTime).toLocaleString() : ''
+            receiveText: item.receiveText || formatReceiveTime(item.receiveTime) || ''
           })
         )
       } catch (_) {}
