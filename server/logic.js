@@ -370,6 +370,37 @@ async function saveProfile(openid, partial, ctx = {}) {
   }, ctx.origin || '')
 }
 
+/**
+ * 官方稳妥链：客户端先 /api/steps/prepare 落库 session_key，再 getWeRunData，再本接口解密。
+ * 兼容旧客户端：同请求带 loginCode 时，仅当库内 key 解不开才刷新。
+ */
+async function prepareStepsSession(openid, body = {}) {
+  const loginCode = String(body.loginCode || body.code || body.js_code || '').trim()
+  if (!loginCode) {
+    const err = new Error('缺少微信登录 code')
+    err.status = 400
+    throw err
+  }
+  const session = await auth.code2Session(loginCode)
+  if (!session.sessionKey) {
+    const err = new Error('未拿到 session_key，请重试')
+    err.status = 400
+    throw err
+  }
+  if (session.openid && session.openid !== openid) {
+    const err = new Error('登录态与当前用户不一致，请重新登录')
+    err.status = 401
+    throw err
+  }
+  await db.withConnection(async (conn) => {
+    await conn.query('UPDATE users SET session_key=? WHERE openid=?', [
+      session.sessionKey.slice(0, 128),
+      openid
+    ])
+  })
+  return { ok: true, prepared: true }
+}
+
 async function syncSteps(openid, body = {}, ctx = {}) {
   return run(openid, async (conn) => {
     const today = ymd(new Date())
@@ -382,8 +413,29 @@ async function syncSteps(openid, body = {}, ctx = {}) {
     if (!encryptedData || !iv) {
       return { ok: false, message: '请授权微信运动后同步真实步数' }
     }
-    let sessionKey = ''
-    if (loginCode) {
+
+    const userRows = rows(
+      await conn.query('SELECT session_key FROM users WHERE openid=? LIMIT 1', [openid])
+    )
+    let sessionKey = String((userRows[0] && userRows[0].session_key) || '')
+
+    const tryDecrypt = (key) => {
+      const payload = wxcrypto.decryptOpenData(key, encryptedData, iv)
+      return wxcrypto.todayStepFromWeRun(payload)
+    }
+
+    let decrypted = false
+    if (sessionKey) {
+      try {
+        count = tryDecrypt(sessionKey)
+        decrypted = true
+      } catch (_) {
+        decrypted = false
+      }
+    }
+
+    // 旧客户端或 prepare 未成功：带 code 时仅在解不开时刷新 key（对齐全民优享）
+    if (!decrypted && loginCode) {
       try {
         const session = await auth.code2Session(loginCode)
         sessionKey = session.sessionKey || ''
@@ -392,25 +444,23 @@ async function syncSteps(openid, body = {}, ctx = {}) {
             sessionKey.slice(0, 128),
             openid
           ])
+          count = tryDecrypt(sessionKey)
+          decrypted = true
         }
       } catch (err) {
-        return { ok: false, message: (err && err.message) || '登录态刷新失败，请重试' }
+        return {
+          ok: false,
+          message: (err && err.message) || '登录态刷新失败，请重试',
+          needRelogin: true
+        }
       }
     }
-    if (!sessionKey) {
-      const userRows = rows(
-        await conn.query('SELECT session_key FROM users WHERE openid=? LIMIT 1', [openid])
-      )
-      sessionKey = String((userRows[0] && userRows[0].session_key) || '')
-    }
-    if (!sessionKey) {
-      return { ok: false, message: '请先手机号登录后再同步微信运动' }
-    }
-    try {
-      const payload = wxcrypto.decryptOpenData(sessionKey, encryptedData, iv)
-      count = wxcrypto.todayStepFromWeRun(payload)
-    } catch (err) {
-      return { ok: false, message: (err && err.message) || '步数解密失败，请重新授权同步' }
+
+    if (!decrypted) {
+      if (!sessionKey) {
+        return { ok: false, message: '请先手机号登录后再同步微信运动', needRelogin: true }
+      }
+      return { ok: false, message: '步数解密失败，请重新点「授权同步」', needRelogin: true }
     }
 
     const existing = rows(await conn.query('SELECT * FROM user_steps WHERE openid = ? LIMIT 1', [openid]))[0]
@@ -434,7 +484,7 @@ async function syncSteps(openid, body = {}, ctx = {}) {
          updated_at=VALUES(updated_at)`,
       [openid, today, count, JSON.stringify(claimed), Date.now()]
     )
-    return { ok: true, count, date: today, source: encryptedData ? 'werun' : 'client' }
+    return { ok: true, count, date: today, source: 'werun' }
   }, ctx.origin || '')
 }
 
@@ -601,6 +651,7 @@ module.exports = {
   savePost,
   toggleLike,
   removePost,
+  prepareStepsSession,
   syncSteps,
   claimSteps
 }

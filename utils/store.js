@@ -574,11 +574,11 @@ function stepsView(data) {
 async function setSteps(count, source, extra) {
   const data = read()
   const state = todaySteps(data)
+  // 官方链：prepare 已落库 session_key，sync 只传密文（勿再带会顶掉 key 的 loginCode）
   const payload = {
     count: Math.max(0, Number(count) || 0),
     encryptedData: extra && extra.encryptedData,
-    iv: extra && extra.iv,
-    loginCode: extra && extra.loginCode
+    iv: extra && extra.iv
   }
   if (remote.enabled()) {
     try {

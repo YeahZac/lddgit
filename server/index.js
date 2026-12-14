@@ -39,6 +39,7 @@ const routes = {
   'POST /api/wx-coupons/prepare': (openid, body) => wxCoupons.prepareClaim(openid, body),
   'POST /api/wx-coupons/confirm': (openid, body) => wxCoupons.confirmClaim(openid, body),
   'GET /api/wx-coupons/mine': (openid) => wxCoupons.myReceives(openid),
+  'POST /api/steps/prepare': (openid, body) => logic.prepareStepsSession(openid, body),
   'POST /api/steps/sync': (openid, body, ctx) => logic.syncSteps(openid, body, ctx),
   'POST /api/steps/claim': (openid, body, ctx) => logic.claimSteps(openid, body, ctx)
 }
@@ -516,6 +517,12 @@ async function handleConsole(req, res, url) {
     })
     return true
   }
+  if (req.method === 'GET' && url.startsWith('/api/admin/wx-coupons/diagnose')) {
+    const u = new URL(req.url, 'http://localhost')
+    const id = u.searchParams.get('id') || u.searchParams.get('activityId') || ''
+    send(res, 200, { code: 0, data: await wxCoupons.diagnoseRedeem(id) })
+    return true
+  }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/activity-qrcode') {
     const body = await readBody(req)
     send(res, 200, {
@@ -707,6 +714,8 @@ const server = http.createServer(async (req, res) => {
     'POST /api/exchange',
     'POST /api/wx-coupons/prepare',
     'POST /api/wx-coupons/confirm',
+    'POST /api/steps/prepare',
+    'POST /api/steps/sync',
     'POST /api/steps/claim',
     'POST /api/bend-coupons/claim'
   ])

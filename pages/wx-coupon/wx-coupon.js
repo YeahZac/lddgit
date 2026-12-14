@@ -429,7 +429,13 @@ Page({
     }
     const ok = pluginOk && (serverOk || !serverMsg)
     if (ok) {
-      wx.showToast({ title: '领取成功', icon: 'success' })
+      wx.showModal({
+        title: '已领到卡包',
+        content:
+          '付款时微信会按规则自动抵扣，一般无需手动选券。\n\n请用本微信账号，到已登记档口扫「微信支付商家收款码」付款，且订单金额须满券门槛。',
+        showCancel: false,
+        confirmText: '知道了'
+      })
     } else if (serverMsg) {
       wx.showToast({ title: serverMsg, icon: 'none' })
     } else {

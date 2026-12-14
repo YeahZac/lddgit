@@ -243,25 +243,27 @@ Page({
 
     let saved = await store.setSteps(result.count || 0, result.source, {
       encryptedData: result.encryptedData,
-      iv: result.iv,
-      loginCode: result.loginCode
+      iv: result.iv
     })
-    // 解密失败：整链再拉一次（新 loginCode + 新密文）
-    if (saved && saved.ok === false && /解密|session_key|无效/i.test(String(saved.message || ''))) {
+    // 解密失败：整链再拉一次（prepare 新 key + 新密文）
+    if (
+      saved &&
+      saved.ok === false &&
+      (/解密|session_key|无效|重新|会话/i.test(String(saved.message || '')) || saved.needRelogin)
+    ) {
       const again = await werun.syncSteps({ force: false })
       if (again && (again.ok || again.encrypted)) {
         saved = await store.setSteps(again.count || 0, again.source, {
           encryptedData: again.encryptedData,
-          iv: again.iv,
-          loginCode: again.loginCode
+          iv: again.iv
         })
       }
     }
     if (saved && saved.ok === false) {
       let tip = saved.message || '同步失败'
       if (/解密|session/i.test(tip)) {
-        tip = '步数解密失败，请退出小程序重进或重新登录后再同步'
-      } else if (werun.isIOS && werun.isIOS() && /没有读到|0/.test(tip)) {
+        tip = '步数解密失败，请退出小程序重进后点「授权同步」'
+      } else if (werun.isIOS && werun.isIOS() && /没有读到|0|健康/.test(tip)) {
         tip = '未读到步数。请确认微信运动有今日数据，且系统「健康」已允许微信读取步数'
       }
       this.setData({

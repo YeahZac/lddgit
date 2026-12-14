@@ -939,6 +939,7 @@
             ? `<button class="primary" type="button" data-wx-act-activate="${field(item.id)}">激活投放</button>`
             : ''}
           <button class="ghost" type="button" data-wx-act-qr="${field(item.id)}">领取码</button>
+          <button class="ghost" type="button" data-wx-act-diagnose="${field(item.id)}">核销自查</button>
           <button class="ghost" type="button" data-wx-act-toggle="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">${item.status === 'off' ? '启用' : '停用'}</button>
           <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
           ${(item.frozenCent || 0) > 0
@@ -1012,6 +1013,7 @@
           <button class="ghost" type="button" id="wxSyncStocks">同步微信状态</button>
         </div>
         <p class="hint" style="margin:0 0 10px">创建后先写入列表并后台激活，弹窗不必久等。API 建的代金券通常<strong>不会</strong>出现在商户平台「管理代金券」里，请点「同步微信状态」用接口核对批次号（如 ${field(((acts.list || [])[0] && (acts.list || [])[0].stockId) || '—')}）。</p>
+        <p class="hint" style="margin:0 0 10px"><strong>核销说明（官方）</strong>：商户不能主动核销；用户领到卡包后，到<strong>可用商户名单内</strong>的档口扫商家收款码付款，满足门槛时微信会<strong>自动抵扣</strong>（付款码被扫场景一般无需用户手动选券）。付款不出现券时点活动行「核销自查」。</p>
         <div id="wxSyncResult" class="hint" style="margin:0 0 10px"></div>
         <div class="table-card">
           <div class="table-head"><h2>优惠券活动</h2></div>
@@ -1977,6 +1979,28 @@
         .catch((e) => setFormErr(e.message))
       return
     }
+    if (t.dataset.wxActDiagnose) {
+      setFormErr('正在核对微信批次可用商户…')
+      api('/api/admin/wx-coupons/diagnose?id=' + encodeURIComponent(t.dataset.wxActDiagnose))
+        .then((data) => {
+          const local = (data.localMerchants || []).map((m) => `<code>${field(m)}</code>`).join('、') || '无'
+          const wxm = (data.wxMerchants || []).map((m) => `<code>${field(m)}</code>`).join('、') || '无 / 未查到'
+          const miss = (data.missingOnWx || []).map((m) => `<code>${field(m)}</code>`).join('、') || '无'
+          const tips = (data.tips || []).map((line) => `<li>${field(line)}</li>`).join('')
+          openDrawer(`<div class="drawer"><header><h2>核销自查</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+            <div class="body">
+              <p><strong>${field(data.stockId || '')}</strong> · 满 ${field(data.thresholdYuan)} 减 ${field(data.faceYuan)} · 微信状态 ${field(data.wxStatus || '—')}</p>
+              <p class="hint">本地可核销商户：${local}</p>
+              <p class="hint">微信批次可用商户：${wxm}</p>
+              <p class="hint">本地有但微信缺失：${miss}</p>
+              ${data.wxError ? `<div class="err">${field(data.wxError)}</div>` : ''}
+              <ol style="margin:12px 0;padding-left:18px;line-height:1.6">${tips}</ol>
+            </div></div>`)
+          setFormErr('')
+        })
+        .catch((e) => setFormErr(e.message || '自查失败'))
+      return
+    }
     if (t.dataset.wxActActivate) {
       const btn = t
       btn.disabled = true
@@ -2098,8 +2122,8 @@
               <button class="ghost" type="button" id="csAddTier">添加档位</button>
             </div>
             <div id="csTiers">${tierRow(3, 4, 100, defaultTierName(3))}</div>
-            <label style="margin-top:12px">使用说明 <em>*</em></label><textarea id="csDesc" class="field" rows="2">扫档口收款码付款时自动抵扣；订单金额须达到支付门槛，每笔支付仅可用 1 张代金券。</textarea>
-            <label>小程序展示说明</label><input id="csHint" class="field" value="扫档口收款码付款抵扣；订单金额须满门槛，每笔仅用 1 张券" />
+            <label style="margin-top:12px">使用说明 <em>*</em></label><textarea id="csDesc" class="field" rows="2">到已登记档口扫微信支付商家收款码付款时自动抵扣；订单须满门槛，每笔仅用 1 张；无需在收银台手动选券。</textarea>
+            <label>小程序展示说明</label><input id="csHint" class="field" value="扫档口商家收款码付款自动抵扣；满门槛、每笔 1 张" />
             <label style="margin-top:12px">可核销商户 <em>*</em>（最多50）</label>
             <div class="panel" style="max-height:160px;overflow:auto">${boxes || '<p class="hint">还没有启用的核销商户。请先到「核销商户」登记。</p>'}</div>
           </div>

@@ -94,16 +94,20 @@
     <view class="card" wx:if="{{mine.length}}">
       <text class="h1">我领到的</text>
       <view class="mine-row" wx:for="{{mine}}" wx:key="id">
-        <text class="mine-name">{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
+        <view>
+          <text class="mine-name">{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
+          <text class="muted" style="display:block;margin-top:4rpx">{{item.redeemTip || ('满 ' + item.thresholdYuan + ' 元自动抵扣')}}</text>
+        </view>
         <text class="muted mine-time">{{item.receiveText}}</text>
       </view>
     </view>
 
     <view class="card how">
       <text class="h1">领取与使用</text>
-      <text class="muted">1. 点上方票券领取，打开微信官方领券窗</text>
-      <text class="muted">2. 领成功后到档口扫商家收款码付款</text>
-      <text class="muted">3. 订单须满券门槛；每笔仅用 1 张</text>
+      <text class="muted">1. 点上方票券，在微信弹窗点「领取到卡包」</text>
+      <text class="muted">2. 到档口扫「微信支付商家收款码」付款（不是个人收款码）</text>
+      <text class="muted">3. 满足门槛后系统自动抵扣，无需在收银台手动选券</text>
+      <text class="muted">4. 须用领券的同一微信账号付款；每笔仅用 1 张</text>
     </view>
   </block>
 

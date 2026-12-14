@@ -938,7 +938,7 @@ async function confirmClaim(openid, body = {}) {
 
 async function myReceives(openid) {
   const rows = await q(
-    `SELECT r.*, a.name AS activity_name, a.display_title, a.threshold
+    `SELECT r.*, a.name AS activity_name, a.display_title, a.threshold, a.stall_mchids
      FROM wx_coupon_receive r
      LEFT JOIN wx_coupon_activity a ON a.id=r.activity_id
      WHERE r.openid=? AND r.send_result='SUCCESS'
@@ -946,6 +946,16 @@ async function myReceives(openid) {
     [openid]
   )
   return {
+    // 官方：商户不能主动核销；付款码被扫时系统自动选最优券抵扣
+    redeemGuide: {
+      auto: true,
+      title: '付款自动抵扣',
+      steps: [
+        '到已登记档口扫「微信支付商家收款码」（勿用个人收款码）',
+        '订单金额须 ≥ 券门槛；系统自动抵扣，一般无需手动选券',
+        '须用领券的同一微信账号付款；每笔仅用 1 张'
+      ]
+    },
     list: rows.map((row) => ({
       id: row.id,
       couponId: row.coupon_id,
@@ -956,8 +966,67 @@ async function myReceives(openid) {
       receiveTime: Number(row.receive_time) || 0,
       effectiveTime: Number(row.effective_time) || 0,
       expireTime: Number(row.expire_time) || 0,
-      scene: row.scene || ''
+      scene: row.scene || '',
+      redeemTip: `满 ${(Number(row.threshold) || 0) / 100} 元，扫档口商家收款码自动抵扣`
     }))
+  }
+}
+
+/**
+ * 核销自查：对照微信批次可用商户 vs 本地登记，解释为何付款不出现券。
+ * 官方：仅 available_merchants 内商户的交易才能自动核销；商户无法主动核销。
+ */
+async function diagnoseRedeem(activityId) {
+  const id = String(activityId || '').trim()
+  if (!id) throw fail('缺少活动 id')
+  const rows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
+  const act = mapActivity(rows[0])
+  if (!act) throw fail('活动不存在', 404)
+  const pay = wxpay.status()
+  const localMerchants = act.stallMchids || []
+  let wxMerchants = []
+  let wxError = ''
+  let stockDetail = null
+  if (act.stockId && pay.apiReady) {
+    try {
+      stockDetail = await fetchWxStock(pay, act.stockId)
+    } catch (err) {
+      wxError = (err && err.message) || '查询批次失败'
+    }
+    try {
+      const page = await wxpay.apiV3(
+        'GET',
+        `/v3/marketing/favor/stocks/${encodeURIComponent(act.stockId)}/merchants?offset=0&limit=50&stock_creator_mchid=${encodeURIComponent(pay.mchId)}`
+      )
+      wxMerchants = [].concat((page && page.data) || []).map(String)
+    } catch (err) {
+      if (!wxError) wxError = (err && err.message) || '查询可用商户失败'
+    }
+  }
+  const missingOnWx = localMerchants.filter((m) => wxMerchants.length && wxMerchants.indexOf(m) < 0)
+  const tips = [
+    '官方规则：用户领券后，仅在微信支付环节自动核销；商户不能接口主动核销。',
+    '付款码（被扫）场景：系统按商户号/金额/支付方式自动选最优券抵扣，一般无需用户手动勾选。',
+    '常见原因：扫的不是名单内商家收款码、订单未满门槛、用了个人收款码、领券微信与付款微信不一致、批次配置了 goods_tag 但收银未传。'
+  ]
+  if (missingOnWx.length) {
+    tips.unshift(`本地有但微信批次名单缺失的商户：${missingOnWx.join('、')}。请在商户平台或重建批次补齐。`)
+  }
+  if (!localMerchants.length) {
+    tips.unshift('本活动未登记可核销商户，付款时必然无法用券。')
+  }
+  return {
+    ok: true,
+    activityId: act.id,
+    stockId: act.stockId,
+    faceYuan: act.faceYuan,
+    thresholdYuan: act.thresholdYuan,
+    localMerchants,
+    wxMerchants,
+    missingOnWx,
+    wxStatus: (stockDetail && (stockDetail.status || stockDetail.stock_status)) || act.wxStatus,
+    wxError: wxError || undefined,
+    tips
   }
 }
 
@@ -2135,6 +2204,7 @@ module.exports = {
   prepareClaim,
   confirmClaim,
   myReceives,
+  diagnoseRedeem,
   handlePayNotify,
   ingestRedeems,
   refreshDailyStat,
