@@ -147,8 +147,9 @@
   let bendStaffCache = []
   let wxOrgFilter = ''
   let walletOrgFilter = ''
-  let walletApproveFilter = 'pending'
+  let walletApproveFilter = ''
   let walletApproveOrgFilter = ''
+  let walletRechargeStatusFilter = ''
   let userQuery = { q: '', channel: '', status: '', page: 1 }
   let bendCouponCache = []
   let bendMerchantCache = []
@@ -502,6 +503,7 @@
     const data = await api('/api/admin/overview')
     const tones = ['blue', 'orange', 'green', 'rose']
     const metricIcon = {
+      rechargeCount: 'wallet', walletBalance: 'wallet', rechargePending: 'wallet', rechargePendingAmount: 'wallet',
       usersTotal: 'users', usersToday: 'user', usersActive7: 'steps',
       couponsOn: 'ticket', claimsTotal: 'coupon', claimsToday: 'ticket',
       drawsToday: 'dice', drawsTotal: 'list', ordersPending: 'box', orgsTotal: 'org'
@@ -979,10 +981,20 @@
       ` : ''}`
   }
 
+  function rechargeStatusTag(item) {
+    const st = item && item.status
+    const cls = st === 'credited' ? 'ok' : st === 'rejected' ? 'bad' : st === 'pending' ? 'warn' : ''
+    return `<span class="tag ${cls}">${field((item && item.statusLabel) || st || '—')}</span>`
+  }
+
   async function renderWxWallet() {
     const isOps = !!(meAdmin.isSuper || meAdmin.isOpsOrg)
     const orgId = isOps ? (walletOrgFilter || '') : String(meAdmin.organizationId || '')
-    const rechargeQs = isOps && orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''
+    const status = walletRechargeStatusFilter || ''
+    const rechargeParams = new URLSearchParams()
+    if (isOps && orgId) rechargeParams.set('organizationId', orgId)
+    if (status) rechargeParams.set('status', status)
+    const rechargeQs = rechargeParams.toString() ? `?${rechargeParams}` : ''
     const [recharges, orgsData] = await Promise.all([
       api('/api/admin/wallet/recharges' + rechargeQs),
       isOps ? api('/api/admin/organizations') : Promise.resolve({ list: [] })
@@ -1005,13 +1017,13 @@
         <td>${field(item.organizationName || item.organizationId || '—')}</td>
         <td class="mono">${field(item.remittanceCode)}</td>
         <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
-        <td><span class="tag ${item.status==='credited'?'ok':''}">${field(item.statusLabel || item.status)}</span></td>
+        <td>${rechargeStatusTag(item)}</td>
         <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div></td>
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
         <td>
           ${item.status === 'pending' ? `<button class="ghost" type="button" data-show-transfer="${field(item.id)}">打款信息</button>` : ''}
           ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}
-          ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
+          ${item.status === 'rejected' && item.rejectReason ? `<div class="hint" style="color:var(--color-danger)">驳回：${field(item.rejectReason)}</div>` : ''}
           ${item.status === 'pending' ? `<div class="hint">${field(item.etaHint || payee.etaHint || '')}</div>` : ''}
         </td>
       </tr>`).join('')
@@ -1030,6 +1042,12 @@
       </div>
       <div class="tools">
         ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect}</select>` : ''}
+        <select id="walletRechargeStatusFilter" class="field" style="width:auto">
+          <option value="" ${status===''?'selected':''}>全部状态</option>
+          <option value="pending" ${status==='pending'?'selected':''}>待审核</option>
+          <option value="credited" ${status==='credited'?'selected':''}>已入账</option>
+          <option value="rejected" ${status==='rejected'?'selected':''}>已驳回</option>
+        </select>
         <button class="primary" type="button" id="openApplyRecharge">发起充值</button>
         ${canSee('walletApprove') ? `<button class="ghost" type="button" data-view="walletApprove">去充值审批</button>` : ''}
       </div>
@@ -1061,7 +1079,7 @@
   }
 
   async function renderWalletApprove() {
-    const status = walletApproveFilter || 'pending'
+    const status = walletApproveFilter == null ? '' : walletApproveFilter
     const orgId = walletApproveOrgFilter || ''
     const qs = new URLSearchParams()
     if (status) qs.set('status', status)
@@ -1077,32 +1095,29 @@
         <td>${field(item.organizationName || item.organizationId)}</td>
         <td class="mono">${field(item.remittanceCode)}</td>
         <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
-        <td><span class="tag ${item.status==='credited'?'ok':''}">${field(item.statusLabel || item.status)}</span></td>
+        <td>${rechargeStatusTag(item)}${item.status === 'rejected' && item.rejectReason ? `<div class="hint" style="color:var(--color-danger)">${field(item.rejectReason)}</div>` : ''}</td>
         <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div>
           ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}</td>
-        <td>
-          ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
-          ${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
-        </td>
+        <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
         <td>
           ${item.status === 'pending' ? `
             <button class="primary" type="button" data-open-approve="${field(item.id)}">审批入账</button>
             <button class="danger" type="button" data-reject-recharge="${field(item.id)}">驳回</button>
-          ` : '—'}
+          ` : item.status === 'rejected' ? `<span class="hint">已驳回</span>` : `<span class="hint">已入账</span>`}
         </td>
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
-        <p>核对付款（对公或微信扫码）到账后审批入账。请对照回单/转账截图与识别码。</p>
+        <p>核对付款（对公或微信扫码）到账后审批入账。请对照回单/转账截图与识别码。驳回单可在下方筛选查看。</p>
         ${payMethodsHtml(payee, '')}
       </div>
       <div class="tools">
         <select id="walletApproveOrgFilter" class="field" style="width:auto;min-width:160px">${orgSelect}</select>
         <select id="walletApproveFilter" class="field" style="width:auto">
+          <option value="" ${status===''?'selected':''}>全部状态</option>
           <option value="pending" ${status==='pending'?'selected':''}>待审核</option>
           <option value="credited" ${status==='credited'?'selected':''}>已入账</option>
           <option value="rejected" ${status==='rejected'?'selected':''}>已驳回</option>
-          <option value="" ${status===''?'selected':''}>全部</option>
         </select>
       </div>
       <div class="table-card">
@@ -2724,6 +2739,10 @@
     if (el && el.id === 'walletApproveFilter') {
       walletApproveFilter = el.value
       renderWalletApprove().catch((e)=>{document.getElementById('appErr').textContent=e.message})
+    }
+    if (el && el.id === 'walletRechargeStatusFilter') {
+      walletRechargeStatusFilter = el.value || ''
+      renderWxWallet().catch((e)=>{document.getElementById('appErr').textContent=e.message})
     }
   })
 

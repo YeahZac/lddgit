@@ -655,6 +655,8 @@ tr:last-child td { border-bottom: 0; }
   color: var(--color-muted);
 }
 .tag.ok { background: #E7F7EF; color: var(--tone-green); }
+.tag.warn { background: #FFF4E5; color: #B86E00; }
+.tag.bad { background: #FDECEC; color: var(--color-danger); }
 .scope-box {
   margin: 12px 0;
   padding: 12px;

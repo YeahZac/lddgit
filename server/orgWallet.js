@@ -304,6 +304,8 @@ async function listRecharges(admin, query = {}) {
     LEFT JOIN cms_organization o ON o.id=r.organization_id`
   const where = []
   const scope = rbac.resolveDataScope(admin)
+  const statusRaw = String(query.status || '').trim()
+  const status = ['pending', 'credited', 'rejected'].includes(statusRaw) ? statusRaw : ''
   if (!scope.all) {
     where.push('r.organization_id=?')
     params.push(scope.organizationId)
@@ -311,19 +313,13 @@ async function listRecharges(admin, query = {}) {
       where.push('r.created_by=?')
       params.push(scope.createdBy)
     }
-    if (query.status) {
-      where.push('r.status=?')
-      params.push(String(query.status))
-    }
-  } else {
-    if (query.organizationId || query.organization_id) {
-      where.push('r.organization_id=?')
-      params.push(Number(query.organizationId || query.organization_id))
-    }
-    if (query.status) {
-      where.push('r.status=?')
-      params.push(String(query.status))
-    }
+  } else if (query.organizationId || query.organization_id) {
+    where.push('r.organization_id=?')
+    params.push(Number(query.organizationId || query.organization_id))
+  }
+  if (status) {
+    where.push('r.status=?')
+    params.push(status)
   }
   if (where.length) sql += ` WHERE ${where.join(' AND ')}`
   sql += ' ORDER BY r.created_at DESC LIMIT 200'
@@ -334,9 +330,35 @@ async function listRecharges(admin, query = {}) {
       'SELECT id, name, code FROM cms_organization WHERE is_ops=0 ORDER BY id ASC'
     )
   }
+  const countsParams = []
+  const countsWhere = []
+  if (!scope.all) {
+    countsWhere.push('organization_id=?')
+    countsParams.push(scope.organizationId)
+    if (scope.createdBy) {
+      countsWhere.push('created_by=?')
+      countsParams.push(scope.createdBy)
+    }
+  } else if (query.organizationId || query.organization_id) {
+    countsWhere.push('organization_id=?')
+    countsParams.push(Number(query.organizationId || query.organization_id))
+  }
+  const countsSql = `SELECT status, COUNT(1) AS n FROM cms_org_recharge${
+    countsWhere.length ? ` WHERE ${countsWhere.join(' AND ')}` : ''
+  } GROUP BY status`
+  const countRows = await q(countsSql, countsParams)
+  const counts = { pending: 0, credited: 0, rejected: 0, all: 0 }
+  countRows.forEach((row) => {
+    const key = String(row.status || '')
+    const n = Number(row.n) || 0
+    if (counts[key] != null) counts[key] = n
+    counts.all += n
+  })
   return {
     list: rows.map((row) => mapRecharge(row, row.organization_name || '')),
     organizations: organizations.map((row) => ({ id: Number(row.id), name: row.name, code: row.code })),
+    counts,
+    filterStatus: status || 'all',
     payee: platformPayee()
   }
 }

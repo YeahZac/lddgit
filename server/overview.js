@@ -2,6 +2,7 @@
  * 后台概览：只返回库里真实可统计的数字，不做估算。
  */
 const db = require('./db')
+const rbac = require('./rbac')
 
 async function q(sql, params = []) {
   return db.withConnection(async (conn) => {
@@ -24,6 +25,10 @@ function dayStartMs() {
   return new Date(`${map.year}-${map.month}-${map.day}T00:00:00+08:00`).getTime()
 }
 
+function yuanLabel(cent) {
+  return `¥ ${((Number(cent) || 0) / 100).toFixed(2)}`
+}
+
 async function overview(admin) {
   const isOps = !!(admin && (admin.isSuper || admin.isOpsOrg))
   const orgId = isOps ? 0 : Number(admin.organizationId) || 0
@@ -35,6 +40,27 @@ async function overview(admin) {
   const couponWhere = orgId ? 'organization_id=?' : '1=1'
   const couponParams = orgId ? [orgId] : []
 
+  const scope = rbac.resolveDataScope(admin)
+  const rechargeWhere = []
+  const rechargeParams = []
+  if (!scope.all) {
+    rechargeWhere.push('organization_id=?')
+    rechargeParams.push(scope.organizationId)
+    if (scope.createdBy) {
+      rechargeWhere.push('created_by=?')
+      rechargeParams.push(scope.createdBy)
+    }
+  }
+  const rechargeClause = rechargeWhere.length ? rechargeWhere.join(' AND ') : '1=1'
+
+  const walletWhere = []
+  const walletParams = []
+  if (!scope.all) {
+    walletWhere.push('organization_id=?')
+    walletParams.push(scope.organizationId)
+  }
+  const walletClause = walletWhere.length ? walletWhere.join(' AND ') : '1=1'
+
   const [
     usersTotal,
     usersToday,
@@ -45,7 +71,11 @@ async function overview(admin) {
     drawsTotal,
     drawsToday,
     ordersPending,
-    orgsTotal
+    orgsTotal,
+    rechargeCreditedCnt,
+    rechargePendingCnt,
+    rechargePendingAmount,
+    walletBalance
   ] = await Promise.all([
     q(`SELECT COUNT(1) AS n FROM users WHERE ${userWhere}`, userParams),
     q(`SELECT COUNT(1) AS n FROM users WHERE ${userWhere} AND created_at>=?`, userParams.concat([start])),
@@ -63,15 +93,57 @@ async function overview(admin) {
     isOps
       ? q(`SELECT COUNT(1) AS n FROM orders WHERE status=?`, ['待发货'])
       : Promise.resolve([{ n: 0 }]),
-    isOps ? q(`SELECT COUNT(1) AS n FROM cms_organization WHERE is_ops=0 AND status='active'`) : Promise.resolve([{ n: 0 }])
+    isOps ? q(`SELECT COUNT(1) AS n FROM cms_organization WHERE is_ops=0 AND status='active'`) : Promise.resolve([{ n: 0 }]),
+    q(
+      `SELECT COUNT(1) AS n FROM cms_org_recharge WHERE ${rechargeClause} AND status='credited'`,
+      rechargeParams
+    ),
+    q(
+      `SELECT COUNT(1) AS n FROM cms_org_recharge WHERE ${rechargeClause} AND status='pending'`,
+      rechargeParams
+    ),
+    q(
+      `SELECT COALESCE(SUM(amount_cent),0) AS n FROM cms_org_recharge WHERE ${rechargeClause} AND status='pending'`,
+      rechargeParams
+    ),
+    q(
+      `SELECT COALESCE(SUM(available_cent),0) AS n FROM cms_org_wallet WHERE ${walletClause}`,
+      walletParams
+    )
   ])
 
   const n = (rows) => Number(rows[0] && rows[0].n) || 0
+  const canWallet =
+    isOps ||
+    (admin &&
+      (rbac.hasModule(admin, 'wxWallet') ||
+        rbac.hasModule(admin, 'walletApprove') ||
+        rbac.hasModule(admin, 'overview')))
+
+  const walletMetrics = canWallet
+    ? [
+        { key: 'rechargeCount', label: '充值次数', value: n(rechargeCreditedCnt), view: isOps ? 'walletApprove' : 'wxWallet' },
+        { key: 'walletBalance', label: '可用余额', value: yuanLabel(n(walletBalance)), view: 'wxWallet' },
+        {
+          key: 'rechargePending',
+          label: '充值待审批',
+          value: n(rechargePendingCnt),
+          view: isOps ? 'walletApprove' : 'wxWallet'
+        },
+        {
+          key: 'rechargePendingAmount',
+          label: '待审金额',
+          value: yuanLabel(n(rechargePendingAmount)),
+          view: isOps ? 'walletApprove' : 'wxWallet'
+        }
+      ]
+    : []
 
   return {
     scope: isOps ? 'ops' : 'company',
     organizationName: (admin && admin.organizationName) || '',
     metrics: [
+      ...walletMetrics,
       { key: 'usersTotal', label: '小程序用户', value: n(usersTotal) },
       { key: 'usersToday', label: '今日新增用户', value: n(usersToday) },
       { key: 'usersActive7', label: '近7日活跃', value: n(usersActive7) },
@@ -87,15 +159,27 @@ async function overview(admin) {
           ]
         : [])
     ],
-    todos: isOps
-      ? [
-          { key: 'ordersPending', label: '待发货订单', value: n(ordersPending), view: 'goods' },
-          { key: 'claimsToday', label: '今日门店领券', value: n(claimsToday), view: 'bendCoupons' }
-        ]
-      : [
-          { key: 'couponsOn', label: '在架门店券', value: n(couponsOn), view: 'bendCoupons' },
-          { key: 'claimsToday', label: '今日门店领券', value: n(claimsToday), view: 'bendCoupons' }
-        ],
+    todos: [
+      ...(canWallet && n(rechargePendingCnt) > 0
+        ? [
+            {
+              key: 'rechargePending',
+              label: '充值待审批',
+              value: `${n(rechargePendingCnt)} 笔 / ${yuanLabel(n(rechargePendingAmount))}`,
+              view: isOps ? 'walletApprove' : 'wxWallet'
+            }
+          ]
+        : []),
+      ...(isOps
+        ? [
+            { key: 'ordersPending', label: '待发货订单', value: n(ordersPending), view: 'goods' },
+            { key: 'claimsToday', label: '今日门店领券', value: n(claimsToday), view: 'bendCoupons' }
+          ]
+        : [
+            { key: 'couponsOn', label: '在架门店券', value: n(couponsOn), view: 'bendCoupons' },
+            { key: 'claimsToday', label: '今日门店领券', value: n(claimsToday), view: 'bendCoupons' }
+          ])
+    ],
     shortcuts: isOps
       ? [
           { view: 'wxBoard', label: '发券统计' },
