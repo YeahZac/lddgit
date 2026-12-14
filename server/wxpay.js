@@ -299,6 +299,52 @@ function apiV3(method, urlPath, body) {
   })
 }
 
+/**
+ * 申请银行转账充值到运营账户（或基本户/手续费户）。
+ * 返回财付通备付金收款信息，商户/B 端仍需网银转账；不是静默扣款。
+ * @see https://pay.weixin.qq.com/doc/v3/merchant/4012585425
+ */
+async function applyBankTransferRecharge({ outRechargeNo, amountCent, accountType = 'OPERATION' }) {
+  const outNo = String(outRechargeNo || '').replace(/[^a-zA-Z0-9]/g, '')
+  const amount = Math.round(Number(amountCent) || 0)
+  if (!outNo) {
+    const err = new Error('缺少商户充值单号')
+    err.status = 400
+    throw err
+  }
+  if (amount < 100) {
+    const err = new Error('充值金额至少 1 元')
+    err.status = 400
+    throw err
+  }
+  const type = String(accountType || 'OPERATION').toUpperCase()
+  if (!['BASIC', 'OPERATION', 'FEES'].includes(type)) {
+    const err = new Error('充值入账账户无效')
+    err.status = 400
+    throw err
+  }
+  return apiV3('POST', '/v3/recharge/bank-transfer-recharges/apply', {
+    out_recharge_no: outNo,
+    recharge_scene: 'NORMAL_BANK_TRANSFER',
+    account_type: type,
+    recharge_amount: { amount, currency: 'CNY' }
+  })
+}
+
+/** 查询银行转账充值结果 */
+async function queryBankTransferRecharge(outRechargeNo) {
+  const outNo = String(outRechargeNo || '').replace(/[^a-zA-Z0-9]/g, '')
+  if (!outNo) {
+    const err = new Error('缺少商户充值单号')
+    err.status = 400
+    throw err
+  }
+  return apiV3(
+    'GET',
+    `/v3/recharge/bank-transfer-recharges/out-recharge-no/${encodeURIComponent(outNo)}`
+  )
+}
+
 module.exports = {
   MAKER_MCH_ID,
   status,
@@ -307,6 +353,8 @@ module.exports = {
   createCouponMerchant,
   extractCouponRedeems,
   apiV3,
+  applyBankTransferRecharge,
+  queryBankTransferRecharge,
   yuanToFen,
   fenToYuan,
   env

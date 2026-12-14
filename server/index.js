@@ -504,6 +504,10 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: await orgWallet.applyRecharge(await readBody(req), admin) })
     return true
   }
+  if (req.method === 'POST' && url === '/api/admin/wallet/recharges/sync') {
+    send(res, 200, { code: 0, data: await orgWallet.syncRecharge(await readBody(req), admin) })
+    return true
+  }
   if (req.method === 'POST' && url === '/api/admin/wallet/recharges/confirm') {
     send(res, 200, { code: 0, data: await orgWallet.confirmRecharge(await readBody(req), admin) })
     return true

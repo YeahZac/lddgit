@@ -18,8 +18,8 @@
     overview: '今日概览与常用入口。',
     wxBoard: '今日领取、核销与补贴（按公司隔离）。',
     wxActs: '预充值代金券；建批先冻本地钱包，再锁微信运营账户。',
-    wxWallet: 'B 端发起对公打款申请；到账后由平台在系统设置审批入账。',
-    walletApprove: '按公司核验是否到账、微信运营账户优惠券是否已充值，通过后才入本地钱包。',
+    wxWallet: '发起充值后按单转账到微信运营账户；到账后同步写入本公司发券额度。',
+    walletApprove: '同步微信充值结果；到账成功后自动入本地额度，也可驳回异常单。',
     wxNotify: '营销事件推送地址（整商户号配一次）。',
     bendMerchants: '参加发券活动的商家须先开通微信支付商户号；个人收款码无效，开通后再登记到此。',
     bendCoupons: '门店自有券，不经微信支付核销。',
@@ -424,7 +424,7 @@
     { title: '系统设置', items: [
       ['bendUsers', '维护 B 端公司资料'],
       ['bendStaff', '开 B 端登录账号'],
-      ['walletApprove', '审批各公司充值到账'],
+      ['walletApprove', '同步各公司运营账户充值到账'],
       ['staff', '运营角色与权限']
     ]},
     { title: '小程序与乐豆', items: [
@@ -956,20 +956,30 @@
     const orgSelect = [`<option value="" ${!orgId ? 'selected' : ''}>全部公司</option>`]
       .concat(orgs.map((o) => `<option value="${o.id}" ${String(orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`))
       .join('')
-    const rechargeRows = (recharges.list || []).map((item) => `
+    const rechargeRows = (recharges.list || []).map((item) => {
+      const t = item.transfer || {}
+      const statusText = item.status === 'pending'
+        ? (item.wxRechargeStateLabel || '待转账')
+        : item.status === 'credited' ? '已入账' : '已驳回'
+      return `
       <tr>
         <td>${field(item.organizationName || item.organizationId || '—')}</td>
-        <td class="mono">${field(item.remittanceCode)}</td>
+        <td class="mono">${field(item.remittanceCode)}<div class="hint">${field(item.wxRechargeStateLabel || '')}</div></td>
         <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
-        <td><span class="tag ${item.status==='credited'?'ok':''}">${item.status==='pending'?'待审批':item.status==='credited'?'已入账':'已驳回'}</span></td>
-        <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div></td>
+        <td><span class="tag ${item.status==='credited'?'ok':''}">${statusText}</span></td>
+        <td>
+          ${t.accountNo ? `<div class="mono">${field(t.accountNo)}</div><div class="hint">${field(t.accountName)} · ${field(t.bankName)}</div>` : field(item.payerName || '—')}
+        </td>
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
         <td>
-          ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}
+          ${item.status === 'pending' ? `
+            <button class="ghost" type="button" data-show-transfer="${field(item.id)}">收款信息</button>
+            <button class="primary" type="button" data-sync-recharge="${field(item.id)}">同步到账</button>
+          ` : ''}
           ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
-          ${item.status === 'pending' ? '<div class="hint">等待平台在「充值审批」处理</div>' : ''}
         </td>
-      </tr>`).join('')
+      </tr>`
+    }).join('')
     const ledgerRows = (ledgers.list || []).map((item) => `
       <tr>
         ${showAll ? `<td>${field(item.organizationName || item.organizationId || '—')}</td>` : ''}
@@ -987,30 +997,26 @@
         ${canSee('walletApprove') ? `<button class="ghost" type="button" data-view="walletApprove">去充值审批</button>` : ''}
       </div>
       <div class="metric-strip">
-        <div class="metric"><div><div class="label">${showAll ? '全部可用余额' : '可用余额'}</div><div class="value">¥ ${Number(w.availableYuan || 0).toFixed(2)}</div></div></div>
+        <div class="metric"><div><div class="label">${showAll ? '全部可用额度' : '可用额度'}</div><div class="value">¥ ${Number(w.availableYuan || 0).toFixed(2)}</div></div></div>
         <div class="metric"><div><div class="label">${showAll ? '全部建批冻结' : '建批冻结'}</div><div class="value">¥ ${Number(w.frozenYuan || 0).toFixed(2)}</div></div></div>
         <div class="metric"><div><div class="label">${showAll ? '全部已消耗' : '已消耗补贴'}</div><div class="value">¥ ${Number(w.consumedYuan || 0).toFixed(2)}</div></div></div>
-        <div class="metric"><div><div class="label">微信制券商户</div><div class="value" style="font-size:14px">${field(pay.mchId || '1118007658')}</div></div></div>
-      </div>
-      <div class="panel" style="margin-bottom:12px">
-        <h2>平台收款账户（对公转账）</h2>
-        <p class="hint" style="margin:0">户名 ${field(payee.accountName)} · 开户行 ${field(payee.bankName)} · 账号 ${field(payee.bankAccount)}</p>
+        <div class="metric"><div><div class="label">制券商户</div><div class="value" style="font-size:14px">${field(pay.mchId || payee.mchId || '1118007658')}</div></div></div>
       </div>
       <div class="table-card" style="margin-bottom:12px">
         <div class="table-head"><h2>充值单</h2></div>
         <table>
-          <thead><tr><th>充值公司</th><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款信息</th><th>申请时间</th><th>说明</th></tr></thead>
+          <thead><tr><th>充值公司</th><th>充值单号</th><th>金额</th><th>状态</th><th>收款账号</th><th>申请时间</th><th>操作</th></tr></thead>
           <tbody>${rechargeRows || '<tr><td colspan="7">暂无充值单</td></tr>'}</tbody>
         </table>
       </div>
       <div class="table-card">
-        <div class="table-head"><h2>钱包流水</h2></div>
+        <div class="table-head"><h2>额度流水</h2></div>
         <table>
           <thead><tr>${showAll ? '<th>公司</th>' : ''}<th>类型</th><th>金额</th><th>余额快照</th><th>备注</th><th>时间</th></tr></thead>
           <tbody>${ledgerRows || `<tr><td colspan="${showAll ? 6 : 5}">暂无流水</td></tr>`}</tbody>
         </table>
       </div>
-      <template id="walletMeta">${field(JSON.stringify({ orgId, orgs, payee, organization: walletData.organization || null }))}</template>`
+      <template id="walletMeta">${field(JSON.stringify({ orgId, orgs, payee, organization: walletData.organization || null, list: recharges.list || [] }))}</template>`
   }
 
   async function renderWalletApprove() {
@@ -1024,35 +1030,36 @@
     const orgSelect = [`<option value="">全部公司</option>`]
       .concat(orgs.map((o) => `<option value="${o.id}" ${String(orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`))
       .join('')
-    const rows = (data.list || []).map((item) => `
+    const rows = (data.list || []).map((item) => {
+      const t = item.transfer || {}
+      return `
       <tr>
         <td>${field(item.organizationName || item.organizationId)}</td>
-        <td class="mono">${field(item.remittanceCode)}</td>
+        <td class="mono">${field(item.remittanceCode)}<div class="hint">${field(item.wxRechargeStateLabel || '')}</div></td>
         <td>¥ ${Number(item.amountYuan).toFixed(2)}</td>
-        <td><span class="tag ${item.status==='credited'?'ok':''}">${item.status==='pending'?'待审批':item.status==='credited'?'已入账':'已驳回'}</span></td>
-        <td>${field(item.payerName || '—')}<div class="hint">${field(item.bankSerial || '')}</div>
-          ${item.receiptPath ? `<a class="hint" href="${field(displayImage(item.receiptPath))}" target="_blank" rel="noopener">回单</a>` : ''}</td>
+        <td><span class="tag ${item.status==='credited'?'ok':''}">${item.status==='pending'?'待入账':item.status==='credited'?'已入账':'已驳回'}</span></td>
         <td>
-          ${item.status === 'credited' ? `<div class="hint">到账：${item.fundsArrived ? '是' : '否'} · 券已充：${item.wxCouponTopped ? '是' : '否'}</div>` : ''}
+          ${t.accountNo ? `<div class="mono">${field(t.accountNo)}</div><div class="hint">${field(t.bankName)}</div>` : field(item.payerName || '—')}
+          ${item.bankSerial ? `<div class="hint">流水 ${field(item.bankSerial)}</div>` : ''}
+        </td>
+        <td>
           ${item.rejectReason ? `<div class="hint">${field(item.rejectReason)}</div>` : ''}
           ${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
         </td>
         <td>
           ${item.status === 'pending' ? `
-            <button class="primary" type="button" data-open-approve="${field(item.id)}">审批</button>
+            <button class="primary" type="button" data-sync-recharge="${field(item.id)}">同步到账</button>
+            <button class="ghost" type="button" data-show-transfer="${field(item.id)}">收款信息</button>
             <button class="danger" type="button" data-reject-recharge="${field(item.id)}">驳回</button>
           ` : '—'}
         </td>
-      </tr>`).join('')
+      </tr>`
+    }).join('')
     host().innerHTML = `
-      <div class="panel page-intro" style="margin-bottom:12px">
-        <p>按公司审批：确认<strong>是否到账</strong>、<strong>微信运营账户是否已充值</strong>。仅到账可入本地钱包。</p>
-        <p class="hint" style="margin:6px 0 0">户名 ${field((data.payee||{}).accountName)} · ${(data.payee||{}).bankName} · ${(data.payee||{}).bankAccount}</p>
-      </div>
       <div class="tools">
         <select id="walletApproveOrgFilter" class="field" style="width:auto;min-width:160px">${orgSelect}</select>
         <select id="walletApproveFilter" class="field" style="width:auto">
-          <option value="pending" ${status==='pending'?'selected':''}>待审批</option>
+          <option value="pending" ${status==='pending'?'selected':''}>待入账</option>
           <option value="credited" ${status==='credited'?'selected':''}>已入账</option>
           <option value="rejected" ${status==='rejected'?'selected':''}>已驳回</option>
           <option value="" ${status===''?'selected':''}>全部</option>
@@ -1061,7 +1068,7 @@
       <div class="table-card">
         <div class="table-head"><h2>充值审批</h2></div>
         <table>
-          <thead><tr><th>公司</th><th>汇款识别码</th><th>金额</th><th>状态</th><th>付款/回单</th><th>核对信息</th><th>操作</th></tr></thead>
+          <thead><tr><th>公司</th><th>充值单号</th><th>金额</th><th>状态</th><th>收款账号</th><th>时间</th><th>操作</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="7">暂无单据</td></tr>'}</tbody>
         </table>
       </div>
@@ -1882,40 +1889,14 @@
       const orgOpts = (meta.orgs || []).map((o) => `<option value="${o.id}" ${String(meta.orgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
       openModal(`<div class="modal wide"><header><h2>发起充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">对公打到<strong>海川众核</strong>收款户，附言填识别码。本笔用于给用户发优惠券；审批到账后入本地钱包。</p>
-          <p class="hint">户名 ${field((meta.payee||{}).accountName)} · ${(meta.payee||{}).bankName} · ${(meta.payee||{}).bankAccount}</p>
+          <p class="hint">提交后系统向微信申请<strong>运营账户</strong>收款账号。请按弹出的账号网银转账，到账后点「同步到账」写入本公司发券额度。</p>
+          <p class="hint">制券商户 ${field((meta.payee||{}).mchId || '1118007658')}</p>
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司</label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
-          <label>金额（元）</label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
-          <label>付款户名</label><input id="rcPayer" class="field" />
-          <label>回单（建议上传）</label>
-          <div class="img-cell" id="rcReceiptCell">
-            <div class="img-empty">无图</div>
-            <div class="img-actions"><button class="ghost" type="button" id="rcUploadReceipt">上传回单</button></div>
-            <input type="hidden" id="rcReceipt" value="" />
-          </div>
+          <label>金额（元）</label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="100" />
+          <label>付款户名（选填）</label><input id="rcPayer" class="field" />
           <label>备注</label><input id="rcRemark" class="field" />
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitApplyRecharge">提交申请</button></footer></div>`)
-      return
-    }
-    if (t.id === 'rcUploadReceipt') {
-      uploadImage('recharges').then((data) => {
-        const saved = toStoragePath(data.path || data.url || '') || (data.path || data.url || '')
-        const input = document.getElementById('rcReceipt')
-        const cell = document.getElementById('rcReceiptCell')
-        if (input) input.value = saved
-        if (cell) {
-          let img = cell.querySelector('img')
-          const empty = cell.querySelector('.img-empty')
-          if (!img) {
-            img = document.createElement('img')
-            img.className = 'thumb'
-            if (empty) empty.replaceWith(img)
-            else cell.insertBefore(img, cell.firstChild)
-          }
-          img.src = displayImage(saved)
-        }
-      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitApplyRecharge">生成收款信息</button></footer></div>`)
       return
     }
     if (t.id === 'submitApplyRecharge') {
@@ -1924,60 +1905,63 @@
         organizationId: rcOrg ? Number(rcOrg.value) : Number(meAdmin.organizationId || 0),
         amountYuan: Number(document.getElementById('rcAmount').value),
         payerName: document.getElementById('rcPayer').value,
-        receiptPath: document.getElementById('rcReceipt').value,
         remark: document.getElementById('rcRemark').value
-      }).then((data) => {
+      }).then(async (data) => {
         closeModal()
-        document.getElementById('appErr').textContent = data.tip || '已提交，待平台管理员审批'
-        return renderWxWallet()
+        await renderWxWallet()
+        const tr = data.transfer || (data.recharge && data.recharge.transfer) || {}
+        openModal(`<div class="modal wide"><header><h2>请转账到微信运营账户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+          <div class="body">
+            <p>金额 <strong>¥ ${Number((data.recharge && data.recharge.amountYuan) || 0).toFixed(2)}</strong> · 单号 <span class="mono">${field(tr.outRechargeNo || (data.recharge && data.recharge.remittanceCode) || '')}</span></p>
+            <p class="hint" style="margin-top:8px">户名 ${field(tr.accountName || '—')}</p>
+            <p class="hint">开户行 ${field(tr.bankName || '—')}</p>
+            <p><strong class="mono" style="font-size:18px">${field(tr.accountNo || '—')}</strong></p>
+            <p class="hint" style="margin-top:10px">${field(data.tip || '转账完成后回到列表点「同步到账」。')}</p>
+          </div>
+          <footer>
+            <button class="ghost" type="button" data-close-modal>稍后转账</button>
+            <button class="primary" type="button" data-sync-recharge="${field((data.recharge && data.recharge.id) || '')}">我已转账，同步到账</button>
+          </footer></div>`)
       }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
-    if (t.dataset.openApprove) {
-      let meta = { list: [] }
-      try { meta = JSON.parse(document.getElementById('approveMeta').innerHTML) } catch (_) {}
-      const cur = (meta.list || []).find((item) => String(item.id) === String(t.dataset.openApprove)) || {}
-      openModal(`<div class="modal wide"><header><h2>审批充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+    if (t.dataset.showTransfer) {
+      let list = []
+      try {
+        const walletMeta = document.getElementById('walletMeta')
+        const approveMeta = document.getElementById('approveMeta')
+        if (walletMeta) list = (JSON.parse(walletMeta.innerHTML).list) || []
+        if (approveMeta) list = (JSON.parse(approveMeta.innerHTML).list) || list
+      } catch (_) {}
+      const cur = list.find((item) => String(item.id) === String(t.dataset.showTransfer)) || {}
+      const tr = cur.transfer || {}
+      openModal(`<div class="modal wide"><header><h2>收款信息</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p><strong>公司</strong> ${field(cur.organizationName || cur.organizationId || '—')}</p>
-          <p class="hint">识别码 ${field(cur.remittanceCode)} · 申请 ¥ ${Number(cur.amountYuan || 0).toFixed(2)}</p>
-          <label>是否到账 <em>*</em></label>
-          <select id="apFunds" class="field"><option value="1">是，已到海川众核对公账户</option><option value="0">否，未到账</option></select>
-          <label>优惠券/微信运营账户是否已充值 <em>*</em></label>
-          <select id="apWxTop" class="field"><option value="0">否（本地入账后仍需另行充微信）</option><option value="1">是，商户平台运营账户已充值</option></select>
-          <label>银行流水号 / 回单号</label><input id="apSerial" class="field" value="${field(cur.bankSerial || '')}" placeholder="与回单二选一必填" />
-          <label>实到金额（元）</label><input id="apAmount" class="field" type="number" min="0.01" step="0.01" value="${Number(cur.amountYuan || 0)}" />
-          <label>付款户名</label><input id="apPayer" class="field" value="${field(cur.payerName || '')}" />
-          <label>审批备注</label><input id="apRemark" class="field" />
-          ${cur.receiptPath ? `<p class="hint"><a href="${field(displayImage(cur.receiptPath))}" target="_blank" rel="noopener">查看回单</a></p>` : '<p class="hint">申请人未上传回单时，请务必填写流水号</p>'}
-          <input type="hidden" id="apReceipt" value="${field(cur.receiptPath || '')}" />
+          <p>金额 <strong>¥ ${Number(cur.amountYuan || 0).toFixed(2)}</strong> · 单号 <span class="mono">${field(tr.outRechargeNo || cur.remittanceCode || '')}</span></p>
+          <p class="hint" style="margin-top:8px">户名 ${field(tr.accountName || '—')}</p>
+          <p class="hint">开户行 ${field(tr.bankName || '—')}</p>
+          <p><strong class="mono" style="font-size:18px">${field(tr.accountNo || '—')}</strong></p>
+          <p class="hint" style="margin-top:10px">状态：${field(cur.wxRechargeStateLabel || '待转账')}</p>
         </div>
         <footer>
-          <button class="ghost" type="button" data-close-modal>取消</button>
-          <button class="primary" type="button" id="submitApproveRecharge" data-id="${field(cur.id)}">确认入账</button>
+          <button class="ghost" type="button" data-close-modal>关闭</button>
+          ${cur.status === 'pending' ? `<button class="primary" type="button" data-sync-recharge="${field(cur.id)}">同步到账</button>` : ''}
         </footer></div>`)
       return
     }
-    if (t.id === 'submitApproveRecharge') {
-      const fundsArrived = document.getElementById('apFunds').value === '1'
-      if (!fundsArrived) {
-        document.getElementById('appErr').textContent = '未到账不能入账，请改用驳回'
-        return
-      }
-      api('/api/admin/wallet/recharges/confirm', 'POST', {
-        id: t.dataset.id,
-        fundsArrived: true,
-        wxCouponTopped: document.getElementById('apWxTop').value === '1',
-        bankSerial: document.getElementById('apSerial').value,
-        arrivedAmountYuan: Number(document.getElementById('apAmount').value),
-        payerName: document.getElementById('apPayer').value,
-        receiptPath: document.getElementById('apReceipt').value || undefined,
-        remark: document.getElementById('apRemark').value
-      }).then(() => {
-        closeModal()
-        document.getElementById('appErr').textContent = '已审批入账'
-        return renderWalletApprove()
-      }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
+    if (t.dataset.syncRecharge) {
+      const id = t.dataset.syncRecharge
+      if (!id) return
+      api('/api/admin/wallet/recharges/sync', 'POST', { id })
+        .then((data) => {
+          closeModal()
+          document.getElementById('appErr').textContent = data.credited
+            ? '微信已到账，本地额度已入账'
+            : (data.message || '已同步')
+          if (view === 'walletApprove') return renderWalletApprove()
+          return renderWxWallet()
+        })
+        .catch((e)=>{document.getElementById('appErr').textContent=e.message})
       return
     }
     if (t.dataset.rejectRecharge) {

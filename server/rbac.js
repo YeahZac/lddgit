@@ -845,6 +845,10 @@ function guard(method, url, admin) {
       assertModule(admin, 'walletApprove')
       return
     }
+    if (url === '/api/admin/wallet/recharges/sync') {
+      if (hasModule(admin, 'walletApprove') || hasModule(admin, 'wxWallet')) return
+      throw fail('无权限同步充值', 403)
+    }
     if (url.startsWith('/api/admin/wallet/recharges') && hasModule(admin, 'walletApprove')) return
     assertModule(admin, 'wxWallet')
     return

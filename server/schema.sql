@@ -193,6 +193,7 @@ CREATE TABLE IF NOT EXISTS cms_org_recharge (
   amount_cent BIGINT NOT NULL,
   remittance_code VARCHAR(40) NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  channel VARCHAR(24) NOT NULL DEFAULT 'wx_ops',
   receipt_path VARCHAR(512) NOT NULL DEFAULT '',
   bank_serial VARCHAR(80) NOT NULL DEFAULT '',
   payer_name VARCHAR(80) NOT NULL DEFAULT '',
@@ -203,6 +204,14 @@ CREATE TABLE IF NOT EXISTS cms_org_recharge (
   invoice_status VARCHAR(16) NOT NULL DEFAULT 'none',
   funds_arrived TINYINT NOT NULL DEFAULT 0,
   wx_coupon_topped TINYINT NOT NULL DEFAULT 0,
+  wx_out_recharge_no VARCHAR(64) NOT NULL DEFAULT '',
+  wx_recharge_id VARCHAR(40) NOT NULL DEFAULT '',
+  wx_recharge_state VARCHAR(32) NOT NULL DEFAULT '',
+  wx_transfer_bank_name VARCHAR(80) NOT NULL DEFAULT '',
+  wx_transfer_account_name VARCHAR(255) NOT NULL DEFAULT '',
+  wx_transfer_account_no VARCHAR(64) NOT NULL DEFAULT '',
+  wx_transfer_bank_code VARCHAR(32) NOT NULL DEFAULT '',
+  wx_transfer_json TEXT NULL,
   reject_reason VARCHAR(255) NOT NULL DEFAULT '',
   created_by BIGINT NOT NULL DEFAULT 0,
   confirmed_by BIGINT NOT NULL DEFAULT 0,
@@ -212,7 +221,8 @@ CREATE TABLE IF NOT EXISTS cms_org_recharge (
   updated_at BIGINT NOT NULL,
   UNIQUE KEY uk_recharge_code (remittance_code),
   KEY idx_recharge_org (organization_id, created_at),
-  KEY idx_recharge_status (status, created_at)
+  KEY idx_recharge_status (status, created_at),
+  KEY idx_recharge_wx_out (wx_out_recharge_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS bend_coupon (
