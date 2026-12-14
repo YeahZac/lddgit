@@ -222,9 +222,37 @@ Page({
     }
   },
 
+  onSoldOutTap() {
+    wx.showToast({ title: '明天再来', icon: 'none' })
+  },
+
+  onTierClaim(event) {
+    const ds = (event && event.currentTarget && event.currentTarget.dataset) || {}
+    const soldOut = ds.soldout === true || ds.soldout === 'true' || ds.soldout === 1 || ds.soldout === '1'
+    const canDraw = ds.candraw === true || ds.candraw === 'true' || ds.candraw === 1 || ds.candraw === '1'
+    if (soldOut) {
+      this.onSoldOutTap()
+      return
+    }
+    if (!canDraw) {
+      const tier = (this.data.tiers || []).find((row) => row.id === ds.id)
+      wx.showToast({ title: (tier && tier.reason) || '暂不可领', icon: 'none' })
+      return
+    }
+    if (!this.data.canShowPlugin) {
+      wx.showToast({ title: this.data.payHint || '发券能力暂未就绪', icon: 'none' })
+      return
+    }
+    this.prepare(event)
+  },
+
   async prepare(event) {
     if (this.data.busy) return
     const fromTier = event && event.currentTarget && event.currentTarget.dataset
+    if (fromTier && (fromTier.soldout === true || fromTier.soldout === 'true')) {
+      this.onSoldOutTap()
+      return
+    }
     const activityId =
       (fromTier && fromTier.id) || this._activityId || (this.data.focusTier && this.data.focusTier.id) || ''
 

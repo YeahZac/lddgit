@@ -79,6 +79,10 @@
   line-height: 56rpx;
   white-space: nowrap;
 }
+.tier-claim.off {
+  background: var(--ldd-red-mid);
+  color: #fff;
+}
 
 .muted { color: var(--ldd-mute); font-size: 24rpx; line-height: 1.45; display: block; }
 .warn {

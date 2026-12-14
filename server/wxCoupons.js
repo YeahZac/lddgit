@@ -533,6 +533,25 @@ async function userReceivedToday(openid, stockId) {
   return Number(rows[0] && rows[0].n) || 0
 }
 
+/** 批次累计成功领取数（用于判断是否发完） */
+async function stockClaimedTotal(stockId) {
+  const id = String(stockId || '').trim()
+  if (!id) return 0
+  const rows = await q(
+    `SELECT COUNT(1) AS n FROM wx_coupon_receive WHERE stock_id=? AND send_result='SUCCESS'`,
+    [id]
+  )
+  return Number(rows[0] && rows[0].n) || 0
+}
+
+function stockSoldOut(act, claimedTotal) {
+  const st = String((act && act.wxStatus) || '').toLowerCase()
+  if (st === 'stoped' || st === 'stopped') return true
+  const max = Number(act && act.maxCoupons) || 0
+  if (max > 0 && Number(claimedTotal) >= max) return true
+  return false
+}
+
 async function todaySubsidyCent(organizationId = 0) {
   const { start, end } = dayBounds()
   const orgId = Number(organizationId) || 0
@@ -569,7 +588,7 @@ async function publicOfferList() {
   const now = Date.now()
   const acts = (await listActivities({ status: 'on' })).list.filter((item) => {
     const st = String(item.wxStatus || '').toLowerCase()
-    return st === 'running' || st === 'paused'
+    return st === 'running' || st === 'paused' || st === 'stoped' || st === 'stopped'
   })
   const list = []
   for (const act of acts) {
@@ -577,6 +596,8 @@ async function publicOfferList() {
     if (!notEnded) continue
     const started = !act.availableBeginTime || now >= act.availableBeginTime
     const running = String(act.wxStatus || '').toLowerCase() === 'running'
+    const claimedTotal = await stockClaimedTotal(act.stockId)
+    const soldOut = stockSoldOut(act, claimedTotal)
     list.push({
       id: act.id,
       name: act.name,
@@ -584,13 +605,18 @@ async function publicOfferList() {
       faceYuan: act.faceYuan,
       thresholdYuan: act.thresholdYuan,
       displayTitle: act.displayTitle || act.name,
-      displayHint: !started
-        ? '即将开始，稍后再领'
-        : !running
-          ? '批次暂停发放中'
-          : act.displayHint || '扫码结账抵现',
+      displayHint: soldOut
+        ? '今日已发完，明天再来'
+        : !started
+          ? '即将开始，稍后再领'
+          : !running
+            ? '批次暂停发放中'
+            : act.displayHint || '扫码结账抵现',
       organizationId: act.organizationId,
-      canDraw: started && running,
+      canDraw: !soldOut && started && running,
+      soldOut,
+      claimedTotal,
+      maxCoupons: Number(act.maxCoupons) || 0,
       availableBeginTime: act.availableBeginTime || 0,
       availableEndTime: act.availableEndTime || 0
     })
@@ -610,14 +636,16 @@ async function publicOfferList() {
 async function todayOffer(openid) {
   const pay = wxpay.status()
   const organizationId = await userOrganizationId(openid)
+  const aliveWx = (item) => {
+    const st = String(item.wxStatus || '').toLowerCase()
+    return st === 'running' || st === 'paused' || st === 'stoped' || st === 'stopped'
+  }
   let acts = (await listActivities({ status: 'on', organizationId: organizationId || undefined })).list.filter(
-    (item) => item.wxStatus === 'running' || item.wxStatus === 'paused'
+    aliveWx
   )
   // 无公司归属时仍展示全部运营中批次，便于首页/今日券统一入口
   if (!organizationId || !acts.length) {
-    acts = (await listActivities({ status: 'on' })).list.filter(
-      (item) => item.wxStatus === 'running' || item.wxStatus === 'paused'
-    )
+    acts = (await listActivities({ status: 'on' })).list.filter(aliveWx)
   }
   const now = Date.now()
   const fuseLines = acts.map((a) => a.budgetFuseCent).filter((n) => n > 0)
@@ -633,7 +661,10 @@ async function todayOffer(openid) {
       (!act.availableEndTime || now <= act.availableEndTime)
     const got = openid ? await userReceivedToday(openid, act.stockId) : 0
     const hitLimit = got >= (act.perUserLimit || 1)
-    const canDraw = inBatch && !hitLimit && !fused && act.wxStatus === 'running' && act.status === 'on'
+    const claimedTotal = await stockClaimedTotal(act.stockId)
+    const soldOut = fused || stockSoldOut(act, claimedTotal)
+    const canDraw =
+      !soldOut && inBatch && !hitLimit && act.wxStatus === 'running' && act.status === 'on'
     tiers.push({
       id: act.id,
       name: act.name,
@@ -644,10 +675,13 @@ async function todayOffer(openid) {
       displayHint: act.displayHint,
       probabilityWeight: 100,
       claimedToday: got,
+      claimedTotal,
+      maxCoupons: Number(act.maxCoupons) || 0,
       perUserLimit: act.perUserLimit,
       canDraw,
-      reason: fused
-        ? '今日补贴已触达熔断线'
+      soldOut,
+      reason: soldOut
+        ? '已领完'
         : !inBatch
           ? '不在批次有效期'
           : hitLimit
@@ -711,7 +745,12 @@ async function prepareClaim(openid, body = {}) {
 
   const offer = await todayOffer(openid)
   if (!offer.open) {
-    return { ok: false, message: offer.fused ? '今日优惠已达上限' : '今日暂无可领优惠', offer }
+    const anySold = (offer.tiers || []).some((t) => t.soldOut)
+    return {
+      ok: false,
+      message: offer.fused || anySold ? '明天再来' : '今日暂无可领优惠',
+      offer
+    }
   }
   const drawable = offer.tiers.filter((t) => t.canDraw)
   let picked = null
@@ -720,6 +759,12 @@ async function prepareClaim(openid, body = {}) {
       (t) => t.id === wantActivityId || t.stockId === String(body.stockId || '')
     )
     if (!picked) {
+      const wanted = (offer.tiers || []).find(
+        (t) => t.id === wantActivityId || t.stockId === String(body.stockId || '')
+      )
+      if (wanted && wanted.soldOut) {
+        return { ok: false, message: '明天再来', offer }
+      }
       return { ok: false, message: '该活动暂不可领（未启用、已领过或不在有效期）', offer }
     }
   }

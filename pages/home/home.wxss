@@ -1,19 +1,23 @@
 .home { padding-top: 12rpx; }
 
-.search {
+.topbar {
   margin: 0 24rpx;
   background: #fff;
   border-radius: 999rpx;
   height: 80rpx;
   display: flex;
   align-items: center;
-  padding: 0 16rpx 0 14rpx;
+  justify-content: space-between;
+  padding: 0 20rpx 0 14rpx;
   gap: 12rpx;
   box-shadow: 0 8rpx 24rpx rgba(28, 20, 16, 0.04);
 }
-
-.search input { flex: 1; min-width: 0; font-size: 28rpx; }
-.ph { color: #b0b4bb; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
 .mark {
   width: 52rpx;
   height: 52rpx;
@@ -27,11 +31,16 @@
   justify-content: center;
   flex-shrink: 0;
 }
+.brand-name {
+  font-size: 30rpx;
+  font-weight: 720;
+  color: var(--ldd-ink);
+  white-space: nowrap;
+}
 .bean {
   color: var(--ldd-gold);
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 650;
-  padding-right: 8rpx;
   white-space: nowrap;
   flex-shrink: 0;
 }

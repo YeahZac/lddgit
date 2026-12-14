@@ -1,7 +1,9 @@
 <view class="page home">
-  <view class="search">
-    <text class="mark">{{copy.brandMark}}</text>
-    <input placeholder="{{copy.searchPlaceholder}}" placeholder-class="ph" value="{{keyword}}" bindinput="onSearch" />
+  <view class="topbar">
+    <view class="brand">
+      <text class="mark">{{copy.brandMark}}</text>
+      <text class="brand-name">乐多多</text>
+    </view>
     <text class="bean">{{points}} {{copy.pointsName}}</text>
   </view>
 
@@ -54,7 +56,12 @@
           <text class="ticket-name">{{item.displayTitle || item.name}}</text>
           <text class="muted">满 {{item.thresholdYuan}} 元 · {{item.displayHint || '扫码结账抵现'}}</text>
         </view>
-        <view class="ticket-btn {{item.canDraw === false ? 'off' : ''}}" data-id="{{item.id}}" bindtap="goWxCoupon">{{item.canDraw === false ? '查看' : '领取'}}</view>
+        <view
+          class="ticket-btn {{item.soldOut || item.canDraw === false ? 'off' : ''}}"
+          data-id="{{item.id}}"
+          data-soldout="{{item.soldOut}}"
+          bindtap="goWxCoupon"
+        >{{item.soldOut ? '已领完' : (item.canDraw === false ? '查看' : '领取')}}</view>
       </view>
     </scroll-view>
     <view class="muted" style="margin-top:16rpx" wx:else>{{couponEmptyHint || '暂无可领现金券，请稍后再来'}}</view>

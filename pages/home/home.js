@@ -8,7 +8,6 @@ const location = require('../../utils/location')
 
 Page({
   data: {
-    keyword: '',
     banners: catalog.bannerList(),
     copy: catalog.homeCopy(),
     todayText: '',
@@ -107,7 +106,7 @@ Page({
       checked: checkin.checked,
       gain: checkin.gain,
       points: data.points,
-      goods: store.goodsView(this.data.keyword)
+      goods: store.goodsView('')
     })
     this.paintSteps()
   },
@@ -178,14 +177,9 @@ Page({
   },
 
   tick() {
-    const goods = store.goodsView(this.data.keyword)
+    const goods = store.goodsView('')
     const clock = goods[0] ? goods[0].remain : ''
     this.setData({ goods, clock })
-  },
-
-  onSearch(event) {
-    const keyword = event.detail.value
-    this.setData({ keyword, goods: store.goodsView(keyword) })
   },
 
   open(event) {
@@ -230,7 +224,17 @@ Page({
   },
 
   goWxCoupon(event) {
-    const id = event.currentTarget.dataset.id
+    const ds = (event && event.currentTarget && event.currentTarget.dataset) || {}
+    if (ds.soldout === true || ds.soldout === 'true' || ds.soldout === 1 || ds.soldout === '1') {
+      wx.showToast({ title: '明天再来', icon: 'none' })
+      return
+    }
+    const id = ds.id
+    const hit = (this.data.coupons || []).find((row) => row.id === id)
+    if (hit && hit.soldOut) {
+      wx.showToast({ title: '明天再来', icon: 'none' })
+      return
+    }
     const url = id
       ? `/pages/wx-coupon/wx-coupon?a=${encodeURIComponent(id)}`
       : '/pages/wx-coupon/wx-coupon'

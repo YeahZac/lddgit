@@ -49,11 +49,13 @@
           <text class="muted" wx:if="{{item.reason}}">{{item.reason}}</text>
         </view>
         <view
-          class="tier-claim"
-          wx:if="{{item.canDraw && canShowPlugin && !readyToSend}}"
+          class="tier-claim {{item.soldOut || !item.canDraw ? 'off' : ''}}"
+          wx:if="{{!readyToSend}}"
           data-id="{{item.id}}"
-          bindtap="prepare"
-        >领取</view>
+          data-soldout="{{item.soldOut}}"
+          data-candraw="{{item.canDraw}}"
+          bindtap="onTierClaim"
+        >{{item.soldOut ? '已领完' : (item.canDraw ? '领取' : (item.reason === '今日已领过' ? '已领取' : '暂不可领'))}}</view>
       </view>
     </view>
 
@@ -71,9 +73,14 @@
       </send-coupon>
     </view>
 
-    <view class="card action" wx:elif="{{canShowPlugin && focusTier && !readyToSend}}">
+    <view class="card action" wx:elif="{{canShowPlugin && focusTier && !readyToSend && !focusTier.soldOut && focusTier.canDraw}}">
       <text class="action-tip">领取成功后，到档口扫收款码付款即可抵扣</text>
       <view class="claim-btn" data-id="{{focusTier.id}}" bindtap="prepare">领取 {{focusTier.faceYuan}} 元券</view>
+    </view>
+
+    <view class="card action" wx:elif="{{focusTier && focusTier.soldOut}}">
+      <text class="action-tip">本档现金券已发完</text>
+      <view class="claim-btn ghost" bindtap="onSoldOutTap">已领完</view>
     </view>
 
     <view class="card empty-card" wx:elif="{{!canShowPlugin}}">
