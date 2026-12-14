@@ -980,11 +980,7 @@
         <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</td>
       </tr>`).join('')
     host().innerHTML = `
-      <div class="panel page-intro" style="margin-bottom:12px">
-        <p><strong>分工：</strong>B 端对公打款 → 海川众核收款入本地钱包 → 用于给用户发优惠券；平台管理员在「充值审批」核验到账。微信运营账户需另行充值。</p>
-        <p><strong>到账定义：</strong>${field(payee.note || '')}</p>
-        ${showAll ? '<p class="hint" style="margin:6px 0 0">当前为全部公司汇总；切换公司可看单户余额与流水。</p>' : ''}
-      </div>
+      ${showAll ? '<div class="panel page-intro" style="margin-bottom:12px"><p class="hint" style="margin:0">当前为全部公司汇总；切换公司可看单户余额与流水。</p></div>' : ''}
       <div class="tools">
         ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect}</select>` : ''}
         <button class="primary" type="button" id="openApplyRecharge">发起充值</button>
@@ -994,7 +990,7 @@
         <div class="metric"><div><div class="label">${showAll ? '全部可用余额' : '可用余额'}</div><div class="value">¥ ${Number(w.availableYuan || 0).toFixed(2)}</div></div></div>
         <div class="metric"><div><div class="label">${showAll ? '全部建批冻结' : '建批冻结'}</div><div class="value">¥ ${Number(w.frozenYuan || 0).toFixed(2)}</div></div></div>
         <div class="metric"><div><div class="label">${showAll ? '全部已消耗' : '已消耗补贴'}</div><div class="value">¥ ${Number(w.consumedYuan || 0).toFixed(2)}</div></div></div>
-        <div class="metric"><div><div class="label">微信制券商户</div><div class="value" style="font-size:14px">${field(pay.mchId || '1118007658')}</div><div class="hint">需在商户平台另行充值运营账户</div></div></div>
+        <div class="metric"><div><div class="label">微信制券商户</div><div class="value" style="font-size:14px">${field(pay.mchId || '1118007658')}</div></div></div>
       </div>
       <div class="panel" style="margin-bottom:12px">
         <h2>平台收款账户（对公转账）</h2>

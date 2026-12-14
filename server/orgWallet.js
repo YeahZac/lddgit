@@ -38,7 +38,7 @@ function platformPayee() {
     accountName: String(process.env.PLATFORM_BANK_ACCOUNT_NAME || process.env.PLATFORM_PAYEE_NAME || '深圳市海川众核科技有限公司').trim(),
     bankName: String(process.env.PLATFORM_BANK_NAME || '上海浦东发展银行 深圳景田支行').trim(),
     bankAccount: String(process.env.PLATFORM_BANK_ACCOUNT || '79050078801000000892').trim(),
-    note: '到账指转入平台签约主体（海川众核）对公账户，不是 B 公司自己的账户，也不等于微信运营账户已充值。'
+    note: ''
   }
 }
 
