@@ -195,7 +195,7 @@ function wxLoginCode() {
  * 启动登录：wx.login → /api/auth/login 拿 token。
  * 云托管无 code 时用 openid 头换 token。
  */
-async function ensureLogin(force = false) {
+async function ensureLogin(force = false, opts = {}) {
   if (!enabled()) return { ok: false, message: '未配置远端' }
   if (!force && getToken()) return { ok: true, token: getToken(), openid: getOpenid() }
   try {
@@ -205,6 +205,7 @@ async function ensureLogin(force = false) {
     } catch (_) {
       payload = {}
     }
+    if (opts && opts.devBypass) payload.devBypass = true
     const res = await invoke('/api/auth/login', 'POST', payload)
     const payloadBody = res && res.data && typeof res.data === 'object' ? res.data : res
     const token = (payloadBody && payloadBody.token) || (res && res.token) || ''

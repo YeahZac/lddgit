@@ -151,7 +151,7 @@ async function profileOf(openid, origin = '') {
   }
 }
 
-async function loginWithCode(jsCode, origin = '') {
+async function loginWithCode(jsCode, origin = '', opts = {}) {
   const session = await code2Session(jsCode)
   await ensureUserRow(session.openid)
   if (session.sessionKey) {
@@ -159,12 +159,26 @@ async function loginWithCode(jsCode, origin = '') {
       await q('UPDATE users SET session_key=? WHERE openid=?', [session.sessionKey.slice(0, 128), session.openid])
     } catch (_) {}
   }
+  // 测试登录：无真实手机号时写入占位号，方便 profile.hasPhone / 本地门禁
+  if (opts && opts.devBypass && isDevLoginAllowed()) {
+    try {
+      const rows = await q('SELECT phone FROM users WHERE openid=? LIMIT 1', [session.openid])
+      const phone = String((rows[0] && rows[0].phone) || '').trim()
+      if (!/^1\d{10}$/.test(phone)) {
+        await q('UPDATE users SET phone=? WHERE openid=?', ['19900000000', session.openid])
+        console.warn('[auth] ALLOW_DEV_LOGIN：写入测试手机号占位', session.openid.slice(0, 8))
+      }
+    } catch (err) {
+      console.warn('[auth] dev phone placeholder failed', err && err.message)
+    }
+  }
   const token = await issueToken(session.openid)
   return {
     ok: true,
     token,
     openid: session.openid,
-    profile: await profileOf(session.openid, origin)
+    profile: await profileOf(session.openid, origin),
+    devBypass: !!(opts && opts.devBypass && isDevLoginAllowed())
   }
 }
 
@@ -218,9 +232,19 @@ async function resolveOpenid(req) {
   throw fail('缺少用户身份，请先登录', 401)
 }
 
+/** 隐私审核期间临时放行；云托管设 ALLOW_DEV_LOGIN=0 可关闭 */
+function isDevLoginAllowed() {
+  const v = String(process.env.ALLOW_DEV_LOGIN || '1').trim().toLowerCase()
+  return !(v === '0' || v === 'false' || v === 'off' || v === 'no')
+}
+
 async function assertHasPhone(openid) {
   const id = String(openid || '').trim()
   if (!id) throw fail('请先登录', 401)
+  if (isDevLoginAllowed()) {
+    console.warn('[auth] ALLOW_DEV_LOGIN：跳过手机号门禁', id.slice(0, 8))
+    return 'dev'
+  }
   const rows = await q('SELECT phone FROM users WHERE openid=? LIMIT 1', [id])
   const phone = String((rows[0] && rows[0].phone) || '').trim()
   if (!/^1\d{10}$/.test(phone)) {
@@ -298,6 +322,7 @@ module.exports = {
   code2Session,
   resolveOpenid,
   assertHasPhone,
+  isDevLoginAllowed,
   bindPhone,
   logout,
   bearer,

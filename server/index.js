@@ -173,7 +173,8 @@ async function handleConsole(req, res, url) {
     const origin = requestOrigin(req)
     try {
       let result
-      if (body.code) result = await auth.loginWithCode(body.code, origin)
+      const devBypass = !!(body.devBypass || body.dev_bypass)
+      if (body.code) result = await auth.loginWithCode(body.code, origin, { devBypass })
       else if (req.headers['x-wx-openid']) result = await auth.loginWithOpenid(req.headers['x-wx-openid'], origin)
       else {
         send(res, 400, { ok: false, message: '请先 wx.login 获取 code' })

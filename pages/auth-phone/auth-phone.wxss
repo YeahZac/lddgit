@@ -102,6 +102,24 @@
 }
 .cancel::after { border: none; }
 
+.dev-login {
+  width: 100% !important;
+  height: 88rpx;
+  min-height: 88rpx;
+  margin: 24rpx 0 0 !important;
+  padding: 0 !important;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 88rpx;
+  text-align: center;
+  box-sizing: border-box;
+  background: #fff !important;
+  color: #576b95 !important;
+  border: 2rpx dashed #b0b8c4 !important;
+}
+.dev-login::after { border: none; }
+
 .help {
   margin-top: 20rpx;
   text-align: center;

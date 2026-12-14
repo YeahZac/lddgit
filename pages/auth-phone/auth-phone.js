@@ -10,7 +10,8 @@ Page({
     busy: false,
     showPrivacyPopup: false,
     phoneHint: '',
-    privacyContractName: '小程序隐私保护指引'
+    privacyContractName: '小程序隐私保护指引',
+    devLoginBypass: !!config.devLoginBypass
   },
 
   onLoad(options) {
@@ -22,6 +23,40 @@ Page({
     this.bindPrivacyListener()
     this.loadPrivacySetting()
     this.precheck()
+  },
+
+  /**
+   * 临时测试登录：wx.login → /api/auth/login 拿 token（不依赖隐私声明/getPhoneNumber）
+   */
+  async onDevLogin() {
+    if (this.data.busy || !config.devLoginBypass) return
+    this.setData({ busy: true, phoneHint: '测试登录中…', showPrivacyPopup: false })
+    try {
+      const login = await remote.ensureLogin(true, { devBypass: true })
+      if (!login || !login.ok || !login.token) {
+        const tip = (login && login.message) || '测试登录失败，请检查云托管 WX_SECRET'
+        this.setData({ phoneHint: tip })
+        wx.showToast({ title: tip, icon: 'none' })
+        return
+      }
+      const profile = (login.profile && login.profile) || {}
+      authSession.syncFromProfile({
+        phone: profile.phone || '19900000000',
+        hasPhone: true
+      })
+      if (!authSession.isPhoneAuthed()) {
+        authSession.writeHasPhone(true, profile.phone || '19900000000')
+      }
+      this.setData({ phoneHint: '' })
+      wx.showToast({ title: '测试登录成功', icon: 'success' })
+      setTimeout(() => this.leaveAfterLogin(), 400)
+    } catch (err) {
+      const tip = (err && err.message) || '测试登录失败'
+      this.setData({ phoneHint: tip })
+      wx.showToast({ title: tip, icon: 'none' })
+    } finally {
+      this.setData({ busy: false })
+    }
   },
 
   onShow() {
