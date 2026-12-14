@@ -7,6 +7,7 @@ function parseScene(scene) {
   if (!raw) return {}
   if (raw.indexOf('q=') === 0) return { couponId: raw.slice(2) }
   if (raw.indexOf('o=') === 0) return { orgCode: raw.slice(2) }
+  if (raw.indexOf('a=') === 0) return { activityId: raw.slice(2) }
   const out = {}
   raw.split('&').forEach((pair) => {
     const idx = pair.indexOf('=')
@@ -15,7 +16,8 @@ function parseScene(scene) {
   })
   return {
     couponId: out.q || out.id || '',
-    orgCode: out.o || out.org || ''
+    orgCode: out.o || out.org || '',
+    activityId: out.a || out.act || ''
   }
 }
 
@@ -40,8 +42,22 @@ App({
     const fromScene = parseScene(options.scene || query.scene)
     const orgCode = query.org || query.o || fromScene.orgCode || ''
     const couponId = query.id || query.q || fromScene.couponId || ''
+    const activityId = query.a || query.activityId || fromScene.activityId || ''
     if (orgCode) {
       store.bindChannel({ code: orgCode }).catch(() => {})
+    }
+    if (activityId) {
+      const entryPath = String(options.path || options.page || '')
+      if (entryPath.indexOf('wx-coupon') >= 0) return
+      const pages = getCurrentPages()
+      const current = pages[pages.length - 1]
+      const already = current && current.route === 'pages/wx-coupon/wx-coupon'
+      if (!already) {
+        wx.navigateTo({
+          url: `/pages/wx-coupon/wx-coupon?a=${encodeURIComponent(activityId)}`
+        })
+      }
+      return
     }
     if (couponId) {
       const entryPath = String(options.path || options.page || '')

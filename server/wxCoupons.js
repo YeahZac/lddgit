@@ -1,6 +1,6 @@
 /**
  * 直连普通商户代金券（制券方 1118007658）：
- * - 发券：概率抽档 → 插件签名 → 官方弹窗 → 记领取
+ * - 发券：登录后指定活动（或按权重选档）→ 插件签名 → 官方弹窗 → 记领取
  * - 核销：营销事件 COUPON.USE → 幂等落库。补贴记 other_contribute，微信直接结算给核销商户
  * 参加活动的市场经营户须先开通微信支付商户号；只登记为「可用商户」，不进件、不建父子关系。本模块不碰资金。
  */
@@ -101,6 +101,7 @@ function mapActivity(row) {
     organizationId: Number(row.organization_id) || 0,
     frozenCent: Number(row.frozen_cent) || 0,
     consumedCent: Number(row.consumed_cent) || 0,
+    qrPath: row.qr_path || '',
     meta,
     createdAt: Number(row.created_at) || 0,
     updatedAt: Number(row.updated_at) || 0
@@ -551,27 +552,50 @@ async function todayOffer(openid) {
  * 返回 send_coupon_params / sign / send_coupon_merchant。
  */
 async function prepareClaim(openid, body = {}) {
-  if (!openid) throw fail('缺少用户身份', 401)
+  if (!openid) throw fail('请先登录后再领取', 401)
+  // 扫活动码进入：若用户尚无渠道，自动归属到该活动所属公司
+  const wantActivityId = String(body.activityId || body.activity_id || '').trim()
+  if (wantActivityId) {
+    const wantRows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [wantActivityId])
+    const wantAct = mapActivity(wantRows[0])
+    if (wantAct && wantAct.organizationId) {
+      const userOrgId0 = await userOrganizationId(openid)
+      if (!userOrgId0) {
+        try {
+          const users = require('./users')
+          await users.bindChannel(openid, {
+            organizationId: wantAct.organizationId,
+            force: false
+          })
+        } catch (_) {}
+      }
+    }
+  }
+
   const offer = await todayOffer(openid)
   if (!offer.open) {
     return { ok: false, message: offer.fused ? '今日优惠已达上限' : '今日暂无可领优惠', offer }
   }
   const drawable = offer.tiers.filter((t) => t.canDraw)
   let picked = null
-  if (body.activityId || body.stockId) {
+  if (wantActivityId || body.stockId) {
     picked = drawable.find(
-      (t) => t.id === body.activityId || t.stockId === String(body.stockId || '')
+      (t) => t.id === wantActivityId || t.stockId === String(body.stockId || '')
     )
+    if (!picked) {
+      return { ok: false, message: '该活动暂不可领（未启用、已领过或不在有效期）', offer }
+    }
   }
   if (!picked) picked = pickByWeight(drawable)
-  if (!picked) return { ok: false, message: '没有可抽的档位', offer }
+  if (!picked) return { ok: false, message: '当前没有可领取的优惠券', offer }
 
   const actRows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [picked.id])
   const act = mapActivity(actRows[0])
   if (!act) return { ok: false, message: '活动不存在' }
+  if (act.status === 'off') return { ok: false, message: '活动已停用，暂不可领取' }
   const userOrgId = await userOrganizationId(openid)
   if (!userOrgId || Number(act.organizationId) !== userOrgId) {
-    return { ok: false, message: '当前渠道无此优惠，请从所属市场入口进入', offer }
+    return { ok: false, message: '当前渠道无此优惠，请扫描该公司领取码进入', offer }
   }
 
   const outRequestNo = `ldd${todayYmd().replace(/-/g, '')}${crypto.randomBytes(8).toString('hex')}`.slice(0, 64)
@@ -610,7 +634,7 @@ async function prepareClaim(openid, body = {}) {
 
   return {
     ok: true,
-    message: `抽中 ${act.faceYuan} 元券`,
+    message: `可领取 ${act.faceYuan} 元券`,
     activity: {
       id: act.id,
       name: act.name,
@@ -1598,5 +1622,57 @@ module.exports = {
   setMarketingCallback,
   createTodayStocks,
   createStock,
-  createStocks
+  createStocks,
+  makeActivityQr
+}
+
+/**
+ * 生成「扫码进小程序领券页」的小程序码，可下载打印。
+ * scene: a=<activityId>，进入 pages/wx-coupon/wx-coupon 后需登录再领。
+ */
+async function makeActivityQr(admin, activityId, origin = '') {
+  const cos = require('./cos')
+  const wxcode = require('./wxcode')
+  const id = String(activityId || '').trim()
+  if (!id) throw fail('缺少活动 ID')
+  const rows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
+  if (!rows[0]) throw fail('活动不存在')
+  if (admin) {
+    try {
+      rbac.assertOwnedRow(admin, rows[0], '活动')
+    } catch (err) {
+      throw err
+    }
+  }
+  const act = mapActivity(rows[0])
+  const scene = `a=${act.id}`.slice(0, 32)
+  const page = 'pages/wx-coupon/wx-coupon'
+  let qrPath = act.qrPath || ''
+  let warning = ''
+  try {
+    const buf = await wxcode.getWxaCodeUnlimited({ scene, page })
+    const put = await cos.putObject({
+      key: `qrcodes/wx_act_${act.id}.png`,
+      buffer: buf,
+      mime: 'image/png',
+      originalName: 'wx-act-qrcode.png'
+    })
+    qrPath = put.path
+    await q('UPDATE wx_coupon_activity SET qr_path=?, updated_at=? WHERE id=?', [qrPath, Date.now(), act.id])
+  } catch (err) {
+    warning = (err && err.message) || '小程序码生成失败'
+  }
+  return {
+    activityId: act.id,
+    name: act.displayTitle || act.name,
+    faceYuan: act.faceYuan,
+    thresholdYuan: act.thresholdYuan,
+    organizationId: act.organizationId,
+    scene,
+    page,
+    path: `${page}?scene=${encodeURIComponent(scene)}`,
+    qrPath: cos.resolveDisplayUrl(qrPath, origin),
+    warning,
+    tip: '用户扫码进入领券页，登录后即可领取该活动优惠券'
+  }
 }

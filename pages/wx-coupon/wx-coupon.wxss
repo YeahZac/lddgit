@@ -66,3 +66,14 @@
 }
 .mine-row:last-child { border-bottom: none; }
 .how .muted { margin-bottom: 8rpx; }
+.tier-claim {
+  margin-top: 10rpx;
+  display: inline-block;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: #FCEDEC;
+  color: #E23B32;
+  font-size: 24rpx;
+  font-weight: 650;
+}
+

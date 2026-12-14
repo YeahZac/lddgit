@@ -197,12 +197,15 @@ async function ensureLogin(force = false) {
       payload = {}
     }
     const res = await invoke('/api/auth/login', 'POST', payload)
-    if (!res.ok || !res.token) {
-      return { ok: false, message: res.message || '登录失败' }
+    const payloadBody = res && res.data && typeof res.data === 'object' ? res.data : res
+    const token = (payloadBody && payloadBody.token) || (res && res.token) || ''
+    const openid = (payloadBody && payloadBody.openid) || (res && res.openid) || ''
+    if (!res || !res.ok || !token) {
+      return { ok: false, message: (res && res.message) || '登录失败' }
     }
-    setToken(res.token)
-    if (res.openid) setOpenid(res.openid)
-    return res
+    setToken(token)
+    if (openid) setOpenid(openid)
+    return Object.assign({ ok: true }, payloadBody || {}, { token, openid })
   } catch (err) {
     return { ok: false, message: (err && err.message) || '登录失败' }
   }

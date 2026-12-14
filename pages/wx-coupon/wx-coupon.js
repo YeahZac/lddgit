@@ -1,22 +1,37 @@
 const remote = require('../../utils/remote')
-const location = require('../../utils/location')
+const store = require('../../utils/store')
 
 function take(res) {
   if (!res) throw new Error('请求失败')
   if (res.ok === false) throw new Error(res.message || res.msg || '请求失败')
-  // invoke：有 ok 字段的用户接口会原样展开；否则在 data 里
-  if (res.data != null && (res.list == null && res.title == null && res.send_coupon_params == null)) {
+  if (res.status === 401) throw new Error(res.message || '请先登录')
+  if (res.data != null && res.list == null && res.title == null && res.send_coupon_params == null) {
     return res.data
   }
   return res
 }
 
+function parseActivityId(options) {
+  const q = options || {}
+  if (q.a) return String(q.a)
+  if (q.activityId) return String(q.activityId)
+  const scene = decodeURIComponent(String(q.scene || ''))
+  if (scene.indexOf('a=') === 0) return scene.slice(2).split('&')[0]
+  const parts = {}
+  scene.split('&').forEach((pair) => {
+    const i = pair.indexOf('=')
+    if (i > 0) parts[pair.slice(0, i)] = pair.slice(i + 1)
+  })
+  return parts.a || parts.act || ''
+}
+
 Page({
   data: {
-    title: '领取今日券',
+    title: '领取优惠券',
     hint: '',
     ymd: '',
     tiers: [],
+    focusTier: null,
     open: false,
     pluginReady: false,
     payHint: '',
@@ -30,18 +45,65 @@ Page({
     closedReason: '',
     mine: [],
     busy: false,
-    regionAllowed: false
+    loggedIn: false,
+    needLogin: false,
+    activityId: '',
+    claimStep: 'idle'
+  },
+
+  onLoad(options) {
+    this._activityId = parseActivityId(options)
+    this.setData({ activityId: this._activityId || '' })
   },
 
   onShow() {
     this.reload()
   },
 
+  async ensureUserLogin() {
+    await store.ready()
+    const login = await remote.ensureLogin(false)
+    if (!login || !login.ok) {
+      this.setData({ loggedIn: false, needLogin: true })
+      return false
+    }
+    this.setData({ loggedIn: true, needLogin: false })
+    return true
+  },
+
+  async onTapLogin() {
+    if (this.data.busy) return
+    this.setData({ busy: true })
+    try {
+      const login = await remote.ensureLogin(true)
+      if (!login || !login.ok) {
+        wx.showToast({ title: (login && login.message) || '登录失败', icon: 'none' })
+        this.setData({ needLogin: true, loggedIn: false })
+        return
+      }
+      this.setData({ loggedIn: true, needLogin: false })
+      await this.reload()
+    } finally {
+      this.setData({ busy: false })
+    }
+  },
+
   async reload() {
     try {
-      // 测试期：关闭地域限制
-      // const geo = await location.resolveCity()
-      // if (!geo.allowed) { ... }
+      const ok = await this.ensureUserLogin()
+      if (!ok) {
+        this.setData({
+          title: '领取优惠券',
+          hint: '登录后才能领取微信支付优惠券',
+          open: false,
+          canShowPlugin: false,
+          tiers: [],
+          focusTier: null,
+          closedReason: '请先登录'
+        })
+        return
+      }
+
       const offer = take(await remote.invoke('/api/wx-coupons/today', 'GET'))
       let mine = []
       try {
@@ -52,19 +114,35 @@ Page({
           })
         )
       } catch (_) {}
+
+      const activityId = this._activityId || ''
+      let tiers = offer.tiers || []
+      let focusTier = null
+      if (activityId) {
+        focusTier = tiers.find((t) => t.id === activityId) || null
+        if (focusTier) tiers = [focusTier]
+      }
+
+      const drawable = tiers.filter((t) => t.canDraw)
       const closedReason =
-        offer.tiers && offer.tiers.length
-          ? (offer.tiers.find((t) => t.reason) || {}).reason || ''
-          : '请先在后台配置批次映射'
+        !tiers.length
+          ? offer.hint || '暂无可领活动，请确认已从正确渠道进入'
+          : drawable.length
+            ? ''
+            : (tiers.find((t) => t.reason) || {}).reason || '暂不可领'
+
       this.setData({
-        title: offer.title || '领取今日券',
+        title: focusTier
+          ? focusTier.displayTitle || focusTier.name || '领取优惠券'
+          : offer.title || '领取优惠券',
         hint: offer.hint || '',
         ymd: offer.ymd || '',
-        tiers: offer.tiers || [],
-        open: !!offer.open,
+        tiers,
+        focusTier,
+        open: !!offer.open && drawable.length > 0,
         pluginReady: !!offer.pluginReady,
         payHint: offer.payHint || '',
-        canShowPlugin: !!(offer.open && offer.pluginReady),
+        canShowPlugin: !!(offer.open && offer.pluginReady && drawable.length),
         readyToSend: false,
         send_coupon_params: [],
         sign: '',
@@ -73,19 +151,34 @@ Page({
         outRequestNo: '',
         closedReason,
         mine,
-        regionAllowed: true
+        claimStep: 'idle',
+        activityId
       })
     } catch (err) {
-      wx.showToast({ title: err.message || '加载失败', icon: 'none' })
+      const msg = (err && err.message) || '加载失败'
+      if (/登录|身份|401/.test(msg)) {
+        this.setData({ needLogin: true, loggedIn: false, closedReason: '请先登录后再领取' })
+      }
+      wx.showToast({ title: msg, icon: 'none' })
     }
   },
 
-  async prepare() {
+  async prepare(event) {
     if (this.data.busy) return
-    // 测试期：关闭地域限制
+    const fromTier = event && event.currentTarget && event.currentTarget.dataset
+    const activityId =
+      (fromTier && fromTier.id) || this._activityId || (this.data.focusTier && this.data.focusTier.id) || ''
+
     this.setData({ busy: true })
     try {
-      const data = take(await remote.invoke('/api/wx-coupons/prepare', 'POST', { scene: 'today' }))
+      const ok = await this.ensureUserLogin()
+      if (!ok) {
+        wx.showToast({ title: '请先登录后再领取', icon: 'none' })
+        return
+      }
+      const payload = { scene: activityId ? 'qr' : 'today' }
+      if (activityId) payload.activityId = activityId
+      const data = take(await remote.invoke('/api/wx-coupons/prepare', 'POST', payload))
       if (!data.ok) {
         wx.showToast({ title: data.message || '暂不可领', icon: 'none' })
         await this.reload()
@@ -93,15 +186,18 @@ Page({
       }
       this.setData({
         readyToSend: true,
+        claimStep: 'ready',
         send_coupon_params: data.send_coupon_params || [],
         sign: data.sign || '',
         send_coupon_merchant: data.send_coupon_merchant || '',
         pickedFace: (data.activity && data.activity.faceYuan) || '',
         outRequestNo: data.outRequestNo || ''
       })
-      wx.showToast({ title: data.message || '已抽中', icon: 'none' })
+      wx.showToast({ title: data.message || '请点击领取', icon: 'none' })
     } catch (err) {
-      wx.showToast({ title: err.message || '抽档失败', icon: 'none' })
+      const msg = (err && err.message) || '领取失败'
+      if (/登录|身份|401/.test(msg)) this.setData({ needLogin: true, loggedIn: false })
+      wx.showToast({ title: msg, icon: 'none' })
     } finally {
       this.setData({ busy: false })
     }
@@ -122,7 +218,7 @@ Page({
       title: ok ? '领取成功' : detail.msg || '请查看领券结果',
       icon: 'none'
     })
-    this.setData({ readyToSend: false })
+    this.setData({ readyToSend: false, claimStep: 'idle' })
     this.reload()
   },
 

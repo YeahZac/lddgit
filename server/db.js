@@ -138,6 +138,7 @@ async function ensureColumns(target) {
     ['cms_org_recharge', 'wx_transfer_json', 'TEXT NULL'],
     ['bend_coupon', 'created_by', 'BIGINT NOT NULL DEFAULT 0'],
     ['wx_coupon_activity', 'created_by', 'BIGINT NOT NULL DEFAULT 0'],
+    ['wx_coupon_activity', 'qr_path', "VARCHAR(512) NOT NULL DEFAULT ''"],
     ['wx_coupon_merchant', 'created_by', 'BIGINT NOT NULL DEFAULT 0']
   ]
   for (const [table, column, definition] of alters) {

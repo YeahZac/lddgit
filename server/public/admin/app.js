@@ -883,6 +883,7 @@
         <td>${field(item.wxStatus || '—')}</td>
         <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
         <td>
+          <button class="ghost" type="button" data-wx-act-qr="${field(item.id)}">领取码</button>
           <button class="ghost" type="button" data-wx-act-toggle="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">${item.status === 'off' ? '启用' : '停用'}</button>
           <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) && (item.frozenCent || 0) > 0
@@ -1838,6 +1839,27 @@
       return
     }
     if (t.id === 'wxOrgFilter') return
+    if (t.dataset.wxActQr) {
+      api('/api/admin/wx-coupons/activity-qrcode', 'POST', { id: t.dataset.wxActQr })
+        .then((data) => {
+          const img = data.qrPath
+            ? `<img class="thumb wide" style="width:220px;height:220px;background:#fff" src="${field(displayImage(data.qrPath))}" />`
+            : ''
+          const dl = data.qrPath
+            ? `<p style="margin-top:12px"><a class="primary" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#fff;text-decoration:none" href="${field(displayImage(data.qrPath))}" download="领取码-${field(data.name || data.activityId)}.png" target="_blank" rel="noopener">下载二维码</a></p>`
+            : ''
+          openDrawer(`<div class="drawer"><header><h2>领取小程序码</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+            <div class="body">
+              ${img}
+              ${dl}
+              <p class="hint" style="margin-top:12px">扫码进入「${field(data.name || '领券页')}」；用户需登录后才能领取。</p>
+              <p class="hint">页面 ${field(data.page)} · scene ${field(data.scene)}</p>
+              ${data.warning ? `<div class="err">${field(data.warning)}</div>` : ''}
+            </div></div>`)
+        })
+        .catch((e) => setFormErr(e.message))
+      return
+    }
     if (t.dataset.wxActToggle) {
       const next = t.dataset.status === 'on' ? 'on' : 'off'
       let cur = {}
