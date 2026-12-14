@@ -253,18 +253,54 @@ async function saveActivity(body = {}, admin = null) {
 async function removeActivity(id, admin = null) {
   const aid = String(id || '').trim()
   if (!aid) throw fail('缺少活动 id')
-  const rows = await q(
-    'SELECT id, organization_id, created_by, frozen_cent FROM wx_coupon_activity WHERE id=? LIMIT 1',
-    [aid]
-  )
+  const rows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [aid])
   if (!rows[0]) throw fail('活动不存在')
   if (!admin) throw fail('未登录', 401)
   rbac.assertOwnedRow(admin, rows[0], '活动')
-  if ((Number(rows[0].frozen_cent) || 0) > 0 && !isOpsAdmin(admin)) {
-    throw fail('活动仍有预留预算，请先释放未用预留或联系运营后再删除')
+  const remain = Number(rows[0].frozen_cent) || 0
+  let releasedYuan = 0
+  if (remain > 0) {
+    const orgWallet = require('./orgWallet')
+    await orgWallet.releaseStockRemain(
+      rows[0].organization_id,
+      remain,
+      rows[0].stock_id || rows[0].id,
+      admin.id
+    )
+    releasedYuan = remain / 100
+    await q('UPDATE wx_coupon_activity SET frozen_cent=0, updated_at=? WHERE id=?', [Date.now(), aid])
+  }
+  // 尽量暂停微信批次（失败不阻断删除本地映射；API 券本就不会出现在商户平台列表）
+  const stockId = String(rows[0].stock_id || '').trim()
+  let wxPause = null
+  if (stockId) {
+    try {
+      const pay = wxpay.status()
+      if (pay.apiReady) {
+        await wxpay.apiV3('POST', `/v3/marketing/favor/stocks/${encodeURIComponent(stockId)}/pause`, {
+          stock_creator_mchid: pay.mchId
+        })
+        wxPause = 'paused'
+      }
+    } catch (err) {
+      wxPause = (err && err.message) || 'pause_failed'
+    }
   }
   await q('DELETE FROM wx_coupon_activity WHERE id=?', [aid])
-  return { ok: true }
+  return {
+    ok: true,
+    releasedYuan,
+    stockId,
+    wxPause,
+    tip:
+      (releasedYuan > 0 ? `已退回预留 ¥${releasedYuan.toFixed(2)}。` : '') +
+      `本地活动已删除。` +
+      (wxPause === 'paused'
+        ? `微信批次 ${stockId} 已暂停发放。`
+        : stockId
+          ? `微信批次 ${stockId} 仍可能存在（API 券通常不在商户平台「管理代金券」显示），请用「同步微信状态」核对。`
+          : '')
+  }
 }
 
 function isOpsAdmin(admin) {
@@ -1086,10 +1122,11 @@ async function dashboard(query = {}, admin) {
 }
 
 async function releaseActivityRemain(activityId, admin) {
-  if (!admin || !isOpsAdmin(admin)) throw fail('仅平台运营可释放剩余冻结', 403)
+  if (!admin) throw fail('未登录', 401)
   const rows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [String(activityId || '')])
   const act = rows[0]
   if (!act) throw fail('批次不存在')
+  rbac.assertOwnedRow(admin, act, '活动')
   const remain = Number(act.frozen_cent) || 0
   if (remain <= 0) return { ok: true, releasedYuan: 0 }
   const orgWallet = require('./orgWallet')

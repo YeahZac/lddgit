@@ -901,7 +901,7 @@
           <button class="ghost" type="button" data-wx-act-qr="${field(item.id)}">领取码</button>
           <button class="ghost" type="button" data-wx-act-toggle="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">${item.status === 'off' ? '启用' : '停用'}</button>
           <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
-          ${(meAdmin.isSuper || meAdmin.isOpsOrg) && (item.frozenCent || 0) > 0
+          ${(item.frozenCent || 0) > 0
             ? `<button class="ghost" type="button" data-wx-release="${field(item.id)}">释放未用预留</button>`
             : ''}
           <button class="danger" type="button" data-wx-act-del="${field(item.id)}">删除</button>
@@ -2594,10 +2594,23 @@
       return
     }
     if (t.dataset.wxActDel) {
-      if (!confirm('删除该档位映射？不会删除微信侧批次。')) return
+      if (
+        !confirm(
+          '删除本地活动？将自动退回未用预留预算，并尽量暂停微信侧发放。\n' +
+            '说明：API 创建的代金券通常不会出现在商户平台「管理代金券」列表，属正常现象。'
+        )
+      ) {
+        return
+      }
       api('/api/admin/wx-coupons/activities/remove', 'POST', { id: t.dataset.wxActDel })
-        .then(() => { wxCouponTab = 'acts'; return renderWxCoupons() })
-        .catch((e)=>{setFormErr(e.message)})
+        .then((data) => {
+          setFormErr(data.tip || '已删除')
+          wxCouponTab = 'acts'
+          return renderWxCoupons()
+        })
+        .catch((e) => {
+          setFormErr(e.message)
+        })
       return
     }
     if (t.id === 'openBendMch' || t.dataset.mchEdit) {
