@@ -4,17 +4,21 @@ const remote = require('../../utils/remote')
 const authSession = require('../../utils/authSession')
 
 Page({
-  data: { nickName: '乐多多用户', signature: '', phone: '', avatar: '', saving: false },
+  data: { nickName: '乐多多用户', signature: '', phone: '', avatar: '', saving: false, ready: false },
 
-  async onLoad() {
+  async onShow() {
     const ok = await authSession.guardPage(this, {
       tip: '授权手机号后编辑资料',
       redirect: '/pages/profile/profile'
     })
-    if (!ok) return
+    if (!ok) {
+      this.setData({ ready: false })
+      return
+    }
     await store.ready()
     const profile = store.read().profile || {}
     this.setData({
+      ready: true,
       nickName: profile.nickName || '乐多多用户',
       signature: profile.signature || '',
       phone: profile.phone || '',
@@ -57,6 +61,7 @@ Page({
       const res = await remote.bindPhone(code)
       if (!res.ok) throw new Error(res.message || '绑定失败')
       this.setData({ phone: res.phone || '' })
+      authSession.syncFromProfile({ phone: res.phone, hasPhone: true })
       await store.ready()
       wx.showToast({ title: '手机号已绑定', icon: 'none' })
     } catch (err) {
@@ -67,7 +72,7 @@ Page({
   },
 
   async save() {
-    if (this.data.saving) return
+    if (this.data.saving || !this.data.ready) return
     const ok = await authSession.ensureAuthed({ tip: '授权手机号后保存资料' })
     if (!ok) return
     const nickName = (this.data.nickName || '').trim() || '乐多多用户'

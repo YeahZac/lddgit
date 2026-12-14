@@ -18,7 +18,6 @@
       </view>
     </view>
 
-    <!-- 仅一条路径：未同意 → 同意按钮；已同意 → 手机号按钮。不再叠第二层弹窗 -->
     <button
       wx:if="{{!privacyAgreed}}"
       class="cta"
@@ -35,6 +34,8 @@
         disabled="{{busy}}"
       >微信授权手机号</button>
       <text class="help">点击后微信会弹出号码列表，选一个即可。不会额外收费。</text>
+      <text class="help warn" wx:if="{{phoneHint}}">{{phoneHint}}</text>
+      <view class="retry" bindtap="backToPrivacy">重新同意隐私</view>
     </block>
 
     <view class="cancel" bindtap="onCancel">暂不登录</view>

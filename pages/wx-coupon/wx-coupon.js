@@ -123,8 +123,23 @@ Page({
       let tip = '请在微信弹窗里选择手机号'
       if (/deny|cancel|拒绝|取消|user deny/i.test(errMsg)) {
         tip = '你取消了授权，请再点「微信授权手机号」并选号'
-      } else if (/privacy permission|privacy authorize|1400001/i.test(errMsg) && !this._privacyLocked) {
-        tip = '请先点「同意隐私政策并继续」'
+      } else if (/privacy permission|privacy authorize|1400001/i.test(errMsg)) {
+        tip = '隐私授权未生效，请重新同意后再试'
+        if (typeof wx.requirePrivacyAuthorize === 'function') {
+          wx.requirePrivacyAuthorize({
+            success: () => {
+              this._privacyLocked = true
+              this.setData({ privacyAgreed: true })
+              wx.showToast({ title: '请再点授权手机号', icon: 'none' })
+            },
+            fail: () => {
+              this._privacyLocked = false
+              this.setData({ privacyAgreed: false })
+            }
+          })
+          return
+        }
+        this._privacyLocked = false
         this.setData({ privacyAgreed: false })
       } else if (/fail/i.test(errMsg)) {
         tip = '未能完成授权，请用真机再试'

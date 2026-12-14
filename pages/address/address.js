@@ -2,16 +2,20 @@ const store = require('../../utils/store')
 const authSession = require('../../utils/authSession')
 
 Page({
-  data: { name: '', phone: '', detail: '' },
-  async onLoad() {
+  data: { name: '', phone: '', detail: '', ready: false },
+  async onShow() {
     const ok = await authSession.guardPage(this, {
       tip: '授权手机号后管理收货地址',
       redirect: '/pages/address/address'
     })
-    if (!ok) return
+    if (!ok) {
+      this.setData({ ready: false })
+      return
+    }
     await store.ready()
     const address = store.read().address || {}
     this.setData({
+      ready: true,
       name: address.name || '',
       phone: address.phone || '',
       detail: address.detail || ''
@@ -21,6 +25,7 @@ Page({
     this.setData({ [event.currentTarget.dataset.key]: event.detail.value })
   },
   async save() {
+    if (!this.data.ready) return
     const ok = await authSession.ensureAuthed({ tip: '授权手机号后保存地址' })
     if (!ok) return
     if (!this.data.name || !/^1\d{10}$/.test(this.data.phone) || !this.data.detail) {

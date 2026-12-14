@@ -48,6 +48,14 @@ function readHasPhone() {
   }
 }
 
+function readPhoneMask() {
+  try {
+    return String(wx.getStorageSync(PHONE_VALUE) || '')
+  } catch (_) {
+    return ''
+  }
+}
+
 function writeHasPhone(ok, phone) {
   try {
     wx.setStorageSync(PHONE_FLAG, !!ok)
@@ -85,19 +93,32 @@ function tipForPath(url, fallback) {
   return PATH_TIPS[path] || fallback || '登录后继续使用'
 }
 
+function currentRoute() {
+  try {
+    const pages = getCurrentPages()
+    const cur = pages && pages.length ? pages[pages.length - 1] : null
+    return cur && cur.route ? `/${cur.route}` : ''
+  } catch (_) {
+    return ''
+  }
+}
+
 /**
  * 刷新会话并检查是否已绑定手机号。
- * @returns {{ ok: boolean, needPhone?: boolean, phone?: string, message?: string }}
+ * 网络抖动时不抹掉本地已绑定标记，避免反复踢回登录页。
  */
 async function refreshPhoneAuth() {
   if (!remote.enabled()) {
     writeHasPhone(false)
     return { ok: false, needPhone: true, message: '未配置远端' }
   }
+  const hadPhone = readHasPhone()
+  const hadToken = !!remote.getToken()
   try {
     const login = await remote.ensureLogin(false)
     if (!login || !login.ok) {
-      writeHasPhone(false)
+      // 仅在明确登录失败且本地本就没有会话时清标记
+      if (!hadToken || !hadPhone) writeHasPhone(false)
       return { ok: false, needPhone: true, message: (login && login.message) || '请先登录' }
     }
     if (login.profile && syncFromProfile(login.profile)) {
@@ -119,15 +140,21 @@ async function refreshPhoneAuth() {
     if (profile && syncFromProfile(profile)) {
       return { ok: true, phone: String(profile.phone || '') }
     }
+    // 服务端明确无手机号：清标记
     writeHasPhone(false)
     return { ok: false, needPhone: true, message: '请先授权手机号' }
   } catch (err) {
-    writeHasPhone(false)
+    // 网络错误：保留本地已绑定状态，避免误踢
+    if (hadToken && hadPhone) {
+      return { ok: true, phone: readPhoneMask(), soft: true }
+    }
     return { ok: false, needPhone: true, message: (err && err.message) || '登录检查失败' }
   }
 }
 
 function openPhoneLogin(opts) {
+  // 已在登录页则不重复堆叠
+  if (currentRoute() === '/pages/auth-phone/auth-phone') return
   const tip = encodeURIComponent((opts && opts.tip) || '授权手机号后继续使用')
   const redirect = encodeURIComponent((opts && opts.redirect) || '')
   wx.navigateTo({
@@ -138,9 +165,6 @@ function openPhoneLogin(opts) {
   })
 }
 
-/**
- * 需要手机号时：已登录则返回 ok；否则跳转授权页（可 redirect:false 仅检查）。
- */
 async function requirePhone(opts) {
   const options = opts || {}
   if (isPhoneAuthed()) {
@@ -156,9 +180,6 @@ async function requirePhone(opts) {
   return st
 }
 
-/**
- * 交互门禁：未登录则弹出登录页，返回 false；已登录返回 true。
- */
 async function ensureAuthed(opts) {
   const options = opts || {}
   if (isPhoneAuthed()) return true

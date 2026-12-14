@@ -34,11 +34,15 @@ Page({
     pickerValue: [0, 0, 0, 9, 0]
   },
 
-  async onLoad(query) {
+  onLoad(query) {
     this._query = query || {}
-    const redirect = query && query.id
+  },
+
+  async onShow() {
+    const query = this._query || {}
+    const redirect = query.id
       ? `/pages/memo-edit/memo-edit?type=note&id=${query.id}`
-      : (query && query.date
+      : (query.date
         ? `/pages/memo-edit/memo-edit?type=note&date=${query.date}`
         : '/pages/memo-edit/memo-edit?type=note')
     const ok = await authSession.guardPage(this, {
@@ -46,6 +50,8 @@ Page({
       redirect
     })
     if (!ok) return
+    if (this._memoLoaded) return
+    this._memoLoaded = true
     await store.ready()
     wx.setNavigationBarTitle({ title: query.id ? '编辑备忘' : '新建备忘' })
     const found = query.id ? store.read().notes.find((item) => item.id === query.id) : null

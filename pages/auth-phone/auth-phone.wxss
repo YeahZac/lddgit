@@ -137,6 +137,17 @@
   color: var(--ldd-mute, #8a8f99);
   line-height: 1.45;
 }
+.help.warn {
+  color: #c62828;
+  margin-top: 10rpx;
+}
+.retry {
+  margin-top: 20rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: #576b95;
+  padding: 8rpx;
+}
 
 .cancel {
   margin-top: 28rpx;
