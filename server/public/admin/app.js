@@ -2025,8 +2025,9 @@
           openDrawer(`<div class="drawer"><header><h2>核销自查</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
             <div class="body">
               <p><strong>${field(data.stockId || '')}</strong> · 满 ${field(data.thresholdYuan)} 减 ${field(data.faceYuan)} · 微信状态 ${field(data.wxStatus || '—')}</p>
+              <p class="hint">${field(data.note || '支付时本服务不调钱包；抵扣由微信按可用商户名单自动匹配。')}</p>
               <p class="hint">本地可核销商户：${local}</p>
-              <p class="hint">微信批次可用商户：${wxm}</p>
+              <p class="hint">微信批次可用商户（以这项为准）：${wxm}</p>
               <p class="hint">本地有但微信缺失：${miss}</p>
               ${data.wxError ? `<div class="err">${field(data.wxError)}</div>` : ''}
               <ol style="margin:12px 0;padding-left:18px;line-height:1.6">${tips}</ol>

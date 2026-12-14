@@ -1136,16 +1136,24 @@ async function diagnoseRedeem(activityId) {
     }
   }
   const missingOnWx = localMerchants.filter((m) => wxMerchants.length && wxMerchants.indexOf(m) < 0)
+  const onlyLocal = localMerchants.filter((m) => wxMerchants.indexOf(String(m)) < 0)
   const tips = [
-    '官方规则：用户领券后，仅在微信支付环节自动核销；商户不能接口主动核销。',
-    '付款码（被扫）场景：系统按商户号/金额/支付方式自动选最优券抵扣，一般无需用户手动勾选。',
-    '常见原因：扫的不是名单内商家收款码、订单未满门槛、用了个人收款码、领券微信与付款微信不一致、批次配置了 goods_tag 但收银未传。'
+    '重要：付款时小程序/本后台不会调用「卡包券」接口；抵扣完全由微信支付在收银环节自动匹配。支付页没出现优惠，说明微信侧未命中本批次。',
+    '官方规则：用户领券入账后，仅当收款商户号 ∈ 该批次 available_merchants，且订单金额 ≥ 门槛、同一微信账号、券在有效期内时，才会自动核销。',
+    '微信收款商业版：请打开「微信收款商业版 / 商家助手」→ 商家信息，抄下 10 位左右商户号，与下方「微信批次可用商户」逐位核对；门店码/店员码资金进同一商家账户，但名单必须以该商户号为准，不是店名「听风望雨」。',
+    '后台「编辑」里改可核销商户号目前只改本地库，不会回写微信批次名单；名单不对时请重建活动，或在微信支付侧给该批次补可用商户后再测。',
+    '其它常见原因：扫了个人收款码、领券微信≠付款微信、订单未满门槛、券未进卡包/已过期、移动端入驻的商业版商户对营销能力受限（可换正式商户号或等开通后再测）。'
   ]
-  if (missingOnWx.length) {
-    tips.unshift(`本地有但微信批次名单缺失的商户：${missingOnWx.join('、')}。请在商户平台或重建批次补齐。`)
+  if (missingOnWx.length || (localMerchants.length && wxMerchants.length && onlyLocal.length)) {
+    tips.unshift(
+      `本地有但微信批次名单缺失的商户：${(missingOnWx.length ? missingOnWx : onlyLocal).join('、')}。支付到这些商户时必然原价，不会出现优惠。`
+    )
   }
   if (!localMerchants.length) {
     tips.unshift('本活动未登记可核销商户，付款时必然无法用券。')
+  }
+  if (wxMerchants.length && !localMerchants.length) {
+    tips.unshift('微信批次已有可用商户，但本地未登记；请以微信名单为准核对实际收款商户号。')
   }
   return {
     ok: true,
@@ -1156,6 +1164,8 @@ async function diagnoseRedeem(activityId) {
     localMerchants,
     wxMerchants,
     missingOnWx,
+    note:
+      '支付过程不经过本服务钱包接口；请用「微信批次可用商户」对比实际收款商户号（微信收款商业版商家信息里的商户号）。',
     wxStatus: (stockDetail && (stockDetail.status || stockDetail.stock_status)) || act.wxStatus,
     wxError: wxError || undefined,
     tips
