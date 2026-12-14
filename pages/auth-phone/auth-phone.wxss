@@ -95,11 +95,12 @@
 .cancel {
   margin-top: 24rpx !important;
   margin-bottom: 0 !important;
-  border: 2rpx solid #dfe3e8;
-  color: #5c6370;
-  background: #fff;
+  border: 2rpx solid #dfe3e8 !important;
+  color: #5c6370 !important;
+  background: #fff !important;
   font-weight: 600;
 }
+.cancel::after { border: none; }
 
 .help {
   margin-top: 20rpx;
