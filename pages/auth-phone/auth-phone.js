@@ -64,28 +64,25 @@ Page({
   },
 
   openPrivacyDoc() {
-    // 优先打开微信官方隐私合同；失败则打开云端指引页
+    // 优先微信官方隐私合同；否则打开小程序内指引（云端完整版可再点）
     if (typeof wx.openPrivacyContract === 'function') {
       wx.openPrivacyContract({
-        fail: () => this.openCloudPrivacy()
+        fail: () => this.openLocalPrivacy()
       })
       return
     }
-    this.openCloudPrivacy()
+    this.openLocalPrivacy()
   },
 
-  openCloudPrivacy() {
-    if (!PRIVACY_URL || PRIVACY_URL.indexOf('http') !== 0) {
-      wx.showToast({ title: '隐私指引暂不可用', icon: 'none' })
-      return
-    }
+  openLocalPrivacy() {
     wx.navigateTo({
-      url: `/pages/article/article?url=${encodeURIComponent(PRIVACY_URL)}`,
+      url: '/pages/privacy/privacy',
       fail: () => {
-        wx.setClipboardData({
-          data: PRIVACY_URL,
-          success: () => wx.showToast({ title: '链接已复制，请到浏览器打开', icon: 'none' })
-        })
+        if (PRIVACY_URL) {
+          wx.navigateTo({
+            url: `/pages/article/article?url=${encodeURIComponent(PRIVACY_URL)}`
+          })
+        }
       }
     })
   },

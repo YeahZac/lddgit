@@ -1,0 +1,51 @@
+.privacy {
+  height: 100vh;
+  background: #fff;
+}
+.wrap {
+  padding: 28rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));
+}
+.h {
+  display: block;
+  font-size: 36rpx;
+  font-weight: 720;
+  color: var(--ldd-ink);
+  line-height: 1.35;
+}
+.meta {
+  display: block;
+  margin-top: 10rpx;
+  margin-bottom: 24rpx;
+  font-size: 22rpx;
+  color: var(--ldd-mute);
+}
+.box {
+  background: var(--ldd-red-soft);
+  color: #7a2e2a;
+  border-radius: 14rpx;
+  padding: 18rpx 20rpx;
+  font-size: 24rpx;
+  line-height: 1.55;
+  margin-bottom: 12rpx;
+}
+.h2 {
+  display: block;
+  margin-top: 28rpx;
+  margin-bottom: 10rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--ldd-red);
+}
+.p {
+  display: block;
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.7;
+}
+.cloud {
+  margin-top: 36rpx;
+  text-align: center;
+  color: #576b95;
+  font-size: 26rpx;
+  padding: 16rpx;
+}

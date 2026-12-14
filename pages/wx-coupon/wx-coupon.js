@@ -104,21 +104,23 @@ Page({
   openPrivacyDoc() {
     if (typeof wx.openPrivacyContract === 'function') {
       wx.openPrivacyContract({
-        fail: () => this.openCloudPrivacy()
+        fail: () => this.openLocalPrivacy()
       })
       return
     }
-    this.openCloudPrivacy()
+    this.openLocalPrivacy()
   },
 
-  openCloudPrivacy() {
-    if (!PRIVACY_URL || PRIVACY_URL.indexOf('http') !== 0) {
-      wx.showToast({ title: '隐私指引暂不可用', icon: 'none' })
-      return
-    }
+  openLocalPrivacy() {
     wx.navigateTo({
-      url: `/pages/article/article?url=${encodeURIComponent(PRIVACY_URL)}`,
-      fail: () => wx.showToast({ title: '无法打开隐私指引', icon: 'none' })
+      url: '/pages/privacy/privacy',
+      fail: () => {
+        if (PRIVACY_URL) {
+          wx.navigateTo({
+            url: `/pages/article/article?url=${encodeURIComponent(PRIVACY_URL)}`
+          })
+        }
+      }
     })
   },
 
