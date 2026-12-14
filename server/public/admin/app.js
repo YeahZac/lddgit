@@ -907,7 +907,6 @@
         <div class="tools">
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<select id="wxOrgFilter" class="field" style="width:auto;min-width:160px"><option value="">全部公司</option>${orgOptions}</select>` : ''}
           <button class="ghost" type="button" id="wxRefreshStat">刷新今日统计</button>
-          <span class="hint">发券签名 ${pay.pluginReady ? '已就绪' : '未就绪'} · 制券商户 ${field(pay.mchId || '1118007658')} · 本地钱包与微信运营账户是两套账</span>
         </div>
         <div class="panel" style="margin-bottom:12px">
           <div class="table-head"><h2>发券接入清单</h2></div>
@@ -1138,13 +1137,13 @@
         <button class="ghost" type="button" id="openBendMchBulk">批量登记</button>
       </div>
       <div class="panel" style="margin-bottom:12px">
-        <div class="hint"><strong>活动准入：</strong>参加发券活动的商家须先开通「微信支付商户号」（经营收款码）。个人收款码没有商户号，无法核销优惠券。商家自行或市场协助开户后，把商户号登记到此；建批时作为微信「可用商户」。本后台暂不代为进件开户。</div>
+        <div class="hint"><strong>怎么开通：</strong>参加活动的商家必须有微信支付商户号（个人收款码不行）。手机打开微信，搜索「微信支付商家助手」→ 点申请开通 → 按提示上传营业执照等资料。审核通过后，在商家助手或 pay.weixin.qq.com 能看到一串数字商户号，再到本页登记。本后台不代开户。</div>
       </div>
       <div class="table-card">
         <div class="table-head"><h2>市场经营商户</h2></div>
         <table>
           <thead><tr><th>商户名称</th><th>档口</th><th>商户号</th><th>联系人</th><th>状态</th><th></th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6">还没有市场经营商户。请先让商家开通微信支付商户号，再点「登记市场经营商户」。</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="6">还没有商户。请商家用手机微信搜「微信支付商家助手」开通商户号后，再点「登记市场经营商户」。</td></tr>'}</tbody>
         </table>
       </div>
       <template id="bendMchOrgs">${orgOptions}</template>`
@@ -2246,7 +2245,7 @@
         : ''
       openModal(`<div class="modal"><header><h2>${cur.subMchid ? '编辑市场经营商户' : '登记市场经营商户'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">参加活动须先开通微信支付<strong>商户号</strong>（经营收款）。个人收款码无效。本后台只登记已开通的商户号，暂不代为进件。</p>
+          <p class="hint">商家须先有微信支付商户号。手机微信搜「微信支付商家助手」→ 申请开通 → 交资料；通过后把商户号填到下面。个人收款码不行，本后台不代开户。</p>
           ${orgSelect}
           <label>商户名称</label><input id="bmName" class="field" value="${field(cur.name)}" />
           <label>档口名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="如：海鲜区 12 号" />
