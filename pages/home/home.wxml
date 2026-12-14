@@ -67,7 +67,7 @@
         <text class="h1">{{copy.stepsTitle}}</text>
         <view class="muted">今日 {{stepsCount}} / {{stepsTarget}} 步</view>
       </view>
-      <view class="check-pill tap" hover-class="tap-hover" hover-stay-time="80" bindtap="syncSteps">{{stepsGranted ? '同步' : '授权'}}</view>
+      <view class="check-pill tap" hover-class="tap-hover" hover-stay-time="80" bindtap="syncSteps">{{stepsGranted ? '同步' : '授权同步'}}</view>
     </view>
     <view class="track"><view class="fill" style="width: {{stepsPct}}%;"></view></view>
     <view class="between steps-foot">

@@ -213,14 +213,31 @@ Page({
       const ok = await this.gateCore('/pages/home/home', '授权手机号后同步步数')
       if (!ok) return
     }
-    const result = await werun.syncSteps({ force })
+
+    if (force) wx.showLoading({ title: '同步中', mask: true })
+    let result
+    try {
+      result = await werun.syncSteps({ force })
+    } finally {
+      if (force) wx.hideLoading()
+    }
+
+    // 未授权：不展示历史假步数（如旧模拟 4280），避免和微信运动对不上
     if (!result.ok && !result.encrypted) {
+      const target = (store.stepsView(store.read()) || {}).target || 3000
       this.setData({
-        stepsGranted: !!result.granted,
-        stepsHint: result.message || catalog.homeCopy().stepsHint
+        stepsGranted: false,
+        stepsCount: 0,
+        stepsTarget: target,
+        stepsPct: 0,
+        stepsReady: false,
+        stepsCta: '授权后兑换',
+        stepsHint: result.message || '点击「授权」同步微信运动真实步数'
       })
-      this.paintSteps()
-      if (force && result.message) wx.showToast({ title: result.message, icon: 'none' })
+      // needSetting 时 werun 已弹过「去设置」对话框，不再叠 toast
+      if (force && result.message && !result.needSetting) {
+        wx.showToast({ title: result.message, icon: 'none', duration: 2800 })
+      }
       return
     }
 
@@ -235,19 +252,22 @@ Page({
         stepsHint: saved.message || '同步失败'
       })
       this.paintSteps(saved.view)
-      if (force) wx.showToast({ title: saved.message || '同步失败', icon: 'none' })
+      if (force) wx.showToast({ title: saved.message || '同步失败', icon: 'none', duration: 2800 })
       return
     }
 
     const hint = werun.isDevtools && werun.isDevtools()
       ? '开发者工具读不到真实步数，请用真机授权微信运动'
-      : (catalog.homeCopy().stepsHint || '今日步数来自微信运动')
+      : '已同步微信运动今日步数'
     this.setData({
-      stepsGranted: !!result.granted,
+      stepsGranted: true,
       stepsHint: hint
     })
     this.paintSteps(saved && saved.view)
-    if (force) wx.showToast({ title: '已同步', icon: 'success' })
+    if (force) {
+      const n = (saved && saved.count) || (saved && saved.view && saved.view.count) || 0
+      wx.showToast({ title: n ? `已同步 ${n} 步` : '已同步', icon: 'success' })
+    }
   },
 
   async claimSteps() {
