@@ -877,11 +877,10 @@
       </tr>`).join('')
     const actRows = (acts.list || []).map((item) => `
       <tr>
-        <td>${field(item.displayTitle || item.name)}<div class="hint">stock ${field(item.stockId)}</div></td>
+        <td>${field(item.displayTitle || item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
         <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
-        <td>权重 ${item.probabilityWeight}</td>
-        <td>${field(item.openBeginHm)}–${field(item.openEndHm)}</td>
-        <td>${item.status === 'off' ? '下架' : '上架'} / ${field(item.wxStatus)}</td>
+        <td>${item.status === 'off' ? '下架隐藏' : '启用即展示'}</td>
+        <td>${field(item.wxStatus || '—')}</td>
         <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
         <td>
           <button class="ghost" type="button" data-wx-act-edit="${field(item.id)}">编辑</button>
@@ -964,8 +963,8 @@
         <div class="table-card">
           <div class="table-head"><h2>批次 / 发券列表</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额/门槛</th><th>概率</th><th>开放时段</th><th>状态</th><th>冻结/已消耗</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="7">还没有批次。请先充值入账、登记市场经营商户，再点「创建批次并发放」。</td></tr>'}</tbody>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>展示</th><th>微信状态</th><th>冻结/已消耗</th><th></th></tr></thead>
+            <tbody>${actRows || '<tr><td colspan="6">还没有批次。请先充值入账、登记市场经营商户，再点「创建批次并发放」。</td></tr>'}</tbody>
           </table>
         </div>
         <template id="wxActCache">${field(JSON.stringify(acts.list || []))}</template>
@@ -1882,10 +1881,17 @@
       return
     }
     if (t.id === 'openCreateStock') {
-      const orgPromise = (meAdmin.isSuper || meAdmin.isOpsOrg)
-        ? api('/api/admin/organizations')
-        : Promise.resolve({ list: [] })
-      Promise.all([api('/api/admin/bend-merchants'), orgPromise]).then(([data, orgsData]) => {
+      const isOps = !!(meAdmin.isSuper || meAdmin.isOpsOrg)
+      const orgPromise = isOps ? api('/api/admin/organizations') : Promise.resolve({ list: [] })
+      const initialOrgId = isOps
+        ? (wxOrgFilter || '')
+        : String(meAdmin.organizationId || '')
+      const walletQs = initialOrgId ? `?organizationId=${encodeURIComponent(initialOrgId)}` : ''
+      Promise.all([
+        api('/api/admin/bend-merchants'),
+        orgPromise,
+        initialOrgId || !isOps ? api('/api/admin/wallet' + (isOps ? walletQs : '')).catch(() => ({ wallet: {} })) : Promise.resolve({ wallet: {} })
+      ]).then(([data, orgsData, walletData]) => {
         const list = (data.list || []).filter((item) => item.status !== 'off')
         const boxes = list.map((item) => `
           <label style="display:flex;gap:8px;align-items:center;margin:4px 0">
@@ -1893,82 +1899,98 @@
             <span>${field(item.stallName || item.name)} <span class="mono">${field(item.subMchid)}</span></span>
           </label>`).join('')
         const orgOpts = ((orgsData && orgsData.list) || []).filter((o) => !o.isOps)
-          .map((o) => `<option value="${o.id}" ${String(wxOrgFilter)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
+          .map((o) => `<option value="${o.id}" ${String(initialOrgId)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
         const pad = (n) => String(n).padStart(2, '0')
         const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
         const begin = new Date(Date.now() + 5 * 60 * 1000)
         const end = new Date()
         end.setHours(23, 59, 0, 0)
         if (end <= begin) end.setDate(end.getDate() + 1)
-        openModal(`<div class="modal wide"><header><h2>创建微信批次并发放</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        const w = (walletData && walletData.wallet) || {}
+        const avail = Number(w.availableYuan || 0)
+        const frozen = Number(w.frozenYuan || 0)
+        openModal(`<div class="modal wide"><header><h2>创建微信批次</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
             <div class="err" id="modalErr"></div>
-            <p class="hint">按微信支付官方「预充值代金券」建批：提交后冻结本地钱包「面额×张数」，调用微信创建并激活，再自动写入本公司小程序发券列表。无需再去商户平台，也无需再补档位。微信运营账户余额不足时会建批失败并自动解冻。</p>
-            ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>所属公司 <em>*</em></label><select id="csOrg" class="field">${orgOpts}</select>` : ''}
-            <h3 style="margin:16px 0 8px;font-size:14px">批次基础</h3>
+            <p class="hint">提交后按「面额×张数」从<strong>可用账户余额</strong>冻结（已冻结额度不能再建新批），再向微信创建并激活；启用后即在小程序展示，无抽奖、无开放时段限制。支付方式/商品编码默认不限。</p>
+            <div class="panel" id="csBudgetBox" style="margin-bottom:12px" data-available="${avail}" data-frozen="${frozen}">
+              <div><strong>可用账户余额</strong> <span id="csAvailText">¥ ${avail.toFixed(2)}</span>
+                <span class="hint">（已冻结 ¥ <span id="csFrozenText">${frozen.toFixed(2)}</span>，不可用于新建）</span></div>
+              <div style="margin-top:6px"><strong>预计消耗</strong> <span id="csCostText">¥ 0.00</span>
+                <span class="hint" id="csBudgetHint"></span></div>
+            </div>
+            ${isOps ? `<label>所属公司 <em>*</em></label><select id="csOrg" class="field">${orgOpts || '<option value="">请选择公司</option>'}</select>` : ''}
             <label>批次名称 <em>*</em></label><input id="csName" class="field" placeholder="乐多多3元（最多9个汉字）" maxlength="20" />
-            <label>批次备注（仅商户可见）</label><input id="csComment" class="field" maxlength="60" placeholder="选填，最多60字" />
             <div class="grid-2" style="margin-top:12px">
               <div><label>面额（元） <em>*</em></label><input id="csFace" class="field" type="number" step="0.01" min="0.01" value="3" /></div>
               <div><label>使用门槛（元） <em>*</em></label><input id="csTh" class="field" type="number" step="0.01" min="0.01" value="3.01" /></div>
               <div><label>可用开始 <em>*</em></label><input id="csBegin" class="field" type="datetime-local" value="${local(begin)}" /></div>
               <div><label>可用结束 <em>*</em></label><input id="csEnd" class="field" type="datetime-local" value="${local(end)}" /></div>
-            </div>
-            <h3 style="margin:16px 0 8px;font-size:14px">发放规则</h3>
-            <div class="grid-2">
               <div><label>发放总张数 <em>*</em></label><input id="csMax" class="field" type="number" value="100" min="5" /></div>
-              <div><label>每人可领张数 <em>*</em></label><input id="csPer" class="field" type="number" value="1" min="1" max="60" /></div>
-              <div><label>单天预算（元，选填）</label><input id="csDayBudget" class="field" type="number" step="0.01" min="0" placeholder="不填=不限制单天" /></div>
-              <div><label>抽奖权重（小程序）</label><input id="csWeight" class="field" type="number" value="100" min="0" /></div>
-              <div><label>小程序开放起</label><input id="csOpen1" class="field" value="00:00" placeholder="00:00" /></div>
-              <div><label>小程序开放止</label><input id="csOpen2" class="field" value="23:59" placeholder="23:59" /></div>
+              <div><label>每人可领 <em>*</em></label><input id="csPer" class="field" type="number" value="1" min="1" max="60" /></div>
             </div>
-            <div style="margin-top:8px;display:flex;gap:16px;flex-wrap:wrap">
+            <label>使用说明 <em>*</em></label><textarea id="csDesc" class="field" rows="2">扫市场经营户收款码自动抵扣，请在可用期内使用。</textarea>
+            <label>小程序展示说明</label><input id="csHint" class="field" value="扫市场经营户收款码自动抵扣" />
+            <div style="margin-top:10px;display:flex;gap:16px;flex-wrap:wrap">
               <label><input id="csAbuse" type="checkbox" checked /> 防刷拦截</label>
               <label><input id="csPerson" type="checkbox" /> 自然人限领</label>
               <label><input id="csCombine" type="checkbox" /> 可叠加其他优惠</label>
             </div>
-            <h3 style="margin:16px 0 8px;font-size:14px">核销与展示</h3>
-            <label>使用说明 <em>*</em></label><textarea id="csDesc" class="field" rows="2">扫市场经营户收款码自动抵扣，请在可用期内使用。</textarea>
-            <div class="grid-2" style="margin-top:12px">
-              <div><label>品牌名称（卡包展示）</label><input id="csBrand" class="field" maxlength="36" placeholder="选填，最多12汉字" /></div>
-              <div><label>背景颜色</label>
-                <select id="csColor" class="field">
-                  <option value="">默认</option>
-                  <option value="COLOR010">绿 #63b359</option>
-                  <option value="COLOR020">深绿 #2c9f67</option>
-                  <option value="COLOR030">蓝 #509fc9</option>
-                  <option value="COLOR040">靛蓝 #5885cf</option>
-                  <option value="COLOR050">紫 #9062c0</option>
-                  <option value="COLOR070">金 #e4b138</option>
-                  <option value="COLOR090">橙红 #dd6549</option>
-                  <option value="COLOR100">红 #cc463d</option>
-                </select>
-              </div>
-              <div><label>卡包「立即使用」跳转</label>
-                <select id="csJump" class="field">
-                  <option value="">默认页</option>
-                  <option value="PAYMENT_CODE" selected>微信支付付款码</option>
-                  <option value="MINI_PROGRAM">指定小程序</option>
-                  <option value="DEFAULT_PAGE">默认页</option>
-                </select>
-              </div>
-              <div><label>小程序 AppID（跳转小程序时）</label><input id="csMpAppid" class="field" placeholder="wx…" /></div>
-              <div><label>小程序路径</label><input id="csMpPath" class="field" placeholder="pages/wx-coupon/wx-coupon" /></div>
-              <div><label>展示标题（小程序）</label><input id="csTitle" class="field" placeholder="默认同批次名称" /></div>
-              <div><label>展示说明（小程序）</label><input id="csHint" class="field" value="扫市场经营户收款码自动抵扣" /></div>
-            </div>
-            <label style="margin-top:12px">指定支付方式（选填，逗号分隔：MICROAPP/APPPAY/PPAY/CARD/FACE/OTHER）</label>
-            <input id="csTrade" class="field" placeholder="不填=不限" />
-            <label>订单优惠标记 goods_tag（选填，逗号分隔）</label>
-            <input id="csGoodsTag" class="field" placeholder="不填=不限制" />
-            <label>可核销商品编码（选填，逗号/换行，最多50个）</label>
-            <textarea id="csItems" class="field" rows="2" placeholder="不填=全场可用"></textarea>
-            <label style="margin-top:12px">可用商户 <em>*</em>（本公司已启用的市场经营商户，最多50）</label>
-            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。请先开通微信支付商户号并到「市场经营商户」登记。</p>'}</div>
+            <label style="margin-top:12px">可用商户 <em>*</em>（最多50）</label>
+            <div class="panel" style="max-height:180px;overflow:auto">${boxes || '<p class="hint">还没有启用的商户。请先到「市场经营商户」登记。</p>'}</div>
           </div>
-          <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并激活、自动上架</button></footer></div>`)
-      }).catch((e) => { setFormErr(e.message)})
+          <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitCreateStock">创建并激活</button></footer></div>`)
+        const syncBudget = () => {
+          const box = document.getElementById('csBudgetBox')
+          if (!box) return
+          const available = Number(box.getAttribute('data-available') || 0)
+          const face = Number((document.getElementById('csFace') || {}).value || 0)
+          const max = Number((document.getElementById('csMax') || {}).value || 0)
+          const cost = (Number.isFinite(face) && face > 0 && Number.isFinite(max) && max > 0) ? face * max : 0
+          const costEl = document.getElementById('csCostText')
+          const hintEl = document.getElementById('csBudgetHint')
+          if (costEl) costEl.textContent = `¥ ${cost.toFixed(2)}`
+          if (hintEl) {
+            if (cost <= 0) hintEl.textContent = ''
+            else if (cost > available + 1e-9) {
+              hintEl.textContent = ` · 超出可用余额 ¥ ${(cost - available).toFixed(2)}，不能提交（避免占用已冻结额度造成欠款）`
+              hintEl.style.color = 'var(--color-danger)'
+            } else {
+              hintEl.textContent = ` · 提交后可用余额将变为 ¥ ${(available - cost).toFixed(2)}`
+              hintEl.style.color = ''
+            }
+          }
+        }
+        ;['csFace', 'csMax'].forEach((id) => {
+          const el = document.getElementById(id)
+          if (el) el.addEventListener('input', syncBudget)
+        })
+        const orgSel = document.getElementById('csOrg')
+        if (orgSel) {
+          orgSel.addEventListener('change', () => {
+            const oid = orgSel.value
+            if (!oid) return
+            api('/api/admin/wallet?organizationId=' + encodeURIComponent(oid))
+              .then((wd) => {
+                const ww = (wd && wd.wallet) || {}
+                const a = Number(ww.availableYuan || 0)
+                const f = Number(ww.frozenYuan || 0)
+                const box = document.getElementById('csBudgetBox')
+                if (box) {
+                  box.setAttribute('data-available', String(a))
+                  box.setAttribute('data-frozen', String(f))
+                }
+                const at = document.getElementById('csAvailText')
+                const ft = document.getElementById('csFrozenText')
+                if (at) at.textContent = `¥ ${a.toFixed(2)}`
+                if (ft) ft.textContent = f.toFixed(2)
+                syncBudget()
+              })
+              .catch((e) => setFormErr(e.message))
+          })
+        }
+        syncBudget()
+      }).catch((e) => { setFormErr(e.message) })
       return
     }
     if (t.id === 'submitCreateStock' || (t.closest && t.closest('#submitCreateStock'))) {
@@ -1982,7 +2004,8 @@
       const perEl = document.getElementById('csPer')
       const descEl = document.getElementById('csDesc')
       const csOrg = document.getElementById('csOrg')
-      const jump = (document.getElementById('csJump') || {}).value || ''
+      const budgetBox = document.getElementById('csBudgetBox')
+      const availableYuan = Number((budgetBox && budgetBox.getAttribute('data-available')) || 0)
       markInvalid(nameEl, false)
       markInvalid(faceEl, false)
       markInvalid(thEl, false)
@@ -2029,29 +2052,24 @@
         setFormErr('发放张数至少 5 张')
         return
       }
+      const costYuan = faceYuan * maxCoupons
+      if (costYuan > availableYuan + 1e-9) {
+        markInvalid(maxEl, true)
+        setFormErr(`预计消耗 ¥${costYuan.toFixed(2)} 超过可用账户余额 ¥${availableYuan.toFixed(2)}（已冻结额度不可再用，避免欠款）`)
+        return
+      }
       if (!(descEl && String(descEl.value || '').trim())) {
         markInvalid(descEl, true)
         setFormErr('请填写使用说明')
         return
       }
       if (!mchids.length) {
-        setFormErr('请至少勾选一家已开通微信支付商户号的市场经营商户')
+        setFormErr('请至少勾选一家市场经营商户')
         return
-      }
-      if (jump === 'MINI_PROGRAM') {
-        if (!(document.getElementById('csMpAppid') || {}).value) {
-          setFormErr('跳转小程序时请填写 AppID')
-          return
-        }
-        if (!(document.getElementById('csMpPath') || {}).value) {
-          setFormErr('跳转小程序时请填写页面路径')
-          return
-        }
       }
       setFormErr('')
       const submitBtn = document.getElementById('submitCreateStock')
       if (submitBtn) submitBtn.disabled = true
-      const dayBudgetRaw = (document.getElementById('csDayBudget') || {}).value
       api('/api/admin/wx-coupons/create-stock', 'POST', {
         organizationId: csOrg ? Number(csOrg.value) : Number(meAdmin.organizationId || 0),
         stockName: nameEl.value,
@@ -2061,22 +2079,12 @@
         availableEnd: endEl.value,
         maxCoupons,
         perUserLimit: Number((perEl && perEl.value) || 1),
-        maxAmountByDayYuan: dayBudgetRaw === '' || dayBudgetRaw == null ? undefined : Number(dayBudgetRaw),
-        probabilityWeight: Number((document.getElementById('csWeight') || {}).value || 100),
-        openBeginHm: (document.getElementById('csOpen1') || {}).value || '00:00',
-        openEndHm: (document.getElementById('csOpen2') || {}).value || '23:59',
+        probabilityWeight: 100,
+        openBeginHm: '00:00',
+        openEndHm: '23:59',
         description: descEl.value,
-        comment: (document.getElementById('csComment') || {}).value || '',
-        displayTitle: (document.getElementById('csTitle') || {}).value || '',
         displayHint: (document.getElementById('csHint') || {}).value || '',
-        merchantName: (document.getElementById('csBrand') || {}).value || '',
-        backgroundColor: (document.getElementById('csColor') || {}).value || '',
-        jumpTarget: jump,
-        miniProgramAppid: (document.getElementById('csMpAppid') || {}).value || '',
-        miniProgramPath: (document.getElementById('csMpPath') || {}).value || '',
-        tradeType: (document.getElementById('csTrade') || {}).value || '',
-        goodsTag: (document.getElementById('csGoodsTag') || {}).value || '',
-        availableItems: (document.getElementById('csItems') || {}).value || '',
+        jumpTarget: 'PAYMENT_CODE',
         preventApiAbuse: !!(document.getElementById('csAbuse') || {}).checked,
         naturalPersonLimit: !!(document.getElementById('csPerson') || {}).checked,
         combineUse: !!(document.getElementById('csCombine') || {}).checked,
@@ -2084,9 +2092,10 @@
       }).then((data) => {
         closeModal()
         wxCouponTab = 'acts'
-        setFormErr()
+        setFormErr(
           (data.tip || ('已创建并激活 ' + (data.stockId || ''))) +
           (data.frozenYuan != null ? `，冻结 ¥${Number(data.frozenYuan).toFixed(2)}` : '')
+        )
         return renderWxCoupons()
       }).catch((e) => {
         setFormErr(e.message || '建批失败')

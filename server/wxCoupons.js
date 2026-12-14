@@ -496,12 +496,13 @@ async function todayOffer(openid) {
 
   const tiers = []
   for (const act of acts) {
-    const inWindow = inOpenWindow(act, now)
+    // 启用即展示：不再按「小程序开放起止」时段限制；抽奖权重仅作兼容字段，领取时均视为可领
     const inBatch =
       (!act.availableBeginTime || now >= act.availableBeginTime) &&
       (!act.availableEndTime || now <= act.availableEndTime)
     const got = openid ? await userReceivedToday(openid, act.stockId) : 0
     const hitLimit = got >= (act.perUserLimit || 1)
+    const canDraw = inBatch && !hitLimit && !fused && act.wxStatus === 'running' && act.status === 'on'
     tiers.push({
       id: act.id,
       name: act.name,
@@ -510,27 +511,23 @@ async function todayOffer(openid) {
       thresholdYuan: act.thresholdYuan,
       displayTitle: act.displayTitle || act.name,
       displayHint: act.displayHint,
-      probabilityWeight: act.probabilityWeight,
-      openBeginHm: act.openBeginHm,
-      openEndHm: act.openEndHm,
+      probabilityWeight: 100,
       claimedToday: got,
       perUserLimit: act.perUserLimit,
-      canDraw: inWindow && inBatch && !hitLimit && !fused && act.wxStatus === 'running' && act.status === 'on',
+      canDraw,
       reason: fused
         ? '今日补贴已触达熔断线'
-        : !inWindow
-          ? '不在今日开放时段'
-          : !inBatch
-            ? '不在批次有效日'
-            : hitLimit
-              ? '今日已领过该档'
-              : act.wxStatus !== 'running'
-                ? '批次未在运行'
-                : ''
+        : !inBatch
+          ? '不在批次有效期'
+          : hitLimit
+            ? '今日已领过'
+            : act.wxStatus !== 'running'
+              ? '批次未在运行'
+              : ''
     })
   }
 
-  const drawable = tiers.filter((t) => t.canDraw && t.probabilityWeight > 0)
+  const drawable = tiers.filter((t) => t.canDraw)
   return {
     ok: true,
     title: '领取今日券',
@@ -559,7 +556,7 @@ async function prepareClaim(openid, body = {}) {
   if (!offer.open) {
     return { ok: false, message: offer.fused ? '今日优惠已达上限' : '今日暂无可领优惠', offer }
   }
-  const drawable = offer.tiers.filter((t) => t.canDraw && t.probabilityWeight > 0)
+  const drawable = offer.tiers.filter((t) => t.canDraw)
   let picked = null
   if (body.activityId || body.stockId) {
     picked = drawable.find(
@@ -1386,8 +1383,10 @@ async function createStock(body = {}, admin) {
   }
   const backgroundColor = String(body.backgroundColor || body.background_color || '').trim().toUpperCase()
   if (backgroundColor && !BG_COLORS.has(backgroundColor)) throw fail('背景颜色不在微信允许的色板内')
-  const jumpTarget = String(body.jumpTarget || body.jump_target || '').trim().toUpperCase()
-  if (jumpTarget && !JUMP_TARGETS.has(jumpTarget)) throw fail('卡包跳转目标无效')
+  // 默认付款码跳转；不开放路径/支付方式/商品编码配置时保持不限
+  let jumpTarget = String(body.jumpTarget || body.jump_target || 'PAYMENT_CODE').trim().toUpperCase()
+  if (!jumpTarget) jumpTarget = 'PAYMENT_CODE'
+  if (!JUMP_TARGETS.has(jumpTarget)) throw fail('卡包跳转目标无效')
   const miniAppId = String(body.miniProgramAppid || body.mini_program_appid || '').trim()
   const miniPath = String(body.miniProgramPath || body.mini_program_path || '').trim()
   if (jumpTarget === 'MINI_PROGRAM') {
@@ -1458,11 +1457,11 @@ async function createStock(body = {}, admin) {
     frozenCent: freezeCent,
     faceYuan: faceFen / 100,
     thresholdYuan: thresholdFen / 100,
-    probabilityWeight: Math.max(0, Math.round(Number(body.probabilityWeight) || 100)),
+    probabilityWeight: 100,
     availableBeginTime: begin.ms,
     availableEndTime: end.ms,
-    openBeginHm: body.openBeginHm || '00:00',
-    openEndHm: body.openEndHm || '23:59',
+    openBeginHm: '00:00',
+    openEndHm: '23:59',
     maxCoupons,
     maxAmount: totalBudget,
     createdBy: Number(admin && admin.id) || 0,
@@ -1480,7 +1479,7 @@ async function createStock(body = {}, admin) {
       maxAmountByDay,
       merchantName,
       backgroundColor,
-      jumpTarget,
+      jumpTarget: jumpTarget || 'PAYMENT_CODE',
       goodsTag,
       tradeType,
       availableItems
@@ -1498,7 +1497,7 @@ async function createStock(body = {}, admin) {
     maxAmountFen: totalBudget,
     frozenYuan: freezeCent / 100,
     autoMapped: true,
-    tip: '已在微信创建并激活批次，并自动写入本公司小程序发券档位，可直接投放领取。'
+    tip: '已创建并激活；启用后小程序可见。本地已按面额×张数从可用余额冻结（已冻结额度不可再用于新建批次）。'
   }
 }
 
