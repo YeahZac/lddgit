@@ -193,6 +193,13 @@ async function saveActivity(body = {}, admin = null) {
   const createdBy = existing[0]
     ? Number(existing[0].created_by) || 0
     : Number(body.createdBy || body.created_by || (admin && admin.id)) || 0
+  const keep = existing[0] || {}
+  const pickNum = (bodyKey, snakeKey, col, fallback = 0) => {
+    if (body[bodyKey] != null && body[bodyKey] !== '') return Number(body[bodyKey]) || 0
+    if (body[snakeKey] != null && body[snakeKey] !== '') return Number(body[snakeKey]) || 0
+    if (keep[col] != null) return Number(keep[col]) || 0
+    return fallback
+  }
   const fields = [
     name,
     stockId,
@@ -200,23 +207,35 @@ async function saveActivity(body = {}, admin = null) {
     faceAmount,
     threshold,
     weight,
-    Number(body.availableBeginTime || body.available_begin_time) || 0,
-    Number(body.availableEndTime || body.available_end_time) || 0,
-    String(body.openBeginHm || body.open_begin_hm || '00:00').slice(0, 8),
-    String(body.openEndHm || body.open_end_hm || '23:59').slice(0, 8),
-    Math.max(0, Math.round(Number(body.maxCoupons || body.max_coupons) || 0)),
-    Math.max(0, Math.round(Number(body.maxAmount || body.max_amount) || 0)),
-    Math.max(0, Math.round(Number(body.maxAmountByDay || body.max_amount_by_day) || 0)),
-    Math.max(1, Math.round(Number(body.perUserLimit || body.per_user_limit) || 1)),
-    Math.max(0, Math.round(Number(body.budgetFuseCent || body.budget_fuse_cent) || 0)),
+    pickNum('availableBeginTime', 'available_begin_time', 'available_begin_time', 0),
+    pickNum('availableEndTime', 'available_end_time', 'available_end_time', 0),
+    String(
+      body.openBeginHm != null || body.open_begin_hm != null
+        ? body.openBeginHm || body.open_begin_hm
+        : keep.open_begin_hm || '00:00'
+    ).slice(0, 8),
+    String(
+      body.openEndHm != null || body.open_end_hm != null
+        ? body.openEndHm || body.open_end_hm
+        : keep.open_end_hm || '23:59'
+    ).slice(0, 8),
+    Math.max(0, Math.round(pickNum('maxCoupons', 'max_coupons', 'max_coupons', 0))),
+    Math.max(0, Math.round(pickNum('maxAmount', 'max_amount', 'max_amount', 0))),
+    Math.max(0, Math.round(pickNum('maxAmountByDay', 'max_amount_by_day', 'max_amount_by_day', 0))),
+    Math.max(1, Math.round(pickNum('perUserLimit', 'per_user_limit', 'per_user_limit', 1) || 1)),
+    Math.max(0, Math.round(pickNum('budgetFuseCent', 'budget_fuse_cent', 'budget_fuse_cent', 0))),
     frozenCent,
     consumedCent,
     JSON.stringify(stalls),
     String(body.displayTitle || body.display_title || name).slice(0, 80),
     String(body.displayHint || body.display_hint || '').slice(0, 160),
-    String(body.wxStatus || body.wx_status || 'running').slice(0, 24),
+    String(
+      body.wxStatus != null || body.wx_status != null
+        ? body.wxStatus || body.wx_status
+        : keep.wx_status || 'running'
+    ).slice(0, 24),
     body.status === 'off' ? 'off' : 'on',
-    Math.round(Number(body.sortOrder || body.sort_order) || 0),
+    Math.round(Number(body.sortOrder != null ? body.sortOrder : body.sort_order != null ? body.sort_order : keep.sort_order) || 0),
     JSON.stringify(meta),
     now
   ]
@@ -543,19 +562,21 @@ async function userOrganizationId(openid) {
 /**
  * 首页「可领的券」公开列表：启用且微信运营中的现金券（不必登录）。
  * 真正发券仍走 prepare/confirm，扫活动码会绑定公司。
+ * 展示不因「开始时间晚几分钟」被挡空：未开始仍展示，canDraw=false。
  */
 async function publicOfferList() {
   const pay = wxpay.status()
   const now = Date.now()
-  const acts = (await listActivities({ status: 'on' })).list.filter(
-    (item) => String(item.wxStatus || '').toLowerCase() === 'running'
-  )
+  const acts = (await listActivities({ status: 'on' })).list.filter((item) => {
+    const st = String(item.wxStatus || '').toLowerCase()
+    return st === 'running' || st === 'paused'
+  })
   const list = []
   for (const act of acts) {
-    const inBatch =
-      (!act.availableBeginTime || now >= act.availableBeginTime) &&
-      (!act.availableEndTime || now <= act.availableEndTime)
-    if (!inBatch) continue
+    const notEnded = !act.availableEndTime || now <= act.availableEndTime
+    if (!notEnded) continue
+    const started = !act.availableBeginTime || now >= act.availableBeginTime
+    const running = String(act.wxStatus || '').toLowerCase() === 'running'
     list.push({
       id: act.id,
       name: act.name,
@@ -563,9 +584,15 @@ async function publicOfferList() {
       faceYuan: act.faceYuan,
       thresholdYuan: act.thresholdYuan,
       displayTitle: act.displayTitle || act.name,
-      displayHint: act.displayHint || '扫码结账抵现',
+      displayHint: !started
+        ? '即将开始，稍后再领'
+        : !running
+          ? '批次暂停发放中'
+          : act.displayHint || '扫码结账抵现',
       organizationId: act.organizationId,
-      canDraw: true
+      canDraw: started && running,
+      availableBeginTime: act.availableBeginTime || 0,
+      availableEndTime: act.availableEndTime || 0
     })
   }
   return {
@@ -574,6 +601,7 @@ async function publicOfferList() {
     hint: '扫档口收款码付款时自动抵扣；订单金额须满门槛，每笔仅用 1 张券',
     pluginReady: pay.pluginReady,
     list,
+    count: list.length,
     ymd: todayYmd()
   }
 }

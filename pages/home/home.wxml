@@ -54,10 +54,10 @@
           <text class="ticket-name">{{item.displayTitle || item.name}}</text>
           <text class="muted">满 {{item.thresholdYuan}} 元 · {{item.displayHint || '扫码结账抵现'}}</text>
         </view>
-        <view class="ticket-btn" data-id="{{item.id}}" bindtap="goWxCoupon">领取</view>
+        <view class="ticket-btn {{item.canDraw === false ? 'off' : ''}}" data-id="{{item.id}}" bindtap="goWxCoupon">{{item.canDraw === false ? '查看' : '领取'}}</view>
       </view>
     </scroll-view>
-    <view class="muted" style="margin-top:16rpx" wx:else>暂无可领现金券，请稍后再来</view>
+    <view class="muted" style="margin-top:16rpx" wx:else>{{couponEmptyHint || '暂无可领现金券，请稍后再来'}}</view>
   </view>
 
   <view class="card steps">

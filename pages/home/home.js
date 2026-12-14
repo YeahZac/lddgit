@@ -18,6 +18,7 @@ Page({
     points: 0,
     coupons: [],
     wxCouponCount: 0,
+    couponEmptyHint: '',
     goods: [],
     clock: '',
     stepsCount: 0,
@@ -38,7 +39,7 @@ Page({
     await store.ready()
     const catalogDoc = await remote.pull()
     this.refresh()
-    this.loadWxCoupons()
+    await this.loadWxCoupons()
     if (!catalogDoc) {
       const st = remote.status && remote.status()
       if (st && st.message) console.warn('[ldd catalog]', st.message)
@@ -113,17 +114,37 @@ Page({
 
   async loadWxCoupons() {
     try {
-      if (!api.enabled()) return
+      if (!api.enabled()) {
+        this.setData({
+          coupons: [],
+          wxCouponCount: 0,
+          couponEmptyHint: '未配置后台地址，无法加载现金券'
+        })
+        return
+      }
       const res = await api.invoke('/api/public/wx-coupons', 'GET')
-      const body = res && (res.data != null ? res.data : res)
+      if (!res || res.ok === false) {
+        this.setData({
+          coupons: [],
+          wxCouponCount: 0,
+          couponEmptyHint: (res && res.message) || '现金券加载失败，请下拉重试'
+        })
+        return
+      }
+      const body = res.data != null ? res.data : res
       const list = (body && body.list) || []
       this.setData({
         coupons: list.slice(0, 6),
-        wxCouponCount: list.length
+        wxCouponCount: list.length,
+        couponEmptyHint: list.length ? '' : '暂无可领现金券，请确认后台已启用且微信运营中'
       })
     } catch (err) {
       console.warn('[home wx-coupons]', err && err.message)
-      this.setData({ coupons: [], wxCouponCount: 0 })
+      this.setData({
+        coupons: [],
+        wxCouponCount: 0,
+        couponEmptyHint: (err && err.message) || '现金券加载失败'
+      })
     }
   },
 
