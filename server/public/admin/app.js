@@ -191,6 +191,12 @@
       .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
   }
 
+  function fmtTime(ms) {
+    const n = Number(ms) || 0
+    if (!n) return '—'
+    try { return new Date(n).toLocaleString('zh-CN', { hour12: false }) } catch (_) { return String(n) }
+  }
+
   function toStoragePath(value) {
     const raw = String(value || '').trim()
     if (!raw || raw.indexOf('data:') === 0) return ''
@@ -908,11 +914,6 @@
       .map((o) => `<option value="${o.id}" ${String(wxOrgFilter)===String(o.id)?'selected':''}>${field(o.name)}</option>`).join('')
     const pay = board.pay || acts.pay || {}
     const sum = board.summary || {}
-    const fmtTime = (ms) => {
-      const n = Number(ms) || 0
-      if (!n) return '—'
-      try { return new Date(n).toLocaleString('zh-CN', { hour12: false }) } catch (_) { return String(n) }
-    }
     const availCell = (beginAt, endAt) => {
       const now = Date.now()
       let winHint = ''
