@@ -14,7 +14,7 @@ const MODULES = [
   { key: 'overview', group: '工作台', label: '工作台' },
   { key: 'wxBoard', group: '运营商管理', label: '优惠券数据' },
   { key: 'wxActs', group: '运营商管理', label: '微信优惠券' },
-  { key: 'wxNotify', group: '运营商管理', label: '核销回调' },
+  // wxNotify（核销回调）整商户号只配一次，不再作为可见模块；旧角色里若仍有该 key 不影响鉴权兼容
   { key: 'wxWallet', group: '运营商管理', label: '发券预算' },
   { key: 'bendMerchants', group: '运营商管理', label: '核销商户' },
   { key: 'bendCoupons', group: '运营商管理', label: '门店乐豆券' },

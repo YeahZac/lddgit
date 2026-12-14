@@ -87,7 +87,7 @@
       key: 'ops',
       label: '运营商管理',
       icon: 'org',
-      children: ['wxBoard', 'wxActs', 'wxNotify', 'wxWallet', 'bendMerchants', 'bendCoupons']
+      children: ['wxBoard', 'wxActs', 'wxWallet', 'bendMerchants', 'bendCoupons']
     },
     { key: 'mini', label: '小程序', icon: 'phone', children: ['home', 'banners', 'articles', 'materials', 'mine', 'blessings', 'moods', 'memo'] },
     { key: 'beans', label: '乐豆', icon: 'bean', children: ['coupons', 'checkin', 'steps', 'goods', 'lottery', 'draws'] },
@@ -447,9 +447,10 @@
   }
 
   function checks(name, selected, only) {
+    // 核销回调整商户号只配一次，后台不再展示入口
     const source = only
-      ? moduleCatalog.filter((item) => only.indexOf(item.key) >= 0)
-      : moduleCatalog.filter((item) => item.key !== 'staff' && item.key !== 'overview')
+      ? moduleCatalog.filter((item) => only.indexOf(item.key) >= 0 && item.key !== 'wxNotify')
+      : moduleCatalog.filter((item) => item.key !== 'staff' && item.key !== 'overview' && item.key !== 'wxNotify')
     const groups = []
     source.forEach((item) => {
       let group = groups.find((row) => row.name === item.group)
@@ -1494,8 +1495,11 @@
       else if (view === 'goods') renderGoods()
       else if (view === 'coupons') renderCoupons()
       else if (view === 'wxCoupons' || view === 'wxBoard' || view === 'wxActs' || view === 'wxNotify') {
-        if (view === 'wxNotify') wxCouponTab = 'notify'
-        else if (view === 'wxActs') wxCouponTab = 'acts'
+        // 核销回调页已下线展示；误入时落到「微信优惠券」
+        if (view === 'wxNotify') {
+          view = 'wxActs'
+          wxCouponTab = 'acts'
+        } else if (view === 'wxActs') wxCouponTab = 'acts'
         else if (view === 'wxBoard' || view === 'wxCoupons') wxCouponTab = 'board'
         await renderWxCoupons()
       }
@@ -1520,7 +1524,11 @@
     if (SAVE_VIEWS.indexOf(view) >= 0) readTable()
     if (name === 'wxBoard' || name === 'wxCoupons') wxCouponTab = 'board'
     else if (name === 'wxActs') wxCouponTab = 'acts'
-    else if (name === 'wxNotify') wxCouponTab = 'notify'
+    else if (name === 'wxNotify') {
+      // 核销回调只配一次，菜单已隐藏；兼容旧书签
+      name = 'wxActs'
+      wxCouponTab = 'acts'
+    }
     view = name === 'wxCoupons' ? 'wxBoard' : name
     const group = NAV_TREE.find((item) => item.children && item.children.indexOf(view) >= 0)
     if (group) {
@@ -3141,7 +3149,7 @@
       openModal(`<div class="modal wide"><header><h2>${editing ? '编辑' : '添加'}角色</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <label>角色名称</label><input id="roleName" class="field" value="${field(editing ? editing.name : '')}" />
-          <p class="hint" style="margin:8px 0 0">运营商管理勾选项与左侧菜单一一对应：优惠券数据、微信优惠券、核销回调、发券预算、核销商户、门店乐豆券。</p>
+          <p class="hint" style="margin:8px 0 0">运营商管理勾选项与左侧菜单一一对应：优惠券数据、微信优惠券、发券预算、核销商户、门店乐豆券。</p>
           <div style="margin-top:12px">${checks('role', expandSelectedModules(editing ? editing.modules : []))}</div>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitRole" data-id="${editing ? editing.id : ''}">保存</button></footer></div>`)
