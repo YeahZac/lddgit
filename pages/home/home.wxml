@@ -1,12 +1,4 @@
 <view class="page home">
-  <view class="topbar">
-    <view class="brand">
-      <text class="mark">{{copy.brandMark}}</text>
-      <text class="brand-name">乐多多</text>
-    </view>
-    <text class="bean">{{points}} {{copy.pointsName}}</text>
-  </view>
-
   <swiper class="banner" indicator-dots circular autoplay interval="4000" wx:if="{{banners.length}}">
     <swiper-item wx:for="{{banners}}" wx:key="id">
       <view class="slide theme-{{item.theme}}" data-id="{{item.id}}" bindtap="openBanner">
