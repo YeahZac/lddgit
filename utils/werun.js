@@ -78,22 +78,30 @@ function openSetting() {
   })
 }
 
-function confirmOpenSetting() {
+function confirmOpenSetting(extra) {
   const iosTip = isIOS()
     ? '\n\n若设置里已打开仍无步数：请到系统「健康」→ 共享数据 → 允许微信读取步数，并确认微信运动里今日有步数。'
-    : '\n\n请确认设置页有「微信运动步数」开关（不是「小程序已获取的信息」），打开后再回小程序。'
+    : ''
+  const base =
+    '请点击「去设置」。若列表里有「微信运动步数」开关请打开；若只有「个人信息与权限使用记录」、没有开关，说明授权还没申请成功——请先同意隐私指引，并确认公众平台已声明「微信运动步数」，必要时删除小程序后重进再点授权。'
   return new Promise((resolve) => {
     wx.showModal({
       title: '需要微信运动权限',
-      content:
-        '请点击「去设置」，在权限列表里打开「微信运动步数」。' +
-        iosTip,
+      content: (extra || base) + iosTip,
       confirmText: '去设置',
       cancelText: '取消',
       success: (res) => resolve(!!(res && res.confirm)),
       fail: () => resolve(false)
     })
   })
+}
+
+function explainNoWerunToggle() {
+  return (
+    '设置页没有「微信运动」开关，不等于已拒绝。官方规则：只有成功向用户申请过该权限后才会出现开关。\n\n' +
+    '请确认：① 公众平台「用户隐私保护指引」已声明「微信运动步数」；② 本机已点同意隐私；③ 云托管已配 WX_APPID/WX_SECRET（解密用，不是运动开关）。\n\n' +
+    '处理：删掉小程序 → 重进 → 同意隐私 → 再点「授权同步」。'
+  )
 }
 
 function withWxLoginLock(fn) {
@@ -192,12 +200,20 @@ async function ensureWerunAuth(force) {
     if (setting['scope.werun'] === true) {
       return { ok: true, granted: true }
     }
+    if (!Object.prototype.hasOwnProperty.call(setting, 'scope.werun')) {
+      return {
+        ok: false,
+        granted: false,
+        needSetting: true,
+        noToggle: true,
+        message: explainNoWerunToggle()
+      }
+    }
     return {
       ok: false,
       granted: false,
       needSetting: true,
-      message:
-        '未检测到「微信运动」已开启。请确认打开的是带开关的权限页（不是「已获取的信息」），打开后再回首页同步'
+      message: '未开启「微信运动步数」。请在设置里打开开关后再回首页同步'
     }
   }
 
@@ -205,12 +221,22 @@ async function ensureWerunAuth(force) {
     markAsked()
     const ok = await authorize()
     if (ok) return { ok: true, granted: true }
+    // 授权失败常见：隐私未同意 / MP 未声明微信运动 → 设置页不会出现开关
     if (force) {
-      const go = await confirmOpenSetting()
+      const go = await confirmOpenSetting(explainNoWerunToggle())
       if (go) {
         setting = await openSetting()
         if (setting['scope.werun'] === true) {
           return { ok: true, granted: true }
+        }
+        if (!Object.prototype.hasOwnProperty.call(setting, 'scope.werun')) {
+          return {
+            ok: false,
+            granted: false,
+            needSetting: true,
+            noToggle: true,
+            message: explainNoWerunToggle()
+          }
         }
       }
     }
@@ -218,7 +244,7 @@ async function ensureWerunAuth(force) {
       ok: false,
       granted: false,
       needSetting: true,
-      message: '需要微信运动权限才能同步步数'
+      message: '需要微信运动权限才能同步步数。请先同意隐私指引后再授权'
     }
   }
 

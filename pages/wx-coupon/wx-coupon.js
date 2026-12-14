@@ -384,25 +384,66 @@ Page({
   },
 
   isSendCancelled(detail, results) {
-    const raw = JSON.stringify(detail || {})
-    if (/USER_CANCEL|USER_REJECT|cancel|取消|用户取消/i.test(raw)) return true
-    if (!results.length && /调用成功|send_coupon_result/i.test(String((detail && detail.msg) || ''))) {
-      return true
-    }
-    // 插件常见：无 SUCCESS，且 msg 是技术提示文案
-    const hasSuccess = results.some((item) => String(item.code || '').toUpperCase() === 'SUCCESS')
-    if (!hasSuccess && /send_coupon_result|依据/i.test(String((detail && detail.msg) || ''))) {
+    const codes = results.map((item) => String(item.code || item.errcode || '').toUpperCase())
+    if (codes.some((c) => c === 'USERREJECT' || c === 'USER_CANCEL' || c === 'USER_REJECT')) return true
+    const errcode = String((detail && (detail.errcode || detail.errCode)) || '').toUpperCase()
+    if (errcode === 'USERREJECT' || errcode === 'USER_CANCEL') return true
+    const raw = `${(detail && detail.msg) || ''} ${JSON.stringify(results || [])}`
+    if (/USERREJECT|USER_CANCEL|用户主动拒绝|用户取消/i.test(raw) && !/SUCCESS|DUPREQUEST/i.test(raw)) {
       return true
     }
     return false
   },
 
+  /** 插件原生会 toast「领券失败」；这里把官方 code/message 翻成可读说明 */
+  explainSendCouponFail(detail, results) {
+    const errcode = String((detail && (detail.errcode || detail.errCode)) || '').toUpperCase()
+    const msg = String((detail && detail.msg) || '').trim()
+    if (errcode && errcode !== 'OK' && errcode !== '0' && errcode !== 'SUCCESS') {
+      const map = {
+        SIGN_ERROR: '签名错误：请检查云托管 WX_PAY_APIV2_KEY 是否为制券商户 APIv2 密钥',
+        PARAM_ERROR: `参数错误：${msg || '请核对 stock_id / 商户号'}`,
+        USER_NOT_EXISTS: '登录态失效，请退出小程序重进后再领',
+        USER_GET_FAILED: '登录态获取失败，请稍后重试',
+        FREQUENCY_LIMITED: '领取太频繁，请稍后再试',
+        SYSTEMERROR: msg || '发券超时，请稍后重试'
+      }
+      return { title: '领券失败', content: `${map[errcode] || msg || errcode}\n（errcode: ${errcode}）` }
+    }
+    const row = results.find((item) => {
+      const c = String(item.code || '').toUpperCase()
+      return c && c !== 'SUCCESS' && c !== 'DUPREQUEST'
+    })
+    if (!row) {
+      return { title: '领券失败', content: msg || '插件未返回成功结果，请查看真机调试 Console 中 [wx-coupon] sendcoupon' }
+    }
+    const code = String(row.code || '').toUpperCase()
+    const tip = String(row.message || row.msg || '').trim()
+    const map = {
+      FAILED: tip || '发券失败，请查看后台批次状态',
+      NOTENOUGH: '批次预算已用完',
+      DAYLIMIT: '今日领取已达上限',
+      NATURELIMIT: '触发自然人限领',
+      MAXQUOTA: '该用户领取张数已达上限',
+      NOTRUNNING: '批次未在运营中（需激活/重启）',
+      EXPIRED: '批次已过期',
+      NOTMONEY: '账户余额不足或批次号有误',
+      USERLIMIT: '已超限领额度',
+      FREQUENCYLIMIT: '超过频率限制，请稍后重试'
+    }
+    return {
+      title: '领券失败',
+      content: `${map[code] || tip || '领取失败'}\n（code: ${code}${tip ? ` · ${tip}` : ''}）`
+    }
+  },
+
   async onSendCoupon(event) {
     const detail = (event && event.detail) || {}
     const results = [].concat(detail.send_coupon_result || [])
+    console.log('[wx-coupon] sendcoupon', detail)
+
     // 用户取消领券：静默恢复，下次可再点同一张券领取
     if (this.isSendCancelled(detail, results)) {
-      // 取消后静默重新预准备，保证下次仍一点即出卡包
       this.resetClaimReady()
       const id = this._activityId || (this.data.focusTier && this.data.focusTier.id) || ''
       if (id || (this.data.tiers && this.data.tiers[0])) {
@@ -411,7 +452,12 @@ Page({
       }
       return
     }
-    const pluginOk = results.some((item) => String(item.code || '').toUpperCase() === 'SUCCESS')
+
+    // 官方：DUPREQUEST 视为已发过，按成功处理
+    const pluginOk = results.some((item) => {
+      const c = String(item.code || '').toUpperCase()
+      return c === 'SUCCESS' || c === 'DUPREQUEST'
+    })
     let serverOk = false
     let serverMsg = ''
     try {
@@ -436,11 +482,14 @@ Page({
         showCancel: false,
         confirmText: '知道了'
       })
-    } else if (serverMsg) {
-      wx.showToast({ title: serverMsg, icon: 'none' })
     } else {
-      // 未成功也非取消：不弹插件原始技术文案
-      wx.showToast({ title: '领取未完成，请重试', icon: 'none' })
+      const fail = this.explainSendCouponFail(detail, results)
+      wx.showModal({
+        title: fail.title,
+        content: serverMsg ? `${fail.content}\n\n服务端：${serverMsg}` : fail.content,
+        showCancel: false,
+        confirmText: '知道了'
+      })
     }
     this.resetClaimReady()
     this.reload()

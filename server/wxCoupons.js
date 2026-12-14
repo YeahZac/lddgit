@@ -901,7 +901,12 @@ async function confirmClaim(openid, body = {}) {
     if (!orn) continue
     const code = String(item.code || item.send_result || '').toUpperCase()
     const couponId = String(item.coupon_code || item.coupon_id || '').trim()
-    const ok = code === 'SUCCESS' || code === 'OK' || (!!couponId && !code)
+    // DUPREQUEST：官方已用该 out_request_no 发过券，按成功落库
+    const ok =
+      code === 'SUCCESS' ||
+      code === 'OK' ||
+      code === 'DUPREQUEST' ||
+      (!!couponId && !code)
     const rows = await q(
       'SELECT * FROM wx_coupon_receive WHERE out_request_no=? AND openid=? LIMIT 1',
       [orn, openid]

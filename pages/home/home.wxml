@@ -106,4 +106,25 @@
       </view>
     </view>
   </view>
+
+  <!-- 微信运动等隐私接口触发时：设置里才会出现「微信运动」开关；勿用 wx:if 销毁同意按钮 -->
+  <view class="privacy-mask" hidden="{{!showPrivacyPopup}}" catchtouchmove="noop">
+    <view class="privacy-sheet">
+      <text class="privacy-title">隐私政策提示</text>
+      <view class="privacy-desc">
+        <text>同步微信运动步数前，请阅读并同意</text>
+        <text class="privacy-link" catchtap="openPrivacyDoc">{{privacyContractName || '小程序隐私保护指引'}}</text>
+        <text>。同意后系统才会申请「微信运动」权限。</text>
+      </view>
+      <view class="privacy-actions">
+        <view class="privacy-btn ghost tap" hover-class="tap-hover" hover-stay-time="80" bindtap="onDisagreePrivacy">不同意</view>
+        <button
+          id="home-agree-btn"
+          class="privacy-btn primary"
+          open-type="agreePrivacyAuthorization"
+          bindagreeprivacyauthorization="onAgreePrivacyAuthorization"
+        >同意</button>
+      </view>
+    </view>
+  </view>
 </view>

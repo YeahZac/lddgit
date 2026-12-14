@@ -30,8 +30,63 @@ Page({
     stepsGranted: false,
     showTodayCoupon: true,
     locHint: '',
-    phoneAuthed: false
+    phoneAuthed: false,
+    showPrivacyPopup: false,
+    privacyContractName: ''
   },
+
+  onLoad() {
+    this.resolvePrivacyAuthorization = null
+    if (typeof wx.onNeedPrivacyAuthorization === 'function') {
+      wx.onNeedPrivacyAuthorization((resolve, eventInfo) => {
+        this.onAppNeedPrivacyAuthorization(resolve, eventInfo)
+      })
+    }
+    if (typeof wx.getPrivacySetting === 'function') {
+      wx.getPrivacySetting({
+        success: (res) => {
+          if (res && res.privacyContractName) {
+            this.setData({ privacyContractName: res.privacyContractName })
+          }
+        }
+      })
+    }
+  },
+
+  onAppNeedPrivacyAuthorization(resolve) {
+    this.resolvePrivacyAuthorization = resolve
+    this.setData({ showPrivacyPopup: true })
+  },
+
+  onAgreePrivacyAuthorization() {
+    const resolve = this.resolvePrivacyAuthorization
+    this.resolvePrivacyAuthorization = null
+    if (typeof resolve === 'function') {
+      resolve({ buttonId: 'home-agree-btn', event: 'agree' })
+    }
+    // 延迟隐藏，保证微信能校验到同意点击
+    setTimeout(() => this.setData({ showPrivacyPopup: false }), 320)
+  },
+
+  onDisagreePrivacy() {
+    const resolve = this.resolvePrivacyAuthorization
+    this.resolvePrivacyAuthorization = null
+    if (typeof resolve === 'function') {
+      resolve({ event: 'disagree' })
+    }
+    this.setData({ showPrivacyPopup: false })
+    wx.showToast({ title: '需同意隐私指引后才能同步步数', icon: 'none' })
+  },
+
+  openPrivacyDoc() {
+    if (typeof wx.openPrivacyContract === 'function') {
+      wx.openPrivacyContract({})
+      return
+    }
+    wx.navigateTo({ url: '/pages/privacy/privacy' })
+  },
+
+  noop() {},
 
   async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
@@ -234,9 +289,16 @@ Page({
         stepsCta: '授权后兑换',
         stepsHint: result.message || '点击「授权」同步微信运动真实步数'
       })
-      // needSetting 时 werun 已弹过「去设置」对话框，不再叠 toast
+      // needSetting 时 werun 已弹过对话框；无开关说明（较长）用 modal
       if (force && result.message && !result.needSetting) {
         wx.showToast({ title: result.message, icon: 'none', duration: 2800 })
+      } else if (force && result.noToggle && result.message) {
+        wx.showModal({
+          title: '还不能同步步数',
+          content: result.message,
+          showCancel: false,
+          confirmText: '知道了'
+        })
       }
       return
     }
