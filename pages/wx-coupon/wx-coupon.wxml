@@ -15,7 +15,7 @@
       <view class="tier-val"><text>{{item.faceYuan}}</text>元</view>
       <view class="tier-body">
         <text class="tier-name">{{item.displayTitle || item.name}}</text>
-        <text class="muted">满 {{item.thresholdYuan}} 可用 · 权重 {{item.probabilityWeight}}</text>
+        <text class="muted">满 {{item.thresholdYuan}} 元可用（支付金额须大于优惠 {{item.faceYuan}} 元）</text>
         <text class="muted" wx:if="{{item.reason}}">{{item.reason}}</text>
       </view>
     </view>
@@ -52,8 +52,8 @@
 
   <view class="card how">
     <text class="h1">怎么用</text>
-    <text class="muted">1. 在本页领取（金额领取时锁定）</text>
-    <text class="muted">2. 到市场经营户扫商家收款码，自己输入金额</text>
-    <text class="muted">3. 微信支付收银台会自动带上这张券</text>
+    <text class="muted">1. 在本页领取（优惠面额领取时锁定）</text>
+    <text class="muted">2. 到档口扫商家收款码，自己输入支付金额</text>
+    <text class="muted">3. 支付金额须大于优惠面额，收银台会自动带上这张券</text>
   </view>
 </view>

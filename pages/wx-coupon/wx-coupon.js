@@ -127,6 +127,6 @@ Page({
   },
 
   onUserConfirm() {
-    wx.showToast({ title: '请扫市场经营户收款码使用', icon: 'none' })
+    wx.showToast({ title: '请扫档口收款码付款；支付金额须大于优惠面额', icon: 'none' })
   }
 })

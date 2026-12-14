@@ -479,6 +479,10 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: await wxCoupons.createStock(await readBody(req), admin) })
     return true
   }
+  if (req.method === 'POST' && url === '/api/admin/wx-coupons/create-stocks') {
+    send(res, 200, { code: 0, data: await wxCoupons.createStocks(await readBody(req), admin) })
+    return true
+  }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/refresh-stat') {
     const body = await readBody(req)
     send(res, 200, { code: 0, data: await wxCoupons.refreshDailyStat(body.date) })

@@ -533,7 +533,7 @@ async function todayOffer(openid) {
     title: '领取今日券',
     hint: fused
       ? '今日优惠已达上限，明天再来'
-      : '扫市场经营户收款码结账时自动抵扣，金额在领取时锁定',
+      : '扫档口收款码付款时自动抵扣；支付金额须大于优惠面额',
     pluginReady: pay.pluginReady,
     payHint: pay.hint,
     fused,
@@ -1329,9 +1329,10 @@ async function createStock(body = {}, admin) {
   const faceFen = wxpay.yuanToFen(body.faceYuan != null ? body.faceYuan : body.face_yuan)
   if (faceFen < 1) throw fail('请填写面额')
   let thresholdFen = wxpay.yuanToFen(body.thresholdYuan != null ? body.thresholdYuan : body.threshold_yuan)
-  if (thresholdFen < 1) throw fail('请填写使用门槛')
-  if (thresholdFen < faceFen) throw fail('门槛不能小于面额')
-  if (thresholdFen === faceFen) thresholdFen += 1
+  if (thresholdFen < 1) throw fail('请填写支付门槛')
+  if (thresholdFen <= faceFen) {
+    throw fail('支付门槛必须大于优惠面额（用户实付金额须大于优惠金额）')
+  }
   const maxCoupons = Math.round(Number(body.maxCoupons != null ? body.maxCoupons : body.max_coupons))
   if (!Number.isFinite(maxCoupons) || maxCoupons < 5 || maxCoupons > 10000000) {
     throw fail('发放张数最少 5，最多 1000 万')
@@ -1470,7 +1471,8 @@ async function createStock(body = {}, admin) {
     displayHint: body.displayHint || '扫市场经营户收款码自动抵扣',
     stallMchids: merchants,
     wxStatus: 'running',
-    status: body.autoShelf === false || body.auto_shelf === false ? 'off' : 'on',
+    status:
+      body.status === 'off' || body.autoShelf === false || body.auto_shelf === false ? 'off' : 'on',
     meta: {
       description,
       comment,
@@ -1485,6 +1487,7 @@ async function createStock(body = {}, admin) {
       availableItems
     }
   }, admin)
+  const enabled = activity.status !== 'off'
   return {
     ok: true,
     stockId,
@@ -1497,7 +1500,75 @@ async function createStock(body = {}, admin) {
     maxAmountFen: totalBudget,
     frozenYuan: freezeCent / 100,
     autoMapped: true,
-    tip: '优惠券活动已创建并投放。已从贵司可发起预算中预留本批「面额×张数」；用户核销时由微信支付抵扣优惠，不是平台抽成。'
+    status: activity.status,
+    tip: enabled
+      ? '优惠券活动已创建并启用发放。已从贵司可发起预算中预留本批「面额×张数」。'
+      : '优惠券活动已创建（停用）。启用后用户才可领取发放。'
+  }
+}
+
+/**
+ * 批量创建：共用可用时间与商户，多档不同面额/门槛。
+ */
+async function createStocks(body = {}, admin) {
+  const tiers = Array.isArray(body.tiers) ? body.tiers : []
+  if (!tiers.length) {
+    return createStock(body, admin)
+  }
+  if (tiers.length > 10) throw fail('一次最多创建 10 个档位')
+  const orgWallet = require('./orgWallet')
+  const organizationId = await resolveIssueOrg(admin, body)
+  let needCent = 0
+  tiers.forEach((tier, index) => {
+    const faceFen = wxpay.yuanToFen(tier.faceYuan != null ? tier.faceYuan : tier.face_yuan)
+    const thFen = wxpay.yuanToFen(tier.thresholdYuan != null ? tier.thresholdYuan : tier.threshold_yuan)
+    const maxCoupons = Math.round(Number(tier.maxCoupons != null ? tier.maxCoupons : tier.max_coupons))
+    if (faceFen < 1) throw fail(`第 ${index + 1} 档请填写优惠面额`)
+    if (thFen <= faceFen) throw fail(`第 ${index + 1} 档：支付门槛必须大于优惠面额`)
+    if (!Number.isFinite(maxCoupons) || maxCoupons < 5) throw fail(`第 ${index + 1} 档发放张数至少 5`)
+    needCent += faceFen * maxCoupons
+  })
+  const wallet = await orgWallet.ensureWallet(organizationId)
+  const available = Number(wallet.available_cent) || 0
+  if (needCent > available) {
+    throw fail(
+      `本批需预留 ¥${(needCent / 100).toFixed(2)}，超过可发起预算 ¥${(available / 100).toFixed(2)}。请先补充发券预算或减少张数`
+    )
+  }
+  const created = []
+  let frozenYuan = 0
+  for (let i = 0; i < tiers.length; i++) {
+    const tier = tiers[i] || {}
+    try {
+      const one = await createStock(
+        Object.assign({}, body, {
+          stockName: tier.stockName || tier.name || body.stockName,
+          faceYuan: tier.faceYuan != null ? tier.faceYuan : tier.face_yuan,
+          thresholdYuan: tier.thresholdYuan != null ? tier.thresholdYuan : tier.threshold_yuan,
+          maxCoupons: tier.maxCoupons != null ? tier.maxCoupons : tier.max_coupons,
+          displayTitle: tier.displayTitle || tier.stockName || tier.name,
+          tiers: undefined
+        }),
+        admin
+      )
+      created.push(one)
+      frozenYuan += Number(one.frozenYuan || 0)
+    } catch (err) {
+      const err2 = fail(
+        `第 ${i + 1} 档创建失败：${(err && err.message) || '未知错误'}` +
+          (created.length ? `（前 ${created.length} 档已创建成功）` : ''),
+        (err && err.status) || 400
+      )
+      err2.partial = created
+      throw err2
+    }
+  }
+  return {
+    ok: true,
+    created,
+    frozenYuan,
+    organizationId,
+    tip: `已创建 ${created.length} 个优惠券活动，共预留 ¥${frozenYuan.toFixed(2)}`
   }
 }
 
@@ -1523,5 +1594,6 @@ module.exports = {
   marketingRemoteStatus,
   setMarketingCallback,
   createTodayStocks,
-  createStock
+  createStock,
+  createStocks
 }
