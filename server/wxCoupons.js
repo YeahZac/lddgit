@@ -1301,14 +1301,31 @@ async function submitAndActivate(pay, payload) {
   return stockId
 }
 
+const BG_COLORS = new Set([
+  'COLOR010', 'COLOR020', 'COLOR030', 'COLOR040', 'COLOR050', 'COLOR060', 'COLOR070',
+  'COLOR080', 'COLOR081', 'COLOR082', 'COLOR090', 'COLOR100', 'COLOR101', 'COLOR102'
+])
+const TRADE_TYPES = new Set(['MICROAPP', 'APPPAY', 'PPAY', 'CARD', 'FACE', 'OTHER'])
+const JUMP_TARGETS = new Set(['PAYMENT_CODE', 'MINI_PROGRAM', 'DEFAULT_PAGE'])
+
+function parseTokenList(raw, max = 50) {
+  return String(raw == null ? '' : raw)
+    .split(/[\n,，;；\s]+/)
+    .map((item) => String(item || '').trim())
+    .filter(Boolean)
+    .slice(0, max)
+}
+
 /**
- * 按后台填写的基本字段创建并激活一个预充值全场券。
- * 营销经费固定预充值：免充值不能跨经营户，也不能改成平台事后向经营户扣款。
+ * 按官方预充值代金券字段创建并激活批次，同时自动写入小程序「档位/批次」映射。
+ * B 端只需在本后台点一次「创建并激活」；不必再去商户平台建批，也不必再手工补档位。
+ * 营销经费固定预充值（no_cash=false）：免充值不能跨经营户核销本业务场景。
  */
 async function createStock(body = {}, admin) {
   const orgWallet = require('./orgWallet')
   const pay = wxpay.status()
   if (!pay.apiReady) throw fail(pay.hint, 503)
+  if (!body || typeof body !== 'object') throw fail('缺少建批参数')
   const organizationId = await resolveIssueOrg(admin, body)
   const stockName = stockNameOf(body.stockName || body.stock_name || body.name)
   const description = String(body.description || '').trim()
@@ -1317,12 +1334,24 @@ async function createStock(body = {}, admin) {
   const faceFen = wxpay.yuanToFen(body.faceYuan != null ? body.faceYuan : body.face_yuan)
   if (faceFen < 1) throw fail('请填写面额')
   let thresholdFen = wxpay.yuanToFen(body.thresholdYuan != null ? body.thresholdYuan : body.threshold_yuan)
+  if (thresholdFen < 1) throw fail('请填写使用门槛')
   if (thresholdFen < faceFen) throw fail('门槛不能小于面额')
   if (thresholdFen === faceFen) thresholdFen += 1
   const maxCoupons = Math.round(Number(body.maxCoupons != null ? body.maxCoupons : body.max_coupons))
-  if (maxCoupons < 5 || maxCoupons > 10000000) throw fail('发放张数最少 5，最多 1000 万')
+  if (!Number.isFinite(maxCoupons) || maxCoupons < 5 || maxCoupons > 10000000) {
+    throw fail('发放张数最少 5，最多 1000 万')
+  }
   const perUser = Math.round(Number(body.perUserLimit != null ? body.perUserLimit : body.per_user_limit) || 1)
   if (perUser < 1 || perUser > 60 || perUser > maxCoupons) throw fail('每人可领 1 到 60 张，且不能超过发放张数')
+  const totalBudget = faceFen * maxCoupons
+  let maxAmountByDay = 0
+  if (body.maxAmountByDayYuan != null && body.maxAmountByDayYuan !== '') {
+    maxAmountByDay = wxpay.yuanToFen(body.maxAmountByDayYuan)
+  } else if (body.max_amount_by_day != null && body.max_amount_by_day !== '') {
+    maxAmountByDay = Math.round(Number(body.max_amount_by_day) || 0)
+  }
+  if (maxAmountByDay < 0) throw fail('单天预算不能为负')
+  if (maxAmountByDay > 0 && maxAmountByDay > totalBudget) throw fail('单天预算不能大于总预算（面额×张数）')
   let begin = parseShanghai(body.availableBegin || body.available_begin, '开始时间')
   const end = parseShanghai(body.availableEnd || body.available_end, '结束时间')
   const earliest = Date.now() + 2 * 60 * 1000
@@ -1343,31 +1372,75 @@ async function createStock(body = {}, admin) {
   merchants.forEach((id) => {
     if (!/^\d{8,20}$/.test(id)) throw fail(`可用商户号无效：${id}（须为微信支付商户号，个人收款码不可用）`)
   })
-  const freezeCent = faceFen * maxCoupons
+  const goodsTag = parseTokenList(body.goodsTag || body.goods_tag, 50)
+  goodsTag.forEach((tag) => {
+    if (!/^[A-Za-z0-9_]{1,128}$/.test(tag)) throw fail(`订单优惠标记无效：${tag}`)
+  })
+  const tradeType = parseTokenList(body.tradeType || body.trade_type, 6).filter((item) => TRADE_TYPES.has(item))
+  const availableItems = parseTokenList(body.availableItems || body.available_items, 50)
+  availableItems.forEach((sku) => {
+    if ([...sku].length < 1 || [...sku].length > 128) throw fail(`商品编码长度无效：${sku}`)
+  })
+  const merchantName = String(body.merchantName || body.merchant_name || '').trim()
+  if (merchantName) {
+    const han = (merchantName.match(/[\u4e00-\u9fff]/g) || []).length
+    if (han > 12 || [...merchantName].length > 36) throw fail('品牌名称最多 12 个汉字或 36 个字符')
+  }
+  const backgroundColor = String(body.backgroundColor || body.background_color || '').trim().toUpperCase()
+  if (backgroundColor && !BG_COLORS.has(backgroundColor)) throw fail('背景颜色不在微信允许的色板内')
+  const jumpTarget = String(body.jumpTarget || body.jump_target || '').trim().toUpperCase()
+  if (jumpTarget && !JUMP_TARGETS.has(jumpTarget)) throw fail('卡包跳转目标无效')
+  const miniAppId = String(body.miniProgramAppid || body.mini_program_appid || '').trim()
+  const miniPath = String(body.miniProgramPath || body.mini_program_path || '').trim()
+  if (jumpTarget === 'MINI_PROGRAM') {
+    if (!miniAppId) throw fail('跳转小程序时必须填写 AppID')
+    if (!miniPath) throw fail('跳转小程序时必须填写页面路径')
+  }
+
+  const freezeCent = totalBudget
   const freezeRef = `stock_pending_${organizationId}_${Date.now()}`
   await orgWallet.freezeForStock(organizationId, freezeCent, freezeRef, admin && admin.id, `建批冻结 ${stockName}`)
   const comment = String(body.comment || `公司#${organizationId}`).trim().slice(0, 60)
+  const stockUseRule = {
+    max_coupons: maxCoupons,
+    max_amount: totalBudget,
+    max_coupons_per_user: perUser,
+    natural_person_limit: body.naturalPersonLimit === true || body.natural_person_limit === true,
+    prevent_api_abuse: body.preventApiAbuse !== false && body.prevent_api_abuse !== false
+  }
+  if (maxAmountByDay > 0) stockUseRule.max_amount_by_day = maxAmountByDay
+
+  const patternInfo = { description }
+  if (merchantName) patternInfo.merchant_name = merchantName
+  if (backgroundColor) patternInfo.background_color = backgroundColor
+  if (jumpTarget) {
+    patternInfo.jump_target = jumpTarget
+    if (jumpTarget === 'MINI_PROGRAM') {
+      patternInfo.mini_program_appid = miniAppId.slice(0, 128)
+      patternInfo.mini_program_path = miniPath.slice(0, 128)
+    }
+  }
+
+  const couponUseRule = {
+    fixed_normal_coupon: {
+      coupon_amount: faceFen,
+      transaction_minimum: thresholdFen
+    },
+    available_merchants: merchants,
+    combine_use: body.combineUse === true || body.combine_use === true
+  }
+  if (goodsTag.length) couponUseRule.goods_tag = goodsTag
+  if (tradeType.length) couponUseRule.trade_type = tradeType
+  if (availableItems.length) couponUseRule.available_items = availableItems
+
   const payload = {
     stock_name: stockName,
     belong_merchant: pay.mchId,
     available_begin_time: begin.stamp,
     available_end_time: end.stamp,
-    stock_use_rule: {
-      max_coupons: maxCoupons,
-      max_amount: faceFen * maxCoupons,
-      max_coupons_per_user: perUser,
-      natural_person_limit: body.naturalPersonLimit === true || body.natural_person_limit === true,
-      prevent_api_abuse: body.preventApiAbuse !== false && body.prevent_api_abuse !== false
-    },
-    pattern_info: { description },
-    coupon_use_rule: {
-      fixed_normal_coupon: {
-        coupon_amount: faceFen,
-        transaction_minimum: thresholdFen
-      },
-      available_merchants: merchants,
-      combine_use: body.combineUse === true || body.combine_use === true
-    },
+    stock_use_rule: stockUseRule,
+    pattern_info: patternInfo,
+    coupon_use_rule: couponUseRule,
     no_cash: false,
     stock_type: 'NORMAL',
     out_request_no: `${pay.mchId}${begin.stamp.slice(0, 10).replace(/-/g, '')}${crypto.randomBytes(4).toString('hex')}`
@@ -1393,15 +1466,27 @@ async function createStock(body = {}, admin) {
     openBeginHm: body.openBeginHm || '00:00',
     openEndHm: body.openEndHm || '23:59',
     maxCoupons,
-    maxAmount: faceFen * maxCoupons,
+    maxAmount: totalBudget,
     createdBy: Number(admin && admin.id) || 0,
     perUserLimit: perUser,
     displayTitle: body.displayTitle || stockName,
     displayHint: body.displayHint || '扫市场经营户收款码自动抵扣',
     stallMchids: merchants,
     wxStatus: 'running',
-    status: 'on',
-    meta: { description, comment, noCash: false, freezeRef }
+    status: body.autoShelf === false || body.auto_shelf === false ? 'off' : 'on',
+    meta: {
+      description,
+      comment,
+      noCash: false,
+      freezeRef,
+      maxAmountByDay,
+      merchantName,
+      backgroundColor,
+      jumpTarget,
+      goodsTag,
+      tradeType,
+      availableItems
+    }
   }, admin)
   return {
     ok: true,
@@ -1412,8 +1497,10 @@ async function createStock(body = {}, admin) {
     merchantCount: merchants.length,
     begin: begin.stamp,
     end: end.stamp,
-    maxAmountFen: faceFen * maxCoupons,
-    frozenYuan: freezeCent / 100
+    maxAmountFen: totalBudget,
+    frozenYuan: freezeCent / 100,
+    autoMapped: true,
+    tip: '已在微信创建并激活批次，并自动写入本公司小程序发券档位，可直接投放领取。'
   }
 }
 
