@@ -1663,10 +1663,14 @@ async function createStocks(body = {}, admin) {
     needCent += faceFen * maxCoupons
   })
   const wallet = await orgWallet.ensureWallet(organizationId)
-  const available = Number(wallet.available_cent) || 0
+  // mapWallet 字段为 availableCent / availableYuan，不是 DB 列名 available_cent
+  const available = Number(wallet.availableCent != null ? wallet.availableCent : wallet.available_cent) || 0
   if (needCent > available) {
     throw fail(
-      `本批需预留 ¥${(needCent / 100).toFixed(2)}，超过可发起预算 ¥${(available / 100).toFixed(2)}。请先补充发券预算或减少张数`
+      `本批需预留 ¥${(needCent / 100).toFixed(2)}，当前可发起预算仅 ¥${(available / 100).toFixed(2)}（差额 ¥${(
+        (needCent - available) /
+        100
+      ).toFixed(2)}）。请先补充发券预算或减少张数`
     )
   }
   const created = []

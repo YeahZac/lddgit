@@ -2004,10 +2004,10 @@
               hintEl.textContent = ''
               hintEl.style.color = ''
             } else if (cost > available + 1e-9) {
-              hintEl.textContent = ` · 超出可发起预算 ¥ ${(cost - available).toFixed(2)}`
+              hintEl.textContent = ` · 当前可发起仅 ¥${available.toFixed(2)}，差额 ¥${(cost - available).toFixed(2)}`
               hintEl.style.color = 'var(--color-danger)'
             } else {
-              hintEl.textContent = ` · 提交后可发起预算 ¥ ${(available - cost).toFixed(2)}`
+              hintEl.textContent = ` · 足够：提交后可发起剩 ¥${(available - cost).toFixed(2)}`
               hintEl.style.color = ''
             }
           }
@@ -2097,7 +2097,6 @@
       const statusEl = document.getElementById('csStatus')
       const csOrg = document.getElementById('csOrg')
       const budgetBox = document.getElementById('csBudgetBox')
-      const availableYuan = Number((budgetBox && budgetBox.getAttribute('data-available')) || 0)
       ;[beginEl, endEl, descEl, csOrg].forEach((el) => markInvalid(el, false))
       if (csOrg && !Number(csOrg.value)) {
         markInvalid(csOrg, true)
@@ -2165,43 +2164,81 @@
         setFormErr('请至少添加一个档位')
         return
       }
-      if (costYuan > availableYuan + 1e-9) {
-        setFormErr(`本批需预留 ¥${costYuan.toFixed(2)}，超过可发起预算 ¥${availableYuan.toFixed(2)}。请先「补充发券预算」或减少张数`)
-        return
-      }
       setFormErr('')
       const submitBtn = document.getElementById('submitCreateStock')
       if (submitBtn) submitBtn.disabled = true
       const status = (statusEl && statusEl.value) === 'off' ? 'off' : 'on'
-      api('/api/admin/wx-coupons/create-stocks', 'POST', {
-        organizationId: csOrg ? Number(csOrg.value) : Number(meAdmin.organizationId || 0),
-        availableBegin: beginEl.value,
-        availableEnd: endEl.value,
-        perUserLimit: Number((perEl && perEl.value) || 1),
-        description: descEl.value,
-        displayHint: (document.getElementById('csHint') || {}).value || '',
-        jumpTarget: 'PAYMENT_CODE',
-        preventApiAbuse: true,
-        naturalPersonLimit: true,
-        combineUse: false,
-        autoShelf: status === 'on',
-        status,
-        mchids,
-        tiers
-      }).then((data) => {
-        closeModal()
-        wxCouponTab = 'acts'
-        const n = (data.created && data.created.length) || 1
-        setFormErr(
-          (data.tip || `已创建 ${n} 个优惠券活动`) +
-          (data.frozenYuan != null ? `，已预留 ¥${Number(data.frozenYuan).toFixed(2)}` : '') +
-          (status === 'off' ? '（当前停用，启用后才可发放）' : '')
-        )
-        return renderWxCoupons()
-      }).catch((e) => {
-        setFormErr(e.message || '创建失败')
-        if (submitBtn) submitBtn.disabled = false
-      })
+      const orgId = csOrg ? Number(csOrg.value) : Number(meAdmin.organizationId || 0)
+      const walletQs = (meAdmin.isSuper || meAdmin.isOpsOrg) && orgId
+        ? `?organizationId=${encodeURIComponent(orgId)}`
+        : ''
+      // 提交前重新拉取可发起预算，避免弹窗打开后余额已变，或属性未同步
+      api('/api/admin/wallet' + walletQs)
+        .then((wd) => {
+          const ww = (wd && wd.wallet) || {}
+          const availableYuan = Number(ww.availableYuan || 0)
+          const frozenYuan = Number(ww.frozenYuan || 0)
+          if (budgetBox) {
+            budgetBox.setAttribute('data-available', String(availableYuan))
+            budgetBox.setAttribute('data-frozen', String(frozenYuan))
+          }
+          const at = document.getElementById('csAvailText')
+          const ft = document.getElementById('csFrozenText')
+          if (at) at.textContent = `¥ ${availableYuan.toFixed(2)}`
+          if (ft) ft.textContent = frozenYuan.toFixed(2)
+          const costEl = document.getElementById('csCostText')
+          const hintEl = document.getElementById('csBudgetHint')
+          if (costEl) costEl.textContent = `¥ ${costYuan.toFixed(2)}`
+          if (costYuan > availableYuan + 1e-9) {
+            if (hintEl) {
+              hintEl.textContent = ` · 当前可发起预算仅 ¥${availableYuan.toFixed(2)}，差额 ¥${(costYuan - availableYuan).toFixed(2)}`
+              hintEl.style.color = 'var(--color-danger)'
+            }
+            setFormErr(
+              `本批需预留 ¥${costYuan.toFixed(2)}，当前可发起预算仅 ¥${availableYuan.toFixed(2)}（差额 ¥${(
+                costYuan - availableYuan
+              ).toFixed(2)}）。请先「补充发券预算」或减少张数`
+            )
+            if (submitBtn) submitBtn.disabled = false
+            return null
+          }
+          if (hintEl) {
+            hintEl.textContent = ` · 提交后可发起预算 ¥ ${(availableYuan - costYuan).toFixed(2)}`
+            hintEl.style.color = ''
+          }
+          return api('/api/admin/wx-coupons/create-stocks', 'POST', {
+            organizationId: orgId,
+            availableBegin: beginEl.value,
+            availableEnd: endEl.value,
+            perUserLimit: Number((perEl && perEl.value) || 1),
+            description: descEl.value,
+            displayHint: (document.getElementById('csHint') || {}).value || '',
+            jumpTarget: 'PAYMENT_CODE',
+            preventApiAbuse: true,
+            naturalPersonLimit: true,
+            combineUse: false,
+            autoShelf: status === 'on',
+            status,
+            mchids,
+            tiers
+          })
+        })
+        .then((data) => {
+          if (!data) return
+          closeModal()
+          wxCouponTab = 'acts'
+          const n = (data.created && data.created.length) || 1
+          setFormErr(
+            (data.tip || `已创建 ${n} 个优惠券活动`) +
+            (data.frozenYuan != null ? `，已预留 ¥${Number(data.frozenYuan).toFixed(2)}` : '') +
+            (status === 'off' ? '（当前停用，启用后才可发放）' : '')
+          )
+          return renderWxCoupons()
+        })
+        .catch((e) => {
+          setFormErr(e.message || '创建失败')
+          if (submitBtn) submitBtn.disabled = false
+        })
       return
     }
     if (t.id === 'openApplyRecharge') {
