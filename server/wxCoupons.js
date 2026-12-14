@@ -266,11 +266,9 @@ function merchantInput(body = {}, opts = {}) {
   const name = String(body.name || '').trim()
   if (!name) throw fail('请填写商户名称')
   const stallName = String(body.stallName || body.stall_name || '').trim()
-  if (!stallName) throw fail('请填写档口名称')
   const contact = String(body.contact || '').trim()
-  if (!contact) throw fail('请填写联系人')
   const phone = String(body.phone || '').replace(/\s+/g, '')
-  if (!/^1\d{10}$/.test(phone)) throw fail('请填写11位手机号')
+  if (phone && !/^1\d{10}$/.test(phone)) throw fail('手机号须为11位，或不填')
   if (opts.requireConfirm) {
     const ok = body.confirmMerchantReady === true || body.confirm_merchant_ready === true || body.confirmMerchantReady === 'true'
     if (!ok) throw fail('请确认该商家已开通微信支付商户号（非个人收款码）后才能登记参加活动')

@@ -2405,10 +2405,10 @@
           <p class="hint">商家须先有微信支付商户号。手机微信搜「微信支付商家助手」→ 申请开通 → 交资料；通过后把商户号填到下面。个人收款码不行，本后台不代开户。</p>
           ${orgSelect}
           <label>商户名称 <em>*</em></label><input id="bmName" class="field" value="${field(cur.name)}" />
-          <label>档口名称 <em>*</em></label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="如：海鲜区 12 号" />
+          <label>档口名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="选填，如：海鲜区 12 号" />
           <label>微信支付商户号 <em>*</em></label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="商户平台「商户信息」里的商户号" ${cur.subMchid ? 'readonly' : ''} />
-          <label>联系人 <em>*</em></label><input id="bmContact" class="field" value="${field(cur.contact)}" placeholder="必填" />
-          <label>手机号 <em>*</em></label><input id="bmPhone" class="field" value="${field(cur.phone)}" placeholder="11位手机号" />
+          <label>联系人</label><input id="bmContact" class="field" value="${field(cur.contact)}" placeholder="选填" />
+          <label>手机号</label><input id="bmPhone" class="field" value="${field(cur.phone)}" placeholder="选填，填则须11位" />
           <label>状态</label><select id="bmStatus" class="field"><option value="on" ${cur.status==='off'?'':'selected'}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select>
           <label>备注</label><input id="bmNote" class="field" value="${field(cur.note)}" />
           ${cur.subMchid ? '' : `<label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmConfirmMch" type="checkbox" /><span>已确认该商家已开通微信支付商户号（非个人收款码），同意作为发券活动可用商户</span></label>`}
@@ -2441,26 +2441,16 @@
         setFormErr('请填写商户名称')
         return
       }
-      if (!(stallEl && String(stallEl.value || '').trim())) {
-        markInvalid(stallEl, true)
-        setFormErr('请填写档口名称')
-        return
-      }
       const mchid = String((mchEl && mchEl.value) || '').trim()
       if (!/^\d{8,20}$/.test(mchid)) {
         markInvalid(mchEl, true)
         setFormErr('请填写有效的微信支付商户号（8–20位数字）')
         return
       }
-      if (!(contactEl && String(contactEl.value || '').trim())) {
-        markInvalid(contactEl, true)
-        setFormErr('请填写联系人')
-        return
-      }
       const phone = String((phoneEl && phoneEl.value) || '').replace(/\s+/g, '')
-      if (!/^1\d{10}$/.test(phone)) {
+      if (phone && !/^1\d{10}$/.test(phone)) {
         markInvalid(phoneEl, true)
-        setFormErr('请填写11位手机号')
+        setFormErr('手机号须为11位，或不填')
         return
       }
       setFormErr('')
