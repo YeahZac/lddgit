@@ -42,6 +42,16 @@ function defaultDoc() {
       { id: 'c3', name: '新人见面券', off: 30, min: 100, scopeText: '全场日用品', goods: [] }
     ],
     checkinGains: [5, 8, 10, 12, 15, 20, 30],
+    // 连续签到礼品（参考全民优享：按天领礼、断签从第 1 天重算；配完一轮后循环）
+    checkinGifts: [
+      { day: 1, type: 'points', name: '5 乐豆', points: 5, goodsId: '', image: '', stock: -1 },
+      { day: 2, type: 'points', name: '8 乐豆', points: 8, goodsId: '', image: '', stock: -1 },
+      { day: 3, type: 'points', name: '10 乐豆', points: 10, goodsId: '', image: '', stock: -1 },
+      { day: 4, type: 'points', name: '12 乐豆', points: 12, goodsId: '', image: '', stock: -1 },
+      { day: 5, type: 'points', name: '15 乐豆', points: 15, goodsId: '', image: '', stock: -1 },
+      { day: 6, type: 'points', name: '20 乐豆', points: 20, goodsId: '', image: '', stock: -1 },
+      { day: 7, type: 'goods', name: '签到小礼', points: 0, goodsId: 'g1', image: '', stock: -1 }
+    ],
     lottery: {
       title: '乐豆抽奖',
       cost: 20,
@@ -87,19 +97,19 @@ function defaultDoc() {
       welcomePoints: 100,
       couponEntry: '消费领券',
       couponEntryDesc: '兑换可减乐豆',
-      checkinEntry: '签到领豆',
+      checkinEntry: '签到有礼',
       exchangeEntry: '限时兑换',
       lotteryEntry: '抽奖',
       lotteryEntryDesc: '花乐豆转一次',
       couponTitle: '可领的券',
       stepsTitle: '步数兑换',
       stepsHint: '授权微信运动后，按档位兑换乐豆',
-      checkinTitle: '签到领乐豆',
-      checkinSub: '连续签到奖励会变多，断了就从第一档重新算',
+      checkinTitle: '签到领礼品',
+      checkinSub: '连续签到领取礼品，中间断签一天则重新开始',
       saleTitle: '限时兑换',
       couponIntro: '券只在限时兑换里抵乐豆，不能换成现金。同一张券用过之后可以再领。',
-      checkinCardTitle: '连续奖励',
-      checkinRule: '断签后从第 1 天重新计算。乐豆只用于本机兑换，不能提现。',
+      checkinCardTitle: '连续签到礼品',
+      checkinRule: '每天签到领取对应礼品；中间断签一天，连续天数从第 1 天重新开始。礼品由后台配置，实物需填写收货地址后发货。',
       mineNote: '头像、昵称、手机号与乐豆已同步账号。兑换单目前停在「待发货」，尚未接入真实物流。',
       ordersEmpty: '还没有兑换。乐豆够了可以去首页换纸巾或毛巾。',
       exchangeMenu: '纸巾湿巾毛巾'
@@ -187,10 +197,45 @@ function sanitize(input) {
     scopeText: String(item.scopeText || '').trim().slice(0, 40),
     goods: Array.isArray(item.goods) ? item.goods.map((id) => String(id)).slice(0, 20) : []
   })).filter((item) => item.id && item.name)
+  const normalizeGifts = (list, fallbackGains) => {
+    const raw = Array.isArray(list) ? list : []
+    const gifts = raw.map((item, index) => {
+      const type = item && item.type === 'goods' ? 'goods' : 'points'
+      const points = Math.max(0, Math.round(num(item && item.points != null ? item.points : item && item.value, 0)))
+      return {
+        day: Math.max(1, Math.round(num(item && item.day, index + 1))),
+        type,
+        name: String((item && item.name) || (type === 'points' ? `${points} 乐豆` : '签到礼品')).trim().slice(0, 40),
+        points: type === 'points' ? points : 0,
+        goodsId: type === 'goods' ? String((item && (item.goodsId || item.goods_id)) || '').trim().slice(0, 32) : '',
+        image: imageUrl((item && item.image) || ''),
+        stock: Math.round(num(item && item.stock, -1))
+      }
+    }).filter((item) => item.name && (item.type === 'points' ? item.points > 0 : !!item.goodsId))
+      .sort((a, b) => a.day - b.day)
+      .slice(0, 30)
+      .map((item, index) => Object.assign({}, item, { day: index + 1 }))
+    if (gifts.length) return gifts
+    return (Array.isArray(fallbackGains) ? fallbackGains : [])
+      .map((n) => Math.max(0, Math.round(num(n, 0))))
+      .filter((n) => n > 0)
+      .slice(0, 14)
+      .map((points, index) => ({
+        day: index + 1,
+        type: 'points',
+        name: `${points} 乐豆`,
+        points,
+        goodsId: '',
+        image: '',
+        stock: -1
+      }))
+  }
   const checkinGains = (Array.isArray(src.checkinGains) ? src.checkinGains : base.checkinGains)
     .map((n) => Math.max(0, Math.round(num(n, 0))))
     .filter((n) => n > 0)
     .slice(0, 14)
+  const checkinGifts = normalizeGifts(src.checkinGifts, checkinGains.length ? checkinGains : base.checkinGains)
+  const derivedGains = checkinGifts.map((g) => (g.type === 'points' ? g.points : 0)).filter((n) => n > 0)
   const lotterySrc = src.lottery && typeof src.lottery === 'object' ? src.lottery : base.lottery
   const prizes = (Array.isArray(lotterySrc.prizes) ? lotterySrc.prizes : base.lottery.prizes).map((item, index) => {
     const type = ['points', 'goods', 'empty'].includes(item.type) ? item.type : 'empty'
@@ -252,7 +297,8 @@ function sanitize(input) {
   return {
     goods: goods.length ? goods : base.goods,
     coupons: coupons.length ? coupons : base.coupons,
-    checkinGains: checkinGains.length ? checkinGains : base.checkinGains,
+    checkinGains: derivedGains.length ? derivedGains : (checkinGains.length ? checkinGains : base.checkinGains),
+    checkinGifts: checkinGifts.length ? checkinGifts : base.checkinGifts,
     lottery: {
       title: String(lotterySrc.title || '乐豆抽奖').trim().slice(0, 20) || '乐豆抽奖',
       cost: Math.max(0, Math.round(num(lotterySrc.cost, 20))),
@@ -274,6 +320,7 @@ function withDisplayImages(doc, origin) {
     goods: (doc.goods || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) })),
     coupons: doc.coupons,
     checkinGains: doc.checkinGains,
+    checkinGifts: (doc.checkinGifts || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) })),
     banners: (doc.banners || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) })),
     steps: doc.steps,
     blessings: (doc.blessings || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) })),
@@ -300,6 +347,7 @@ async function publicDoc(doc, origin) {
     goods: view.goods,
     coupons: view.coupons,
     checkinGains: view.checkinGains,
+    checkinGifts: view.checkinGifts,
     banners: view.banners,
     steps: view.steps,
     blessings,
@@ -487,11 +535,27 @@ async function requireAdmin(token) {
   return { username: row.username || 'admin' }
 }
 
+async function getCheckinGifts() {
+  const doc = await readDoc()
+  const gifts = Array.isArray(doc.checkinGifts) ? doc.checkinGifts : []
+  if (gifts.length) return gifts
+  return (doc.checkinGains || []).map((points, index) => ({
+    day: index + 1,
+    type: 'points',
+    name: `${points} 乐豆`,
+    points: Number(points) || 0,
+    goodsId: '',
+    image: '',
+    stock: -1
+  }))
+}
+
 module.exports = {
   readDoc,
   saveDoc,
   publicDoc,
   withDisplayImages,
+  getCheckinGifts,
   draw,
   listDraws,
   login,

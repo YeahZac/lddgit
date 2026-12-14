@@ -190,16 +190,31 @@ function checkinView(data) {
   const checked = data.checkin.last === today
   const streak = data.checkin.streak || 0
   const continued = data.checkin.last === yesterday()
-  const table = gains()
-  const slot = checked ? (streak - 1) % table.length : (continued ? streak % table.length : 0)
-  const doneUntil = checked ? slot : (continued ? streak % table.length : 0)
-  const week = table.map((value, index) => ({
+  const gifts = typeof catalog.giftList === 'function' ? catalog.giftList() : gains().map((points, i) => ({
+    day: i + 1, type: 'points', name: `${points} 乐豆`, points, goodsId: '', image: ''
+  }))
+  const cycle = Math.max(1, gifts.length)
+  const slot = checked ? (streak - 1) % cycle : (continued ? streak % cycle : 0)
+  const doneUntil = checked ? slot + 1 : (continued ? streak % cycle : 0)
+  const gift = gifts[slot] || gifts[0]
+  const week = gifts.map((item, index) => ({
     dayNo: index + 1,
-    gain: value,
-    done: index < doneUntil || (checked && index === slot),
+    gain: item.type === 'points' ? item.points : 0,
+    label: item.type === 'goods' ? (item.name || '礼品') : `+${item.points}`,
+    name: item.name || '',
+    type: item.type || 'points',
+    image: item.image || '',
+    done: index < doneUntil,
     current: index === slot
   }))
-  return { checked, streak: checked || continued ? streak : 0, gain: table[slot], week }
+  return {
+    checked,
+    streak: checked || continued ? streak : 0,
+    gain: gift && gift.type === 'points' ? Number(gift.points) || 0 : 0,
+    gift,
+    giftLabel: (gift && gift.name) || '',
+    week
+  }
 }
 
 async function doCheckin() {
@@ -210,9 +225,16 @@ async function doCheckin() {
   const today = ymd(new Date())
   data.checkin.streak = data.checkin.last === yesterday() ? data.checkin.streak + 1 : 1
   data.checkin.last = today
-  addLedger(data, `连续签到 ${data.checkin.streak} 天`, view.gain)
+  const gain = view.gain || 0
+  addLedger(data, `连续签到第 ${(data.checkin.streak - 1) % Math.max(1, view.week.length) + 1} 天`, gain)
   write(data)
-  return { ok: true, message: `+${view.gain} 乐豆`, gain: view.gain, data }
+  return {
+    ok: true,
+    message: view.giftLabel ? `获得 ${view.giftLabel}` : `+${gain} 乐豆`,
+    gain,
+    gift: view.gift,
+    data
+  }
 }
 
 function couponCards(data) {

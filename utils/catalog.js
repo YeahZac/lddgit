@@ -172,6 +172,7 @@ function applyRemote(doc) {
     (Array.isArray(doc.goods) && doc.goods.length) ||
     (Array.isArray(doc.banners) && doc.banners.length) ||
     (Array.isArray(doc.coupons) && doc.coupons.length) ||
+    (Array.isArray(doc.checkinGifts) && doc.checkinGifts.length) ||
     (doc.home && typeof doc.home === 'object') ||
     (doc.lottery && typeof doc.lottery === 'object') ||
     (Array.isArray(doc.blessings) && doc.blessings.length)
@@ -190,6 +191,21 @@ function couponList() {
 
 function gainList() {
   return remoteDoc && remoteDoc.checkinGains && remoteDoc.checkinGains.length ? remoteDoc.checkinGains : CHECKIN_GAINS
+}
+
+function giftList() {
+  if (remoteDoc && Array.isArray(remoteDoc.checkinGifts) && remoteDoc.checkinGifts.length) {
+    return remoteDoc.checkinGifts
+  }
+  return gainList().map((points, index) => ({
+    day: index + 1,
+    type: 'points',
+    name: `${points} 乐豆`,
+    points: Number(points) || 0,
+    goodsId: '',
+    image: '',
+    stock: -1
+  }))
 }
 
 function lotteryConfig() {
@@ -215,19 +231,19 @@ const HOME = {
   welcomePoints: 100,
   couponEntry: '消费领券',
   couponEntryDesc: '兑换可减乐豆',
-  checkinEntry: '签到领豆',
+  checkinEntry: '签到有礼',
   exchangeEntry: '限时兑换',
   lotteryEntry: '抽奖',
   lotteryEntryDesc: '花乐豆转一次',
   couponTitle: '可领的券',
   stepsTitle: '步数兑换',
   stepsHint: '授权微信运动后，按档位兑换乐豆',
-  checkinTitle: '签到领乐豆',
-  checkinSub: '连续签到奖励会变多，断了就从第一档重新算',
+  checkinTitle: '签到领礼品',
+  checkinSub: '连续签到领取礼品，中间断签一天则重新开始',
   saleTitle: '限时兑换',
   couponIntro: '券只在限时兑换里抵乐豆，不能换成现金。同一张券用过之后可以再领。',
-  checkinCardTitle: '连续奖励',
-  checkinRule: '断签后从第 1 天重新计算。乐豆只用于本机兑换，不能提现。',
+  checkinCardTitle: '连续签到礼品',
+  checkinRule: '每天签到领取对应礼品；中间断签一天，连续天数从第 1 天重新开始。礼品由后台配置，实物需填写收货地址后发货。',
   mineNote: '照片、便签和心情都保存在这台手机。换手机或清缓存会丢失。这里还没有接入真实发货，兑换单会停在「待发货」。',
   ordersEmpty: '还没有兑换。乐豆够了可以去首页换纸巾或毛巾。',
   exchangeMenu: '纸巾湿巾毛巾'
@@ -283,6 +299,7 @@ module.exports = {
   goodsList,
   couponList,
   gainList,
+  giftList,
   lotteryConfig,
   bannerList,
   blessingList,

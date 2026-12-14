@@ -32,7 +32,7 @@
     blessings: '模板使用与分享次数记在本行。',
     moods: '心情页标签与颜色。',
     memo: '规则说明；用户内容在用户详情查看。',
-    checkin: '连续签到每日乐豆。',
+    checkin: '连续签到领礼品：按天配置乐豆或实物，断签一天从第 1 天重算。',
     steps: '微信步数换乐豆档位。',
     goods: '乐豆限时兑换商品。',
     lottery: '消耗、每日次数与奖品。',
@@ -765,8 +765,47 @@
       <div class="tools"><button class="ghost" type="button" id="addCoupon">加一张券</button></div>`
   }
   function renderCheckin() {
-    host().innerHTML = `<div class="panel"><label>连续签到乐豆（逗号分隔）</label>
-      <input id="checkinGains" value="${field(doc.checkinGains.join(','))}" /></div>`
+    if (!Array.isArray(doc.checkinGifts) || !doc.checkinGifts.length) {
+      doc.checkinGifts = (doc.checkinGains || [5, 8, 10, 12, 15, 20, 30]).map((points, index) => ({
+        day: index + 1,
+        type: 'points',
+        name: `${points} 乐豆`,
+        points: Number(points) || 0,
+        goodsId: '',
+        image: '',
+        stock: -1
+      }))
+    }
+    const goodsOpts = (doc.goods || []).map((g) =>
+      `<option value="${field(g.id)}">${field(g.name)}</option>`
+    ).join('')
+    const rows = doc.checkinGifts.map((item, index) => `
+      <tr>
+        <td>第 ${index + 1} 天</td>
+        <td><select data-cg="${index}" data-k="type">
+          <option value="points" ${item.type !== 'goods' ? 'selected' : ''}>乐豆</option>
+          <option value="goods" ${item.type === 'goods' ? 'selected' : ''}>实物礼品</option>
+        </select></td>
+        <td><input data-cg="${index}" data-k="name" value="${field(item.name)}" placeholder="礼品名称" /></td>
+        <td><input data-cg="${index}" data-k="points" type="number" min="0" value="${item.type === 'goods' ? 0 : Number(item.points || 0)}" ${item.type === 'goods' ? 'disabled' : ''} /></td>
+        <td><select data-cg="${index}" data-k="goodsId" ${item.type !== 'goods' ? 'disabled' : ''}>
+          <option value="">选择商品</option>
+          ${(doc.goods || []).map((g) =>
+            `<option value="${field(g.id)}" ${String(item.goodsId) === String(g.id) ? 'selected' : ''}>${field(g.name)}</option>`
+          ).join('')}
+        </select></td>
+        <td><button class="danger" type="button" data-del-cg="${index}">删除</button></td>
+      </tr>`).join('')
+    host().innerHTML = `
+      <p class="hint">参考连续签到领礼：用户每天领对应档位；中间断签一天则从第 1 天重新开始；配完一轮后循环。实物礼品会生成 0 乐豆订单。</p>
+      <table>
+        <thead><tr><th>天数</th><th>类型</th><th>名称</th><th>乐豆</th><th>实物商品</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6">暂无档位</td></tr>'}</tbody>
+      </table>
+      <div class="tools">
+        <button class="ghost" type="button" id="addCheckinGift">加一天</button>
+      </div>
+      <template id="checkinGoodsOpts">${goodsOpts}</template>`
   }
   function renderLottery() {
     const lottery = doc.lottery
@@ -1397,8 +1436,32 @@
       if (input.dataset.k === 'goods') item.goods = input.value.split(',').map((s) => s.trim()).filter(Boolean)
       else item[input.dataset.k] = input.value
     })
-    const gains = document.getElementById('checkinGains')
-    if (gains) doc.checkinGains = gains.value.split(',').map((s) => Number(s.trim())).filter((n) => n > 0)
+    if (document.querySelector('[data-cg]')) {
+      if (!Array.isArray(doc.checkinGifts)) doc.checkinGifts = []
+      document.querySelectorAll('[data-cg][data-k]').forEach((input) => {
+        const idx = Number(input.dataset.cg)
+        if (!doc.checkinGifts[idx]) {
+          doc.checkinGifts[idx] = { day: idx + 1, type: 'points', name: '', points: 0, goodsId: '', image: '', stock: -1 }
+        }
+        const item = doc.checkinGifts[idx]
+        const key = input.dataset.k
+        if (key === 'type') {
+          item.type = input.value === 'goods' ? 'goods' : 'points'
+          if (item.type === 'goods') item.points = 0
+          else item.goodsId = ''
+        } else if (key === 'points') item.points = Number(input.value) || 0
+        else item[key] = input.value
+        item.day = idx + 1
+      })
+      doc.checkinGifts = doc.checkinGifts.filter(Boolean).map((item, index) => Object.assign({}, item, { day: index + 1 }))
+      doc.checkinGains = doc.checkinGifts
+        .filter((g) => g.type !== 'goods')
+        .map((g) => Number(g.points) || 0)
+        .filter((n) => n > 0)
+    } else {
+      const gains = document.getElementById('checkinGains')
+      if (gains) doc.checkinGains = gains.value.split(',').map((s) => Number(s.trim())).filter((n) => n > 0)
+    }
     const cost = document.getElementById('lotteryCost')
     if (cost) {
       doc.lottery.cost = Number(cost.value)
@@ -1590,6 +1653,14 @@
     if (t.id === 'addGoods') { readTable(); doc.goods.push({ id:'g'+Date.now().toString(36), name:'新商品', spec:'', points:100, listPoints:120, cover:'paper', image:'', stock:10, cycleHours:24, scope:'paper', materialId:'' }); render(); return }
     if (t.id === 'addCoupon') { readTable(); doc.coupons.push({ id:'c'+Date.now().toString(36), name:'新券', off:10, min:100, scopeText:'全场日用品', goods:[] }); render(); return }
     if (t.id === 'addPrize') { readTable(); doc.lottery.prizes.push({ id:'lp'+Date.now().toString(36), name:'新奖品', type:'points', value:5, goodsId:'', materialId:'', image:'', weight:10, stock:-1, status:'on' }); render(); return }
+    if (t.id === 'addCheckinGift') {
+      readTable()
+      if (!Array.isArray(doc.checkinGifts)) doc.checkinGifts = []
+      const day = doc.checkinGifts.length + 1
+      doc.checkinGifts.push({ day, type: 'points', name: `${5 + day} 乐豆`, points: 5 + day, goodsId: '', image: '', stock: -1 })
+      render()
+      return
+    }
 
     if (t.id === 'articleSearch') {
       articleQuery.q = (document.getElementById('articleQ') || {}).value || ''
@@ -1788,6 +1859,7 @@
     if (t.dataset.delG != null) { readTable(); doc.goods.splice(Number(t.dataset.delG),1); render(); return }
     if (t.dataset.delC != null) { readTable(); doc.coupons.splice(Number(t.dataset.delC),1); render(); return }
     if (t.dataset.delP != null) { readTable(); doc.lottery.prizes.splice(Number(t.dataset.delP),1); render(); return }
+    if (t.dataset.delCg != null) { readTable(); doc.checkinGifts.splice(Number(t.dataset.delCg),1); render(); return }
 
     if (t.id === 'userSearch') {
       userQuery.q = (document.getElementById('userQ')||{}).value || ''
@@ -3096,6 +3168,12 @@
   })
 
   document.body.addEventListener('change', (event) => {
+    const cg = event.target && event.target.closest && event.target.closest('[data-cg][data-k="type"]')
+    if (cg && view === 'checkin') {
+      readTable()
+      render()
+      return
+    }
     const el = event.target
     if (el && el.dataset && el.dataset.link === 'type') {
       const box = el.closest('.link-box')

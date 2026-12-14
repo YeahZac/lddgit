@@ -8,11 +8,13 @@
     <text class="h1">{{copy.checkinCardTitle}}</text>
     <view class="week">
       <view class="day {{item.done ? 'done' : ''}} {{item.current ? 'current' : ''}}" wx:for="{{week}}" wx:key="dayNo">
-        <text>+{{item.gain}}</text>
+        <text class="day-label">{{item.label}}</text>
         <text>第{{item.dayNo}}天</text>
       </view>
     </view>
-    <view class="btn btn-red {{checked ? 'disabled' : ''}}" bindtap="sign">{{checked ? '今日已签到' : '签到 +' + gain + ' ' + copy.pointsName}}</view>
+    <view class="btn btn-red {{checked ? 'disabled' : ''}}" bindtap="sign">
+      {{checked ? '今日已签到' : ('签到领取 · ' + (giftLabel || ('+' + gain + ' ' + copy.pointsName)))}}
+    </view>
     <text class="muted rule">{{copy.checkinRule}}</text>
   </view>
 </view>

@@ -1,8 +1,7 @@
 const catalog = require('./catalog')
+const content = require('./content')
 const db = require('./db')
 const cos = require('./cos')
-
-const GAINS = catalog.CHECKIN_GAINS
 
 function ymd(date) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -186,18 +185,88 @@ async function checkin(openid) {
     const user = rows(await conn.query('SELECT * FROM users WHERE openid = ? FOR UPDATE', [openid]))[0]
     const today = ymd(new Date())
     if (user.checkin_last === today) return { ok: false, message: '今天已经签过了' }
+    // 断签一天 → 连续天数从 1 重新开始；配完一轮礼品后循环
     const continued = user.checkin_last === yesterday()
-    const streak = continued ? user.checkin_streak + 1 : 1
-    const gain = GAINS[(streak - 1) % GAINS.length]
+    const streak = continued ? Number(user.checkin_streak || 0) + 1 : 1
+    const gifts = await content.getCheckinGifts()
+    if (!gifts.length) return { ok: false, message: '签到礼品尚未配置' }
+    const dayIndex = (streak - 1) % gifts.length
+    const gift = gifts[dayIndex] || gifts[0]
+    const dayNo = dayIndex + 1
+    let gain = 0
+    let orderId = ''
+    let message = ''
+
+    if (gift.type === 'goods' && gift.goodsId) {
+      const doc = await content.readDoc()
+      const goods = (doc.goods || []).find((item) => item.id === gift.goodsId) || catalog.findGoods(gift.goodsId)
+      if (!goods) return { ok: false, message: '礼品商品不存在，请联系运营' }
+      const stock = rows(await conn.query('SELECT left_count FROM stock WHERE goods_id = ? FOR UPDATE', [goods.id]))[0]
+      const left = stock ? Number(stock.left_count) : Number(goods.stock)
+      if (left != null && left >= 0 && left < 1) {
+        return { ok: false, message: '今日礼品已发完，请明天再来或联系运营补货' }
+      }
+      if (stock) {
+        await conn.query('UPDATE stock SET left_count = left_count - 1 WHERE goods_id = ?', [goods.id])
+      }
+      const addressRow = rows(await conn.query('SELECT * FROM addresses WHERE openid = ?', [openid]))[0]
+      const hasAddress = !!(addressRow && addressRow.name && addressRow.phone && addressRow.detail)
+      const address = hasAddress
+        ? { name: addressRow.name, phone: addressRow.phone, detail: addressRow.detail }
+        : { name: '', phone: '', detail: '' }
+      orderId = uid('od')
+      await conn.query(
+        `INSERT INTO orders (id, openid, goods_id, name, spec, cover, pay, off_points, address_json, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
+        [
+          orderId,
+          openid,
+          goods.id,
+          gift.name || goods.name,
+          goods.spec || '签到礼品',
+          goods.cover || '',
+          JSON.stringify(address),
+          hasAddress ? '待发货' : '待完善地址',
+          Date.now()
+        ]
+      )
+      await conn.query(
+        'INSERT INTO ledger (id, openid, title, delta, created_at) VALUES (?, ?, ?, ?, ?)',
+        [uid('lg'), openid, `连续签到第 ${dayNo} 天·${gift.name || goods.name}`, 0, Date.now()]
+      )
+      message = hasAddress
+        ? `连续签到第 ${dayNo} 天，获得「${gift.name || goods.name}」，待发货`
+        : `连续签到第 ${dayNo} 天，获得「${gift.name || goods.name}」，请到订单填写收货地址`
+    } else {
+      gain = Math.max(0, Math.round(Number(gift.points) || 0))
+      if (gain < 1) return { ok: false, message: '签到礼品配置无效' }
+      await conn.query(
+        'INSERT INTO ledger (id, openid, title, delta, created_at) VALUES (?, ?, ?, ?, ?)',
+        [uid('lg'), openid, `连续签到第 ${dayNo} 天·${gift.name || gain + '乐豆'}`, gain, Date.now()]
+      )
+      message = `连续签到第 ${dayNo} 天，获得 ${gift.name || gain + ' 乐豆'}`
+    }
+
     await conn.query(
       'UPDATE users SET checkin_last = ?, checkin_streak = ?, points = points + ? WHERE openid = ?',
       [today, streak, gain, openid]
     )
-    await conn.query(
-      'INSERT INTO ledger (id, openid, title, delta, created_at) VALUES (?, ?, ?, ?, ?)',
-      [uid('lg'), openid, `连续签到 ${streak} 天`, gain, Date.now()]
-    )
-    return { ok: true, message: `+${gain} 乐豆`, gain }
+    return {
+      ok: true,
+      message,
+      gain,
+      streak,
+      dayNo,
+      gift: {
+        day: gift.day || dayNo,
+        type: gift.type || 'points',
+        name: gift.name || '',
+        points: gain,
+        goodsId: gift.goodsId || '',
+        image: gift.image || ''
+      },
+      orderId
+    }
   })
 }
 
