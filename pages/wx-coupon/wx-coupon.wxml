@@ -8,28 +8,29 @@
   <view class="card login-card" wx:if="{{needLogin}}">
     <view class="login-brand">乐</view>
     <text class="login-welcome">欢迎使用 乐多多</text>
-    <text class="login-sub">领取现金券需先授权手机号登录，仅用于确认领券身份，不会额外收费。</text>
+    <text class="login-sub">领取现金券需先授权手机号。点下方按钮后，由微信弹出号码列表供你选择。</text>
 
     <button
       wx:if="{{!privacyAgreed}}"
       class="claim-btn"
       open-type="agreePrivacyAuthorization"
       bindagreeprivacyauthorization="onAgreePrivacy"
-    >同意隐私政策</button>
+    >同意隐私政策并继续</button>
 
     <block wx:else>
       <button
-        class="claim-btn phone-login-btn"
+        class="claim-btn"
         open-type="getPhoneNumber"
         bindgetphonenumber="onGetPhoneNumber"
         loading="{{busy}}"
         disabled="{{busy}}"
-      >授权手机号</button>
-      <view class="claim-btn ghost" bindtap="onCancelLogin">取消授权</view>
+      >微信授权手机号</button>
+      <text class="privacy-tip" style="margin-top:12rpx">不会额外收费，仅用于确认领券身份。</text>
+      <view class="claim-btn ghost" bindtap="onCancelLogin">暂不领取</view>
     </block>
 
     <text class="privacy-tip">
-      继续即表示你已阅读
+      详情见
       <text class="privacy-link" bindtap="openPrivacyContract">《小程序隐私保护指引》</text>
     </text>
   </view>

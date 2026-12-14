@@ -1,108 +1,189 @@
-.auth-phone {
+/* Hallmark · auth-phone · tone: utilitarian · brand red
+ * Preserve: open-type getPhoneNumber / agreePrivacyAuthorization 能力
+ */
+.auth {
   min-height: 100vh;
-  padding: 48rpx 24rpx;
+  position: relative;
   background: var(--ldd-bg, #f3f4f6);
-}
-
-.login-card {
-  margin: 0;
-  padding: 56rpx 36rpx 48rpx;
-  background: #fff;
-  border-radius: 28rpx;
-  box-shadow: 0 10rpx 32rpx rgba(28, 20, 16, 0.06);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  justify-content: flex-end;
+  padding: 0;
+  box-sizing: border-box;
 }
 
-.login-brand {
-  width: 112rpx;
-  height: 112rpx;
-  border-radius: 28rpx;
-  background: linear-gradient(145deg, #e23b32, #c62828);
+.wash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 42%;
+  background: linear-gradient(165deg, #e23b32 0%, #c62828 55%, #9b1c1c 100%);
+}
+
+.sheet {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  background: #fff;
+  border-radius: 36rpx 36rpx 0 0;
+  padding: 48rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
+  box-shadow: 0 -12rpx 48rpx rgba(28, 16, 12, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.mark {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 24rpx;
+  background: var(--ldd-red, #e23b32);
   color: #fff;
-  font-size: 52rpx;
+  font-size: 44rpx;
   font-weight: 800;
-  line-height: 112rpx;
-  margin-bottom: 20rpx;
+  line-height: 96rpx;
+  text-align: center;
+  align-self: center;
+  margin-bottom: 24rpx;
 }
 
-.login-welcome {
-  font-size: 36rpx;
+.title {
+  text-align: center;
+  font-size: 40rpx;
   font-weight: 720;
-  color: #1a1a1a;
+  color: var(--ldd-ink, #1c1d1f);
+  line-height: 1.25;
+  font-style: normal;
 }
 
-.login-sub {
-  margin: 14rpx 0 32rpx;
+.sub {
+  margin-top: 12rpx;
+  text-align: center;
   font-size: 26rpx;
-  color: #8a8f99;
+  color: var(--ldd-mute, #8a8f99);
   line-height: 1.5;
 }
 
-.claim-btn {
-  width: 100%;
-  height: 88rpx;
-  min-height: 88rpx;
-  padding: 0 28rpx;
-  background: #e23b32;
-  color: #fff;
-  text-align: center;
-  border-radius: 999rpx;
-  font-size: 30rpx;
+.steps {
+  margin: 36rpx 0 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  opacity: 0.45;
+}
+.step.on,
+.step.done { opacity: 1; }
+.step-n {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: #f0f1f3;
+  color: #666;
+  font-size: 20rpx;
   font-weight: 700;
-  line-height: 88rpx;
+  line-height: 36rpx;
+  text-align: center;
+}
+.step.on .step-n,
+.step.done .step-n {
+  background: var(--ldd-red, #e23b32);
+  color: #fff;
+}
+.step-t {
+  font-size: 22rpx;
+  color: var(--ldd-ink, #1c1d1f);
+  white-space: nowrap;
+}
+.step-line {
+  width: 48rpx;
+  height: 4rpx;
+  background: #e8eaed;
+  border-radius: 4rpx;
+}
+.step-line.on { background: var(--ldd-red-mid, #f0d2cf); }
+
+.cta {
+  width: 100%;
+  height: 96rpx;
+  min-height: 96rpx;
+  margin: 0;
+  padding: 0 32rpx;
+  background: var(--ldd-red, #e23b32) !important;
+  color: #fff !important;
+  border-radius: 999rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 96rpx;
+  text-align: center;
   white-space: nowrap;
   border: none;
 }
-.claim-btn::after { border: none; }
-.claim-btn.ghost {
-  background: #fff;
-  color: #e23b32;
-  border: 2rpx solid #f0d2cf;
-  line-height: 84rpx;
-  margin-top: 16rpx;
+.cta::after { border: none; }
+.cta[disabled] {
+  opacity: 0.55;
 }
-.phone-login-btn { background: #07c160 !important; }
 
-.privacy-tip {
+.help {
+  margin-top: 16rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--ldd-mute, #8a8f99);
+  line-height: 1.45;
+}
+
+.cancel {
   margin-top: 28rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: var(--ldd-sub, #6b7280);
+  padding: 12rpx;
+}
+
+.legal {
+  margin-top: 20rpx;
+  text-align: center;
   font-size: 22rpx;
   color: #9aa0a6;
-  line-height: 1.5;
+  line-height: 1.45;
 }
-.privacy-link { color: #576b95; }
+.legal-link { color: #576b95; }
 
-.privacy-mask {
+.mask {
   position: fixed;
-  left: 0; right: 0; top: 0; bottom: 0;
-  background: rgba(0, 0, 0, 0.45);
+  inset: 0;
   z-index: 1000;
+  background: rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: flex-end;
 }
-.privacy-sheet {
+.mask-sheet {
   width: 100%;
   background: #fff;
   border-radius: 28rpx 28rpx 0 0;
   padding: 40rpx 36rpx calc(40rpx + env(safe-area-inset-bottom));
 }
-.privacy-title {
+.mask-title {
+  display: block;
   font-size: 34rpx;
   font-weight: 700;
-  display: block;
-  margin-bottom: 20rpx;
+  margin-bottom: 16rpx;
 }
-.privacy-desc {
+.mask-desc {
+  display: block;
   font-size: 26rpx;
   color: #666;
   line-height: 1.55;
-  display: block;
-  margin-bottom: 36rpx;
+  margin-bottom: 32rpx;
 }
-.privacy-actions { display: flex; gap: 20rpx; }
-.privacy-btn {
+.mask-row { display: flex; gap: 20rpx; }
+.mask-btn {
   flex: 1;
   height: 88rpx;
   line-height: 88rpx;
@@ -112,7 +193,12 @@
   font-weight: 600;
   border: none;
   white-space: nowrap;
+  margin: 0;
+  padding: 0;
 }
-.privacy-btn::after { border: none; }
-.privacy-btn.ghost { background: #f5f5f5; color: #666; }
-.privacy-btn.primary { background: #576b95; color: #fff; }
+.mask-btn::after { border: none; }
+.mask-btn.ghost { background: #f5f5f5; color: #666; }
+.mask-btn.solid {
+  background: var(--ldd-red, #e23b32) !important;
+  color: #fff !important;
+}

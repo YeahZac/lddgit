@@ -128,13 +128,24 @@ Page({
   async onGetPhoneNumber(e) {
     if (this.data.busy) return
     const detail = (e && e.detail) || {}
-    if (detail.errMsg && detail.errMsg.indexOf('ok') < 0) {
-      wx.showToast({ title: '需要授权手机号才能领取', icon: 'none' })
+    const errMsg = String(detail.errMsg || '')
+    if (errMsg && errMsg.indexOf('ok') < 0) {
+      let tip = '请在微信弹窗里选择手机号'
+      if (/deny|cancel|拒绝|取消/i.test(errMsg)) tip = '你取消了授权，请再点「微信授权手机号」并选号'
+      else if (/privacy|隐私/i.test(errMsg)) {
+        tip = '请先同意隐私政策'
+        this.setData({ privacyAgreed: false, showPrivacyPopup: true })
+      }
+      wx.showToast({ title: tip, icon: 'none', duration: 2800 })
       return
     }
     const phoneCode = detail.code || ''
     if (!phoneCode) {
-      wx.showToast({ title: '未拿到手机号授权码，请升级基础库后重试', icon: 'none' })
+      wx.showToast({
+        title: '未拿到授权码。请用真机，并确认已开通手机号快速验证',
+        icon: 'none',
+        duration: 2800
+      })
       return
     }
     this.setData({ busy: true })

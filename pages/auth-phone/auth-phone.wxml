@@ -1,45 +1,64 @@
-<view class="page auth-phone">
-  <view class="card login-card">
-    <view class="login-brand">乐</view>
-    <text class="login-welcome">欢迎使用 乐多多</text>
-    <text class="login-sub">{{tip}}</text>
+<!-- Hallmark · page: auth-phone · genre: modern-minimal · brand: ldd-red -->
+<view class="page auth">
+  <view class="wash"></view>
 
+  <view class="sheet">
+    <view class="mark" aria-hidden="true">乐</view>
+    <text class="title">欢迎使用 乐多多</text>
+    <text class="sub">{{tip}}</text>
+
+    <view class="steps">
+      <view class="step {{privacyAgreed ? 'done' : 'on'}}">
+        <text class="step-n">1</text>
+        <text class="step-t">同意隐私政策</text>
+      </view>
+      <view class="step-line {{privacyAgreed ? 'on' : ''}}"></view>
+      <view class="step {{privacyAgreed ? 'on' : ''}}">
+        <text class="step-n">2</text>
+        <text class="step-t">微信选号授权</text>
+      </view>
+    </view>
+
+    <!-- 步骤 1：必须用微信原生 open-type 同意隐私，否则 getPhoneNumber 会被拦 -->
     <button
       wx:if="{{!privacyAgreed}}"
-      class="claim-btn"
+      class="cta"
       open-type="agreePrivacyAuthorization"
       bindagreeprivacyauthorization="onAgreePrivacy"
-    >同意隐私政策</button>
+    >同意隐私政策并继续</button>
 
+    <!-- 步骤 2：原生 getPhoneNumber，点后由微信弹出选号面板 -->
     <block wx:else>
       <button
-        class="claim-btn phone-login-btn"
+        class="cta"
         open-type="getPhoneNumber"
         bindgetphonenumber="onGetPhoneNumber"
         loading="{{busy}}"
         disabled="{{busy}}"
-      >授权手机号</button>
-      <view class="claim-btn ghost" bindtap="onCancel">暂不登录</view>
+      >微信授权手机号</button>
+      <text class="help">点击后由微信弹出号码列表，选一个即可登录。不会额外收费。</text>
     </block>
 
-    <text class="privacy-tip">
-      继续即表示你已阅读
-      <text class="privacy-link" bindtap="openPrivacyContract">《小程序隐私保护指引》</text>
+    <view class="cancel" bindtap="onCancel">暂不登录</view>
+
+    <text class="legal">
+      详情见
+      <text class="legal-link" bindtap="openPrivacyContract">《小程序隐私保护指引》</text>
     </text>
   </view>
 
-  <view class="privacy-mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
-    <view class="privacy-sheet">
-      <text class="privacy-title">隐私政策提示</text>
-      <text class="privacy-desc">
-        在你使用服务之前，请仔细阅读
-        <text class="privacy-link" bindtap="openPrivacyContract">小程序隐私保护指引</text>
-        。如果你同意，请点击「同意」开始使用。
+  <!-- 系统未弹隐私窗时的兜底 -->
+  <view class="mask" wx:if="{{showPrivacyPopup}}" catchtouchmove="noop">
+    <view class="mask-sheet">
+      <text class="mask-title">隐私政策提示</text>
+      <text class="mask-desc">
+        使用领券、签到、兑换前，请阅读并同意
+        <text class="legal-link" bindtap="openPrivacyContract">小程序隐私保护指引</text>。
       </text>
-      <view class="privacy-actions">
-        <view class="privacy-btn ghost" bindtap="onDisagreePrivacy">不同意</view>
+      <view class="mask-row">
+        <view class="mask-btn ghost" bindtap="onDisagreePrivacy">不同意</view>
         <button
-          class="privacy-btn primary"
+          class="mask-btn solid"
           open-type="agreePrivacyAuthorization"
           bindagreeprivacyauthorization="onAgreePrivacy"
         >同意</button>

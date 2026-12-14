@@ -184,7 +184,6 @@
   line-height: 1.5;
 }
 .login-card .claim-btn { margin-top: 0; }
-.phone-login-btn { background: #07c160 !important; }
 .privacy-tip {
   margin-top: 24rpx;
   font-size: 22rpx;
