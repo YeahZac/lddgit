@@ -118,6 +118,10 @@ async function handleConsole(req, res, url) {
     sendFile(res, path.join(__dirname, 'public/admin/brand-logo.png'), 'image/png')
     return true
   }
+  if (req.method === 'GET' && url === '/admin/assets/haichuan-wxpay-qr.jpg') {
+    sendFile(res, path.join(__dirname, 'public/admin/assets/haichuan-wxpay-qr.jpg'), 'image/jpeg')
+    return true
+  }
   if (req.method === 'GET' && url === '/api/catalog') {
     send(res, 200, { code: 0, data: await content.publicDoc(await content.readDoc(), requestOrigin(req)) })
     return true

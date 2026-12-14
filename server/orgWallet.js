@@ -53,9 +53,10 @@ function platformPayee() {
     ).trim(),
     bankName: String(process.env.PLATFORM_BANK_NAME || '上海浦东发展银行 深圳景田支行').trim(),
     bankAccount: String(process.env.PLATFORM_BANK_ACCOUNT || '79050078801000000892').trim(),
+    wxpayQrPath: '/admin/assets/haichuan-wxpay-qr.jpg',
     supportPhone: supportPhone(),
     etaHint: etaHint(),
-    note: '请对公转账至海川众核收款账户，附言填写本单汇款识别码；平台审核通过后入本公司发券额度。微信运营账户由海川另行充值。'
+    note: '支持对公转账或微信扫码付款；附言/备注尽量填写汇款识别码。平台审核通过后入本公司发券额度。'
   }
 }
 
@@ -403,7 +404,7 @@ async function applyRecharge(body, admin) {
     organizationName: orgName,
     payee,
     transfer: recharge.transfer,
-    tip: `请对公转账 ¥${centToYuan(amountCent).toFixed(2)} 至海川众核，附言填写识别码 ${remittanceCode}。本单仅计入「${orgName}」额度。${etaHint()}`
+    tip: `请用对公转账或微信扫码支付 ¥${centToYuan(amountCent).toFixed(2)}（对公附言填识别码 ${remittanceCode}），并上传回单/转账截图。本单仅计入「${orgName}」额度。${etaHint()}`
   }
 }
 

@@ -221,6 +221,30 @@
     return `${BASE}/api/media?key=${encodeURIComponent(key)}`
   }
 
+  /** 充值打款方式：对公转账（账户信息标红）+ 微信扫码 */
+  function payMethodsHtml(payee, remittanceCode) {
+    const p = payee || {}
+    const code = String(remittanceCode || '').trim()
+    const qr = BASE + (p.wxpayQrPath || '/admin/assets/haichuan-wxpay-qr.jpg')
+    return `
+      <div class="panel" style="margin:10px 0;padding:12px">
+        <strong>方式一：对公转账</strong>
+        ${code ? `<p class="hint" style="margin:6px 0 0">附言请填写识别码 <span class="mono">${field(code)}</span></p>` : '<p class="hint" style="margin:6px 0 0">提交后会生成汇款识别码，附言请填写该码</p>'}
+        <p style="margin:8px 0 0;color:#c62828;font-weight:700;line-height:1.7">
+          户名：${field(p.accountName || '—')}<br/>
+          开户行：${field(p.bankName || '—')}<br/>
+          账号：<span class="mono" style="font-size:18px">${field(p.bankAccount || '—')}</span>
+        </p>
+      </div>
+      <div class="panel" style="margin:10px 0;padding:12px">
+        <strong>方式二：微信扫码支付</strong>
+        <p class="hint" style="margin:6px 0 8px">使用微信扫下方收款码付款，金额与申请一致；付款后务必上传转账截图。</p>
+        <img src="${field(qr)}" alt="微信收款码" style="display:block;max-width:260px;width:100%;height:auto;border-radius:8px;background:#fff" />
+      </div>
+      <p class="hint" style="margin:0">${field(p.etaHint || '')}</p>
+      <p class="hint" style="margin:4px 0 0">技术支持电话 ${field(p.supportPhone || '15918651523')}</p>`
+  }
+
   function imgCell(value, attrs, wide) {
     const raw = String(value || '')
     const stored = toStoragePath(raw) || raw
@@ -982,8 +1006,7 @@
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
-        <p class="hint" style="margin:0">请对公转账至海川众核，附言填汇款识别码；平台审核通过后入本公司额度。微信运营账户由海川另行充值。额度按公司隔离。${showAll ? '当前为全部汇总，请切换公司查看单户。' : ''}</p>
-        <p style="margin:6px 0 0;color:#c62828;font-weight:600">${field(payee.etaHint || '')}</p>
+        <p class="hint" style="margin:0">支持对公转账或微信扫码付款；审核通过后入本公司额度。额度按公司隔离。${showAll ? '当前为全部汇总，请切换公司查看单户。' : ''}</p>
       </div>
       <div class="tools">
         ${isOps ? `<select id="walletOrgFilter" class="field" style="width:auto;min-width:180px">${orgSelect}</select>` : ''}
@@ -997,9 +1020,8 @@
         <div class="metric"><div><div class="label">制券商户</div><div class="value" style="font-size:14px">${field(pay.mchId || payee.mchId || '1118007658')}</div></div></div>
       </div>
       <div class="panel" style="margin-bottom:12px">
-        <h2>海川众核收款账户</h2>
-        <p class="hint" style="margin:0">户名 ${field(payee.accountName)} · 开户行 ${field(payee.bankName)} · 账号 ${field(payee.bankAccount)}</p>
-        <p class="hint" style="margin:6px 0 0">技术支持电话 ${field(payee.supportPhone || '15918651523')}</p>
+        <h2>收款方式</h2>
+        ${payMethodsHtml(payee, '')}
       </div>
       <div class="table-card" style="margin-bottom:12px">
         <div class="table-head"><h2>充值单</h2></div>
@@ -1051,9 +1073,8 @@
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel page-intro" style="margin-bottom:12px">
-        <p>核对海川对公是否到账后审批入账。微信运营账户由海川另行充值，不在此步自动完成。</p>
-        <p class="hint" style="margin:6px 0 0">户名 ${field(payee.accountName)} · ${field(payee.bankName)} · ${field(payee.bankAccount)}</p>
-        <p class="hint" style="margin:6px 0 0">${field(payee.etaHint || '')}</p>
+        <p>核对付款（对公或微信扫码）到账后审批入账。请对照回单/转账截图与识别码。</p>
+        ${payMethodsHtml(payee, '')}
       </div>
       <div class="tools">
         <select id="walletApproveOrgFilter" class="field" style="width:auto;min-width:160px">${orgSelect}</select>
@@ -1889,9 +1910,8 @@
       const payee = meta.payee || {}
       openModal(`<div class="modal wide"><header><h2>发起充值</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">请对公转账至<strong>海川众核</strong>，附言填写系统生成的汇款识别码。平台审核通过后入本公司发券额度。</p>
-          <p class="hint">户名 ${field(payee.accountName)} · ${field(payee.bankName)} · ${field(payee.bankAccount)}</p>
-          <p style="margin:6px 0 0;color:#c62828;font-weight:600">${field(payee.etaHint || '')}</p>
+          <p class="hint">任选一种方式付款，金额与申请一致；付款后上传回单/转账截图。平台审核通过后入本公司发券额度。</p>
+          ${payMethodsHtml(payee, '')}
           ${(meAdmin.isSuper || meAdmin.isOpsOrg) ? `<label>公司</label><select id="rcOrg" class="field">${orgOpts}</select>` : ''}
           <label>金额（元）</label><input id="rcAmount" class="field" type="number" min="1" step="0.01" value="1000" />
           <label>付款户名</label><input id="rcPayer" class="field" />
@@ -1944,16 +1964,13 @@
         await renderWxWallet()
         const payee = data.payee || {}
         const code = (data.recharge && data.recharge.remittanceCode) || ''
-        openModal(`<div class="modal wide"><header><h2>请对公转账</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        openModal(`<div class="modal wide"><header><h2>请完成付款</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
             <p><strong>入账公司</strong> ${field(data.organizationName || '—')}</p>
             <p>金额 <strong>¥ ${Number((data.recharge && data.recharge.amountYuan) || 0).toFixed(2)}</strong></p>
-            <p>汇款识别码（附言必填） <strong class="mono" style="font-size:18px">${field(code)}</strong></p>
-            <p class="hint" style="margin-top:8px">户名 ${field(payee.accountName || '—')}</p>
-            <p class="hint">开户行 ${field(payee.bankName || '—')}</p>
-            <p><strong class="mono" style="font-size:18px">${field(payee.bankAccount || '—')}</strong></p>
-            <p style="margin-top:10px;color:#c62828;font-weight:600">${field(data.tip || payee.etaHint || '')}</p>
-            <p style="margin:6px 0 0;color:#c62828;font-weight:600">技术支持电话 ${field(payee.supportPhone || '15918651523')}</p>
+            <p>汇款识别码 <strong class="mono" style="font-size:18px">${field(code)}</strong></p>
+            ${payMethodsHtml(payee, code)}
+            <p class="hint" style="margin-top:8px">${field(data.tip || '')}</p>
           </div>
           <footer><button class="primary" type="button" data-close-modal>我知道了</button></footer></div>`)
       }).catch((e)=>{document.getElementById('appErr').textContent=e.message})
@@ -1981,14 +1998,15 @@
       openModal(`<div class="modal wide"><header><h2>打款信息</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <p><strong>入账公司</strong> ${field(cur.organizationName || '—')}</p>
-          <p>金额 <strong>¥ ${Number(cur.amountYuan || 0).toFixed(2)}</strong></p>
+          <p>金额 <strong>¥ ${Number(cur.amountYuan || 0).toFixed(2)}</strong> · 状态 ${field(cur.statusLabel || '待审核')}</p>
           <p>汇款识别码 <strong class="mono" style="font-size:18px">${field(cur.remittanceCode || '')}</strong></p>
-          <p class="hint" style="margin-top:8px">户名 ${field(tr.accountName || payee.accountName || '—')}</p>
-          <p class="hint">开户行 ${field(tr.bankName || payee.bankName || '—')}</p>
-          <p><strong class="mono" style="font-size:18px">${field(tr.accountNo || payee.bankAccount || '—')}</strong></p>
-          <p class="hint" style="margin-top:10px">${field(cur.etaHint || payee.etaHint || '')}</p>
-          <p class="hint">技术支持电话 ${field(cur.supportPhone || payee.supportPhone || '15918651523')}</p>
-          <p class="hint">状态：${field(cur.statusLabel || '待审核')}</p>
+          ${payMethodsHtml(Object.assign({}, payee, {
+            accountName: tr.accountName || payee.accountName,
+            bankName: tr.bankName || payee.bankName,
+            bankAccount: tr.accountNo || payee.bankAccount,
+            etaHint: cur.etaHint || payee.etaHint,
+            supportPhone: cur.supportPhone || payee.supportPhone
+          }), cur.remittanceCode || '')}
         </div>
         <footer><button class="ghost" type="button" data-close-modal>关闭</button></footer></div>`)
       return
