@@ -1,7 +1,7 @@
 /**
  * B 端公司本地预付钱包：额度记账、建批冻结、核销消耗。
- * 路径2：B 银行转账直充制券方微信运营账户；LDD 本地钱包按公司记额度。
- * 微信到账成功后同步入本地可用余额。
+ * 资金路径：B 对公打到海川众核对公户 → 平台审核通过后入本公司本地额度；
+ * 微信运营账户由海川另行充值，与本地额度按公司隔离使用。
  */
 const crypto = require('crypto')
 const db = require('./db')
@@ -34,16 +34,28 @@ function centToYuan(cent) {
   return (Number(cent) || 0) / 100
 }
 
+function supportPhone() {
+  return String(process.env.PLATFORM_SUPPORT_PHONE || '15918651523').trim() || '15918651523'
+}
+
+function etaHint() {
+  return `打款成功后，一般在 30 分钟至 1 小时内完成审核入账。如遇问题请拨打 ${supportPhone()} 获取技术支持。`
+}
+
 function platformPayee() {
   const wxpay = require('./wxpay')
   const pay = wxpay.status()
   return {
-    mode: 'wx_ops',
+    mode: 'haichuan_bank',
     mchId: pay.mchId || wxpay.MAKER_MCH_ID,
-    accountName: '',
-    bankName: '',
-    bankAccount: '',
-    note: '请按每笔充值单展示的微信运营账户收款信息转账；到账后点「同步到账」入本地额度。'
+    accountName: String(
+      process.env.PLATFORM_BANK_ACCOUNT_NAME || process.env.PLATFORM_PAYEE_NAME || '深圳市海川众核科技有限公司'
+    ).trim(),
+    bankName: String(process.env.PLATFORM_BANK_NAME || '上海浦东发展银行 深圳景田支行').trim(),
+    bankAccount: String(process.env.PLATFORM_BANK_ACCOUNT || '79050078801000000892').trim(),
+    supportPhone: supportPhone(),
+    etaHint: etaHint(),
+    note: '请对公转账至海川众核收款账户，附言填写本单汇款识别码；平台审核通过后入本公司发券额度。微信运营账户由海川另行充值。'
   }
 }
 
@@ -128,7 +140,21 @@ function mapLedger(row) {
 }
 
 function mapRecharge(row, orgName = '') {
-  const transfer = transferFromRow(row)
+  const channel = row.channel || (row.wx_out_recharge_no ? 'wx_ops' : 'bank_corp')
+  const payee = platformPayee()
+  const transfer =
+    channel === 'wx_ops'
+      ? transferFromRow(row)
+      : {
+          outRechargeNo: row.remittance_code || '',
+          accountName: payee.accountName,
+          bankName: payee.bankName,
+          accountNo: payee.bankAccount,
+          bankCode: '',
+          stateLabel: row.status === 'pending' ? '待审核' : row.status === 'credited' ? '已入账' : '已驳回',
+          sameNameRequired: false,
+          sameNameHint: ''
+        }
   return {
     id: row.id,
     organizationId: Number(row.organization_id) || 0,
@@ -136,8 +162,10 @@ function mapRecharge(row, orgName = '') {
     amountCent: Number(row.amount_cent) || 0,
     amountYuan: centToYuan(row.amount_cent),
     remittanceCode: row.remittance_code || '',
-    channel: row.channel || (row.wx_out_recharge_no ? 'wx_ops' : 'legacy'),
+    channel,
     status: row.status || 'pending',
+    statusLabel:
+      row.status === 'credited' ? '已入账' : row.status === 'rejected' ? '已驳回' : '待审核',
     receiptPath: row.receipt_path || '',
     bankSerial: row.bank_serial || '',
     payerName: row.payer_name || '',
@@ -149,8 +177,10 @@ function mapRecharge(row, orgName = '') {
     wxOutRechargeNo: row.wx_out_recharge_no || '',
     wxRechargeId: row.wx_recharge_id || '',
     wxRechargeState: row.wx_recharge_state || '',
-    wxRechargeStateLabel: wxStateLabel(row.wx_recharge_state),
+    wxRechargeStateLabel: channel === 'wx_ops' ? wxStateLabel(row.wx_recharge_state) : '',
     transfer,
+    supportPhone: payee.supportPhone,
+    etaHint: payee.etaHint,
     rejectReason: row.reject_reason || '',
     createdBy: Number(row.created_by) || 0,
     confirmedBy: Number(row.confirmed_by) || 0,
@@ -320,12 +350,10 @@ async function applyRecharge(body, admin) {
   if (!orgRows[0]) throw fail('公司不存在')
   const orgName = String(orgRows[0].name || '').trim()
   const code = String(orgRows[0].code || 'org').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase() || 'ORG'
-  // 单号嵌入公司 ID + 编码，便于微信侧流水与本地对账区分 A/B
   const remittanceCode = `LDDO${orgId}${code}${Date.now().toString(36).toUpperCase().slice(-6)}${crypto
     .randomBytes(2)
     .toString('hex')
     .toUpperCase()}`
-  const outRechargeNo = remittanceCode.replace(/[^a-zA-Z0-9]/g, '')
   const now = Date.now()
   const id = `rc_${crypto.randomBytes(6).toString('hex')}`
   const receiptPath = String(body.receiptPath || body.receipt_path || '').trim().slice(0, 512)
@@ -337,37 +365,15 @@ async function applyRecharge(body, admin) {
     .filter(Boolean)
     .join('；')
     .slice(0, 255)
+  const payee = platformPayee()
 
-  const wxpay = require('./wxpay')
-  let wxResult
-  try {
-    wxResult = await wxpay.applyBankTransferRecharge({
-      outRechargeNo,
-      amountCent,
-      accountType: 'OPERATION'
-    })
-  } catch (err) {
-    const detail = (err && err.detail) || {}
-    const msg =
-      detail.message ||
-      (err && err.message) ||
-      '申请微信运营账户充值失败'
-    const hint =
-      detail.code === 'NO_AUTH'
-        ? '请在商户平台开通「转账充值」并确认 API 证书可用。'
-        : '请确认制券商户已开通运营账户、转账充值，且云托管已配置商户 API 证书。'
-    throw fail(`${msg} ${hint}`, err && err.status === 503 ? 503 : 400)
-  }
-
-  const account = (wxResult && wxResult.transfer_in_account) || {}
-  const wxRechargeId = String((wxResult && wxResult.recharge_id) || '').slice(0, 40)
   await q(
     `INSERT INTO cms_org_recharge
      (id, organization_id, amount_cent, remittance_code, status, channel, receipt_path, bank_serial, payer_name,
       invoice_needed, invoice_no, invoice_status, wx_out_recharge_no, wx_recharge_id, wx_recharge_state,
       wx_transfer_bank_name, wx_transfer_account_name, wx_transfer_account_no, wx_transfer_bank_code, wx_transfer_json,
       created_by, remark, created_at, updated_at)
-     VALUES (?,?,?,?, 'pending', 'wx_ops', ?, '', ?, 0, '', 'none', ?, ?, 'RECHARGING', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?,?,?,?, 'pending', 'bank_corp', ?, '', ?, 0, '', 'none', '', '', '', ?, ?, ?, '', NULL, ?, ?, ?, ?)`,
     [
       id,
       orgId,
@@ -375,13 +381,9 @@ async function applyRecharge(body, admin) {
       remittanceCode,
       receiptPath,
       payerName,
-      outRechargeNo,
-      wxRechargeId,
-      String(account.bank_name || '').slice(0, 80),
-      String(account.bank_account_name || '').slice(0, 255),
-      String(account.bank_account_no || '').slice(0, 64),
-      String(account.bank_code || '').slice(0, 32),
-      JSON.stringify(wxResult || {}).slice(0, 8000),
+      String(payee.bankName || '').slice(0, 80),
+      String(payee.accountName || '').slice(0, 255),
+      String(payee.bankAccount || '').slice(0, 64),
       Number(admin && admin.id) || 0,
       remark,
       now,
@@ -398,9 +400,9 @@ async function applyRecharge(body, admin) {
     recharge,
     organizationId: orgId,
     organizationName: orgName,
-    payee: platformPayee(),
+    payee,
     transfer: recharge.transfer,
-    tip: `本单仅计入「${orgName}」额度。请转账 ¥${centToYuan(amountCent).toFixed(2)}（单号 ${outRechargeNo}），到账后点「同步到账」。其它公司不能共用此额度。`
+    tip: `请对公转账 ¥${centToYuan(amountCent).toFixed(2)} 至海川众核，附言填写识别码 ${remittanceCode}。本单仅计入「${orgName}」额度。${etaHint()}`
   }
 }
 
@@ -414,10 +416,15 @@ async function creditPendingRecharge(row, admin, extra = {}) {
   const bankSerial = String(extra.bankSerial != null ? extra.bankSerial : row.bank_serial || '').trim().slice(0, 80)
   const receiptPath = String(extra.receiptPath != null ? extra.receiptPath : row.receipt_path || '').trim().slice(0, 512)
   const payerName = String(extra.payerName != null ? extra.payerName : row.payer_name || '').trim().slice(0, 80)
-  const wxState = String(extra.wxRechargeState || row.wx_recharge_state || 'SUCCESS').slice(0, 32)
+  const wxTopped = extra.wxCouponTopped === true || extra.wxCouponTopped === 1 || extra.wx_coupon_topped === true
   const remark = String(
     extra.remark ||
-      [row.remark, `微信运营账户到账 ${wxState}`, bankSerial ? `流水 ${bankSerial}` : '']
+      [
+        row.remark,
+        '海川对公到账已审核',
+        bankSerial ? `流水 ${bankSerial}` : '',
+        `运营账户另行充值:${wxTopped ? '是' : '否'}`
+      ]
         .filter(Boolean)
         .join('；')
   ).slice(0, 255)
@@ -429,15 +436,15 @@ async function creditPendingRecharge(row, admin, extra = {}) {
       if (!locked[0] || locked[0].status !== 'pending') throw fail('该单已处理')
       await conn.query(
         `UPDATE cms_org_recharge SET status='credited', bank_serial=?, receipt_path=?, payer_name=?,
-         arrived_at=?, arrived_amount_cent=?, funds_arrived=1, wx_coupon_topped=1,
-         wx_recharge_state=?, confirmed_by=?, confirmed_at=?, remark=?, updated_at=? WHERE id=?`,
+         arrived_at=?, arrived_amount_cent=?, funds_arrived=1, wx_coupon_topped=?,
+         confirmed_by=?, confirmed_at=?, remark=?, updated_at=? WHERE id=?`,
         [
           bankSerial,
           receiptPath,
           payerName,
           now,
           arrivedAmountCent,
-          wxState,
+          wxTopped ? 1 : 0,
           Number(admin && admin.id) || 0,
           now,
           remark,
@@ -475,7 +482,7 @@ async function creditPendingRecharge(row, admin, extra = {}) {
         refType: 'recharge',
         refId: id,
         operatorAdminId: Number(admin && admin.id) || 0,
-        remark: `运营账户充值入账 ¥${centToYuan(arrivedAmountCent).toFixed(2)}（仅公司#${orgId}）`
+        remark: `对公充值审核入账 ¥${centToYuan(arrivedAmountCent).toFixed(2)}（仅公司#${orgId}）`
       })
       await conn.query('COMMIT')
     } catch (err) {
@@ -495,6 +502,10 @@ async function creditPendingRecharge(row, admin, extra = {}) {
     organizationName: next[0].organization_name || '',
     credited: true
   }
+}
+
+function truthyFlag(value) {
+  return value === true || value === 1 || value === '1' || value === 'true' || value === 'yes' || value === '是'
 }
 
 /** 查询微信充值单；SUCCESS 则自动写入本公司本地额度。 */
@@ -595,7 +606,7 @@ async function syncRecharge(body, admin) {
   })
 }
 
-/** 平台审批：优先同步微信；仅无微信单号的历史单可手工确认。 */
+/** 平台审批：核对海川对公到账后写入该公司本地额度。 */
 async function confirmRecharge(body, admin) {
   if (!isOps(admin)) throw fail('仅平台管理员可审批到账', 403)
   const id = String(body.id || '').trim()
@@ -605,29 +616,32 @@ async function confirmRecharge(body, admin) {
   if (!row) throw fail('充值单不存在')
   if (row.status !== 'pending') throw fail('该单已处理')
 
-  if (row.wx_out_recharge_no || row.channel === 'wx_ops') {
+  // 历史微信直充单仍走同步；新单一律人工审核对公到账
+  if (row.channel === 'wx_ops' && row.wx_out_recharge_no && body.forceManual !== true && body.force_manual !== true) {
     const synced = await syncRecharge({ id }, admin)
     if (synced.credited) return synced
-    if (body.forceManual === true || body.force_manual === true) {
-      // 微信仍未 SUCCESS 时不允许强行入账，避免本地额度与运营账户脱节
-      throw fail(synced.message || '微信侧尚未到账，不能入本地额度')
-    }
-    throw fail(synced.message || '微信侧尚未到账')
+    throw fail(synced.message || '微信侧尚未到账；对公充值单请用审批入账')
+  }
+
+  if (body.fundsArrived == null && body.funds_arrived == null) throw fail('请确认是否已到海川对公账户')
+  if (!truthyFlag(body.fundsArrived != null ? body.fundsArrived : body.funds_arrived)) {
+    throw fail('未到账不能入账，请驳回或待银行确认后再审')
   }
 
   const bankSerial = String(body.bankSerial != null ? body.bankSerial : row.bank_serial || '').trim().slice(0, 80)
   const receiptPath = String(body.receiptPath != null ? body.receiptPath : row.receipt_path || '').trim().slice(0, 512)
-  if (!bankSerial && !receiptPath) throw fail('历史充值单请填写银行流水号或回单')
+  if (!bankSerial && !receiptPath) throw fail('确认到账需填写银行流水号或上传回单')
   const arrivedAmountCent = body.arrivedAmountYuan != null
     ? yuanToCent(body.arrivedAmountYuan)
     : (Number(body.arrivedAmountCent) || Number(row.amount_cent) || 0)
+  const wxCouponTopped = truthyFlag(body.wxCouponTopped != null ? body.wxCouponTopped : body.wx_coupon_topped)
   return creditPendingRecharge(row, admin, {
     arrivedAmountCent,
     bankSerial,
     receiptPath,
     payerName: String(body.payerName != null ? body.payerName : row.payer_name || '').trim().slice(0, 80),
     remark: String(body.remark != null ? body.remark : row.remark || '').trim(),
-    wxRechargeState: 'SUCCESS'
+    wxCouponTopped
   })
 }
 
