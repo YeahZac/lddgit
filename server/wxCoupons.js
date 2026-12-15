@@ -198,7 +198,9 @@ async function listActivities(query = {}, admin) {
     `SELECT * FROM wx_coupon_activity WHERE ${where.join(' AND ')} ORDER BY sort_order ASC, updated_at DESC LIMIT 200`,
     params
   )
-  return { list: rows.map(mapActivity), pay: wxpay.status() }
+  const list = rows.map(mapActivity)
+  if (admin) await attachCouponUsageStats(list)
+  return { list, pay: wxpay.status() }
 }
 
 async function saveActivity(body = {}, admin = null) {
@@ -716,6 +718,134 @@ async function stockClaimedTotal(stockId) {
   return Number(rows[0] && rows[0].n) || 0
 }
 
+/**
+ * 本活动可计入「已核销」的商户号：优先批次 stall_mchids，空则回落公司下启用核销商户。
+ * 只统计这些商户上的消费，避免非本后台档口核销进 B 端账。
+ */
+async function allowedRedeemMchids(act) {
+  const stalls = Array.isArray(act && act.stallMchids)
+    ? act.stallMchids
+    : parseStallList(act && (act.stall_mchids || act.stallMchids))
+  if (stalls.length) return [...new Set(stalls.map(String))]
+  const orgId = Number(act && (act.organizationId || act.organization_id)) || 0
+  return activeMerchantIds(orgId)
+}
+
+/** 已领取未核销、仍在有效期内的面额合计（占用预留，释放时不可全退） */
+async function outstandingClaimCent(stockId, now = Date.now()) {
+  const id = String(stockId || '').trim()
+  if (!id) return { count: 0, cent: 0 }
+  const rows = await q(
+    `SELECT COUNT(1) AS n, IFNULL(SUM(r.face_amount),0) AS cent
+     FROM wx_coupon_receive r
+     LEFT JOIN wx_coupon_redeem d ON d.coupon_id = r.coupon_id
+     WHERE r.stock_id=? AND r.send_result='SUCCESS' AND d.id IS NULL
+       AND (IFNULL(r.expire_time,0)=0 OR r.expire_time>?)`,
+    [id, now]
+  )
+  return {
+    count: Number(rows[0] && rows[0].n) || 0,
+    cent: Number(rows[0] && rows[0].cent) || 0
+  }
+}
+
+/** 仅本活动绑定商户上的核销补贴合计 */
+async function boundConsumedCent(stockId, mchids) {
+  const id = String(stockId || '').trim()
+  if (!id) return 0
+  const list = (mchids || []).map(String).filter(Boolean)
+  if (!list.length) {
+    const rows = await q(
+      `SELECT IFNULL(SUM(other_contribute),0) AS n FROM wx_coupon_redeem
+       WHERE stock_id=? AND IFNULL(budget_counted,1)=1`,
+      [id]
+    )
+    return Number(rows[0] && rows[0].n) || 0
+  }
+  const ph = list.map(() => '?').join(',')
+  const rows = await q(
+    `SELECT IFNULL(SUM(other_contribute),0) AS n FROM wx_coupon_redeem
+     WHERE stock_id=? AND sub_mchid IN (${ph}) AND IFNULL(budget_counted,1)=1`,
+    [id, ...list]
+  )
+  return Number(rows[0] && rows[0].n) || 0
+}
+
+/** 列表附加：已领取 / 绑定商户已核销 / 未核销占用 */
+async function attachCouponUsageStats(list) {
+  const acts = (list || []).filter((a) => a && a.stockId)
+  if (!acts.length) return list
+  const stockIds = [...new Set(acts.map((a) => a.stockId))]
+  const ph = stockIds.map(() => '?').join(',')
+  const now = Date.now()
+  const [claimRows, outstandingRows, redeemRows] = await Promise.all([
+    q(
+      `SELECT stock_id, COUNT(1) AS n, IFNULL(SUM(face_amount),0) AS cent
+       FROM wx_coupon_receive WHERE stock_id IN (${ph}) AND send_result='SUCCESS' GROUP BY stock_id`,
+      stockIds
+    ),
+    q(
+      `SELECT r.stock_id, COUNT(1) AS n, IFNULL(SUM(r.face_amount),0) AS cent
+       FROM wx_coupon_receive r
+       LEFT JOIN wx_coupon_redeem d ON d.coupon_id = r.coupon_id
+       WHERE r.stock_id IN (${ph}) AND r.send_result='SUCCESS' AND d.id IS NULL
+         AND (IFNULL(r.expire_time,0)=0 OR r.expire_time>?)
+       GROUP BY r.stock_id`,
+      [...stockIds, now]
+    ),
+    q(
+      `SELECT stock_id, sub_mchid, IFNULL(SUM(other_contribute),0) AS cent
+       FROM wx_coupon_redeem
+       WHERE stock_id IN (${ph}) AND IFNULL(budget_counted,1)=1
+       GROUP BY stock_id, sub_mchid`,
+      stockIds
+    )
+  ])
+  const claimMap = Object.fromEntries(
+    (claimRows || []).map((r) => [r.stock_id, { count: Number(r.n) || 0, cent: Number(r.cent) || 0 }])
+  )
+  const outMap = Object.fromEntries(
+    (outstandingRows || []).map((r) => [r.stock_id, { count: Number(r.n) || 0, cent: Number(r.cent) || 0 }])
+  )
+  const redeemByStock = {}
+  for (const r of redeemRows || []) {
+    if (!redeemByStock[r.stock_id]) redeemByStock[r.stock_id] = []
+    redeemByStock[r.stock_id].push({ mchid: String(r.sub_mchid || ''), cent: Number(r.cent) || 0 })
+  }
+  const orgMchidCache = {}
+  for (const act of acts) {
+    let mchids = Array.isArray(act.stallMchids) ? act.stallMchids.map(String).filter(Boolean) : []
+    if (!mchids.length) {
+      const orgId = Number(act.organizationId) || 0
+      if (!orgMchidCache[orgId]) orgMchidCache[orgId] = await activeMerchantIds(orgId)
+      mchids = orgMchidCache[orgId] || []
+    }
+    const allowed = new Set(mchids)
+    const parts = redeemByStock[act.stockId] || []
+    const bound = parts.reduce((sum, row) => {
+      if (!allowed.size || allowed.has(row.mchid)) return sum + row.cent
+      return sum
+    }, 0)
+    const claimed = claimMap[act.stockId] || { count: 0, cent: 0 }
+    const outstanding = outMap[act.stockId] || { count: 0, cent: 0 }
+    act.claimedCount = claimed.count
+    act.claimedCent = claimed.cent
+    act.outstandingClaimCount = outstanding.count
+    act.outstandingClaimCent = outstanding.cent
+    act.boundConsumedCent = bound
+    act.consumedCent = bound
+    try {
+      await q('UPDATE wx_coupon_activity SET consumed_cent=?, updated_at=? WHERE id=? AND consumed_cent<>?', [
+        bound,
+        Date.now(),
+        act.id,
+        bound
+      ])
+    } catch (_) {}
+  }
+  return list
+}
+
 function stockSoldOut(act, claimedTotal) {
   const st = String((act && act.wxStatus) || '').toLowerCase()
   if (st === 'stoped' || st === 'stopped') return true
@@ -732,13 +862,15 @@ async function todaySubsidyCent(organizationId = 0) {
       `SELECT IFNULL(SUM(r.other_contribute),0) AS n
        FROM wx_coupon_redeem r
        INNER JOIN wx_coupon_activity a ON a.stock_id=r.stock_id
-       WHERE a.organization_id=? AND r.redeem_time>=? AND r.redeem_time<=?`,
+       WHERE a.organization_id=? AND r.redeem_time>=? AND r.redeem_time<=?
+         AND IFNULL(r.budget_counted,1)=1`,
       [orgId, start, end]
     )
     return Number(rows[0] && rows[0].n) || 0
   }
   const rows = await q(
-    `SELECT IFNULL(SUM(other_contribute),0) AS n FROM wx_coupon_redeem WHERE redeem_time>=? AND redeem_time<=?`,
+    `SELECT IFNULL(SUM(other_contribute),0) AS n FROM wx_coupon_redeem
+     WHERE redeem_time>=? AND redeem_time<=? AND IFNULL(budget_counted,1)=1`,
     [start, end]
   )
   return Number(rows[0] && rows[0].n) || 0
@@ -1257,6 +1389,7 @@ async function ingestRedeems(items, source = 'notify') {
   const now = Date.now()
   let inserted = 0
   let skipped = 0
+  let ignoredOffStall = 0
   for (const item of items || []) {
     const couponId = String(item.couponId || '').trim()
     const transactionId = String(item.transactionId || '').trim()
@@ -1264,58 +1397,78 @@ async function ingestRedeems(items, source = 'notify') {
       skipped += 1
       continue
     }
+    const stockId = String(item.stockId || '')
+    const subMchid = String(item.subMchid || '').trim()
+    let budgetCounted = 1
+    let actRow = null
+    if (stockId) {
+      const acts = await q('SELECT * FROM wx_coupon_activity WHERE stock_id=? LIMIT 1', [stockId])
+      actRow = acts[0] || null
+      if (actRow) {
+        const mapped = mapActivity(actRow)
+        const allowed = await allowedRedeemMchids(mapped)
+        if (allowed.length && subMchid && !allowed.includes(subMchid)) {
+          budgetCounted = 0
+          ignoredOffStall += 1
+        }
+      }
+    }
+    let subsidy = Number(item.otherContribute) || 0
+    if (subsidy <= 0 && Number(item.discountAmount) > 0 && budgetCounted) {
+      // 制券方出资场景：other_contribute 偶发为 0 时用面额计入本后台已核销
+      subsidy = Number(item.discountAmount) || 0
+    }
     const id = `wxr_${crypto.createHash('sha1').update(`${couponId}|${transactionId}`).digest('hex').slice(0, 20)}`
     try {
       await q(
         `INSERT INTO wx_coupon_redeem
          (id, coupon_id, transaction_id, openid, sub_mchid, stock_id,
           order_amount, discount_amount, other_contribute, wxpay_contribute, merchant_contribute,
-          payer_total, redeem_time, source, raw_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          payer_total, redeem_time, source, raw_json, budget_counted)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
           id,
           couponId,
           transactionId,
           String(item.openid || ''),
-          String(item.subMchid || ''),
-          String(item.stockId || ''),
+          subMchid,
+          stockId,
           Number(item.orderAmount) || 0,
           Number(item.discountAmount) || 0,
-          Number(item.otherContribute) || 0,
+          subsidy,
           Number(item.wxpayContribute) || 0,
           Number(item.merchantContribute) || 0,
           Number(item.payerTotal) || 0,
           Number(item.redeemTime) || now,
           source,
-          JSON.stringify(item.raw || item)
+          JSON.stringify(item.raw || item),
+          budgetCounted
         ]
       )
       inserted += 1
-      const subsidy = Number(item.otherContribute) || 0
-      const stockId = String(item.stockId || '')
-      if (subsidy > 0 && stockId) {
-        const acts = await q(
-          'SELECT id, organization_id, frozen_cent, consumed_cent FROM wx_coupon_activity WHERE stock_id=? LIMIT 1',
-          [stockId]
-        )
-        const act = acts[0]
-        if (!act || !Number(act.organization_id)) {
-          console.error('[wx-coupon] redeem wallet skip: no activity/org for stock', stockId, id)
-        } else {
-          try {
-            const orgWallet = require('./orgWallet')
-            await orgWallet.consumeFromFrozen(act.organization_id, subsidy, id, '核销补贴 other_contribute')
-            const nextFrozen = Math.max(0, (Number(act.frozen_cent) || 0) - subsidy)
-            const nextConsumed = (Number(act.consumed_cent) || 0) + subsidy
-            await q(
-              'UPDATE wx_coupon_activity SET frozen_cent=?, consumed_cent=?, updated_at=? WHERE id=?',
-              [nextFrozen, nextConsumed, Date.now(), act.id]
-            )
-          } catch (walletErr) {
-            console.error('[wx-coupon] redeem wallet sync failed', id, walletErr && walletErr.message)
-            // 核销流水已幂等入库；钱包失败留给对账/人工，不吞没错误日志
-          }
+      try {
+        await q(`UPDATE wx_coupon_receive SET use_status='used', use_sub_mchid=? WHERE coupon_id=?`, [
+          subMchid,
+          couponId
+        ])
+      } catch (_) {}
+      if (budgetCounted && subsidy > 0 && stockId && actRow && Number(actRow.organization_id)) {
+        try {
+          const orgWallet = require('./orgWallet')
+          await orgWallet.consumeFromFrozen(actRow.organization_id, subsidy, id, '核销补贴（本后台绑定商户）')
+          const nextFrozen = Math.max(0, (Number(actRow.frozen_cent) || 0) - subsidy)
+          const nextConsumed = (Number(actRow.consumed_cent) || 0) + subsidy
+          await q('UPDATE wx_coupon_activity SET frozen_cent=?, consumed_cent=?, updated_at=? WHERE id=?', [
+            nextFrozen,
+            nextConsumed,
+            Date.now(),
+            actRow.id
+          ])
+        } catch (walletErr) {
+          console.error('[wx-coupon] redeem wallet sync failed', id, walletErr && walletErr.message)
         }
+      } else if (!budgetCounted) {
+        console.warn('[wx-coupon] redeem off-stall ignored for budget', stockId, subMchid, id)
       }
     } catch (err) {
       if (err && (err.code === 'ER_DUP_ENTRY' || String(err.message || '').indexOf('Duplicate') >= 0)) {
@@ -1326,7 +1479,7 @@ async function ingestRedeems(items, source = 'notify') {
     }
   }
   if (inserted) await refreshDailyStat(todayYmd())
-  return { ok: true, inserted, skipped }
+  return { ok: true, inserted, skipped, ignoredOffStall }
 }
 
 /** 营销事件核销回调。openid 缺失时用领券流水回填，保证能统计实际使用人数。 */
@@ -1386,7 +1539,7 @@ async function refreshDailyStat(statDate) {
     const redeem = await q(
       `SELECT COUNT(1) AS cnt, COUNT(DISTINCT openid) AS users,
               IFNULL(SUM(discount_amount),0) AS discount,
-              IFNULL(SUM(other_contribute),0) AS subsidy
+              IFNULL(SUM(CASE WHEN IFNULL(budget_counted,1)=1 THEN other_contribute ELSE 0 END),0) AS subsidy
        FROM wx_coupon_redeem
        WHERE stock_id=? AND redeem_time>=? AND redeem_time<=?`,
       [stockId, dayStart, dayEnd]
@@ -1527,11 +1680,36 @@ async function releaseActivityRemain(activityId, admin) {
   if (!act) throw fail('批次不存在')
   rbac.assertOwnedRow(admin, act, '活动')
   const remain = Number(act.frozen_cent) || 0
-  if (remain <= 0) return { ok: true, releasedYuan: 0 }
+  if (remain <= 0) {
+    return { ok: true, releasedYuan: 0, withheldYuan: 0, outstandingClaimCount: 0 }
+  }
+  const outstanding = await outstandingClaimCent(act.stock_id)
+  // 已领取未核销仍占微信侧责任，本地预留不可全额退回
+  const releasable = Math.max(0, remain - (Number(outstanding.cent) || 0))
+  const withheld = remain - releasable
   const orgWallet = require('./orgWallet')
-  await orgWallet.releaseStockRemain(act.organization_id, remain, act.stock_id || act.id, admin.id)
-  await q('UPDATE wx_coupon_activity SET frozen_cent=0, updated_at=? WHERE id=?', [Date.now(), act.id])
-  return { ok: true, releasedYuan: remain / 100, organizationId: Number(act.organization_id) || 0 }
+  if (releasable > 0) {
+    await orgWallet.releaseStockRemain(act.organization_id, releasable, act.stock_id || act.id, admin.id)
+  }
+  await q('UPDATE wx_coupon_activity SET frozen_cent=?, updated_at=? WHERE id=?', [
+    withheld,
+    Date.now(),
+    act.id
+  ])
+  return {
+    ok: true,
+    releasedYuan: releasable / 100,
+    withheldYuan: withheld / 100,
+    outstandingClaimCount: outstanding.count,
+    outstandingClaimYuan: (outstanding.cent || 0) / 100,
+    organizationId: Number(act.organization_id) || 0,
+    tip:
+      withheld > 0
+        ? `已退回可释放预留 ¥${(releasable / 100).toFixed(2)}；另有 ${outstanding.count} 张已领取未核销占用 ¥${(
+            withheld / 100
+          ).toFixed(2)}，待核销或过期后再释放。`
+        : `已退回预留 ¥${(releasable / 100).toFixed(2)}。`
+  }
 }
 
 function setupChecklist() {

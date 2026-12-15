@@ -1090,7 +1090,12 @@
         <td>${wxStatusHtml(item)}</td>
         <td>${availCell(beginAt, endAt)}</td>
         <td><div class="hint">${fmtTime(item.createdAt)}</div></td>
-        <td>¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${((item.consumedCent || 0) / 100).toFixed(2)}</td>
+        <td>
+          ¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${(((item.boundConsumedCent != null ? item.boundConsumedCent : item.consumedCent) || 0) / 100).toFixed(2)}
+          <div class="hint">已领 ${item.claimedCount || 0} 张（¥ ${((item.claimedCent || 0) / 100).toFixed(2)}）${(item.outstandingClaimCent || 0) > 0
+            ? ` · 未核销占用 ¥ ${((item.outstandingClaimCent || 0) / 100).toFixed(2)}`
+            : ''}</div>
+        </td>
         <td>
           ${needActivate
             ? `<button class="primary" type="button" data-wx-act-activate="${field(item.id)}">激活投放</button>`
@@ -1172,12 +1177,12 @@
           <button class="ghost" type="button" id="wxSyncStocks">同步微信状态</button>
         </div>
         <p class="hint" style="margin:0 0 10px">创建后先写入列表并后台激活，弹窗不必久等。API 建的代金券通常<strong>不会</strong>出现在商户平台「管理代金券」里，请点「同步微信状态」用接口核对批次号（如 ${field(((acts.list || [])[0] && (acts.list || [])[0].stockId) || '—')}）。</p>
-        <p class="hint" style="margin:0 0 10px"><strong>核销说明（官方）</strong>：商户不能主动核销；用户领到卡包后，到<strong>可用商户名单内</strong>的档口扫商家收款码付款，满足门槛时微信会<strong>自动抵扣</strong>（付款码被扫场景一般无需用户手动选券）。付款不出现券时点活动行「核销自查」。</p>
+        <p class="hint" style="margin:0 0 10px"><strong>核销说明</strong>：用户领券后到<strong>本活动绑定档口</strong>扫收款码付款才会自动抵扣。「已核销」只统计这些绑定商户上的优惠金额；已领取未核销会占用预留，释放时不会全额退回。付款不出现券时点「核销自查」。</p>
         <div id="wxSyncResult" class="hint" style="margin:0 0 10px"></div>
         <div class="table-card">
           <div class="table-head"><h2>优惠券活动</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>可用时间</th><th>创建时间</th><th>预留/已核销</th><th></th></tr></thead>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>可用时间</th><th>创建时间</th><th>预留 / 已核销（本档口）</th><th></th></tr></thead>
             <tbody>${actRows || '<tr><td colspan="8">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
           </table>
         </div>
@@ -2344,10 +2349,16 @@
       return
     }
     if (t.dataset.wxRelease) {
-      if (!confirm('将本活动未用完的预留预算退回「可发起预算」？')) return
+      if (!confirm('将可释放的预留退回「可发起预算」？\n已领取但未在本后台绑定档口核销的券面额会继续占用，待核销或过期后再释放。')) return
       api('/api/admin/wx-coupons/release-remain', 'POST', { id: t.dataset.wxRelease })
         .then((data) => {
-          setFormErr(`已释放 ¥${Number(data.releasedYuan || 0).toFixed(2)}`)
+          setFormErr(
+            data.tip ||
+              `已释放 ¥${Number(data.releasedYuan || 0).toFixed(2)}` +
+                ((data.withheldYuan || 0) > 0
+                  ? `；未核销占用 ¥${Number(data.withheldYuan).toFixed(2)} 暂不退回`
+                  : '')
+          )
           return renderWxCoupons()
         })
         .catch((e)=>{setFormErr(e.message)})
