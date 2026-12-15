@@ -1,0 +1,15 @@
+---
+description: After meaningful code changes in this repo, commit and push to origin without asking
+alwaysApply: true
+---
+
+# Auto commit and push
+
+When you finish a task that changes files in this repository (`未命名`):
+
+1. Do **not** ask whether to commit or push.
+2. Create a git commit with a concise message focused on why.
+3. Push to the tracked remote (`origin`) on the current branch.
+4. If push fails (auth/network), report the error briefly and stop—do not force-push.
+
+Still follow normal git safety: no `git config` changes, no `--force` to main/master, no secrets in commits, no skipping hooks unless the user explicitly asks.
