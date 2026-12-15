@@ -16,6 +16,7 @@
         </view>
       </view>
       <view class="payee-avatar">
+        <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill" />
         <view class="avatar-check"><text class="check-mark">✓</text></view>
       </view>
     </view>
@@ -44,14 +45,21 @@
       />
     </view>
 
-    <view class="settings-bar" bindtap="onSettingsTap">
-      <view class="settings-left">
-        <view class="gear"><text class="gear-icon">⚙</text></view>
-        <text class="settings-title">收款设置</text>
+    <!-- 图4：优惠信息（替换原「收款设置」） -->
+    <view class="promo-card" wx:if="{{discountText}}" bindtap="onDiscountTap">
+      <view class="promo-row">
+        <text class="promo-label">优惠</text>
+        <view class="promo-right">
+          <text class="promo-value">{{discountText}}</text>
+          <text class="promo-chev">›</text>
+        </view>
       </view>
-      <view class="settings-right">
-        <text class="settings-desc">支付收款与信息收集项</text>
-        <text class="chev">›</text>
+      <view class="promo-row promo-payway">
+        <text class="promo-label">付款方式</text>
+        <view class="promo-right muted">
+          <text class="promo-pay-text">更改</text>
+          <text class="promo-chev-down">∨</text>
+        </view>
       </view>
     </view>
 

@@ -424,6 +424,7 @@ function mapMerchant(row) {
     storeQrReady: !!Number(row.store_qr_ready),
     formalOpenChannel,
     formalOpenChannelLabel: FORMAL_CHANNELS[formalOpenChannel] || formalOpenChannel,
+    logo: row.logo || '',
     status: row.status === 'off' ? 'off' : 'on',
     note: row.note || '',
     updatedAt: Number(row.updated_at) || 0,
@@ -483,6 +484,12 @@ function merchantInput(body = {}, opts = {}) {
     bizAdminWechat,
     storeQrReady: storeQrReady ? 1 : 0,
     formalOpenChannel: entryType === 'formal_mch' ? formalOpenChannel : '',
+    logo: (() => {
+      const cos = require('./cos')
+      const raw = String(body.logo || body.logoUrl || body.logo_url || '').trim()
+      if (!raw) return ''
+      return (cos.toStoragePath(raw) || raw).slice(0, 512)
+    })(),
     status: body.status === 'off' ? 'off' : 'on',
     note: String(body.note || '').trim().slice(0, 160)
   }
@@ -553,15 +560,15 @@ async function saveMerchant(body = {}, admin) {
   await q(
     `INSERT INTO wx_coupon_merchant
        (sub_mchid, name, stall_name, contact, phone, organization_id, organization_name,
-        entry_type, pay_mode, biz_admin_wechat, store_qr_ready, formal_open_channel,
+        entry_type, pay_mode, biz_admin_wechat, store_qr_ready, formal_open_channel, logo,
         status, note, created_by, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE name=VALUES(name), stall_name=VALUES(stall_name),
        contact=VALUES(contact), phone=VALUES(phone), organization_id=VALUES(organization_id),
        organization_name=VALUES(organization_name),
        entry_type=VALUES(entry_type), pay_mode=VALUES(pay_mode),
        biz_admin_wechat=VALUES(biz_admin_wechat), store_qr_ready=VALUES(store_qr_ready),
-       formal_open_channel=VALUES(formal_open_channel),
+       formal_open_channel=VALUES(formal_open_channel), logo=VALUES(logo),
        status=VALUES(status), note=VALUES(note),
        created_by=IF(created_by=0, VALUES(created_by), created_by),
        updated_at=VALUES(updated_at)`,
@@ -569,6 +576,7 @@ async function saveMerchant(body = {}, admin) {
       input.mchid, input.name, input.stallName, input.contact, input.phone,
       org.id, org.name,
       input.entryType, input.payMode, input.bizAdminWechat, input.storeQrReady, input.formalOpenChannel,
+      input.logo,
       input.status, input.note, createdBy, now
     ]
   )
@@ -2511,10 +2519,32 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
   const storeName = String(merchant.name || merchant.stallName || '店铺收款').trim() || '店铺收款'
   let qrPath = ''
   let warning = ''
+  let scanUrl = ''
   try {
     const wxpayPoster = require('./wxpayPoster')
-    const codeBuf = await wxcode.getWxaCodeUnlimited({ scene, page, envVersion })
-    const posterBuf = await wxpayPoster.composeWxpayPoster(codeBuf, storeName)
+    // 方形码：优先 URL Link；失败则回落 HTTPS 落地页（需在小程序后台配置「扫普通链接二维码」）
+    try {
+      scanUrl = await wxcode.generateUrlLink({
+        path: page,
+        query: `m=${mchid}`,
+        envVersion
+      })
+    } catch (linkErr) {
+      const base = String(origin || process.env.PUBLIC_BASE_URL || 'https://ldd.linyio.com').replace(/\/$/, '')
+      scanUrl = `${base}/r/stall-pay?m=${encodeURIComponent(mchid)}&env=${encodeURIComponent(envVersion)}`
+      warning = ((linkErr && linkErr.message) || 'URL Link 不可用') + '；已用落地链接生成方形码'
+    }
+    let logoBuf = null
+    if (merchant.logo) {
+      try {
+        const storage = cos.toStoragePath(merchant.logo) || merchant.logo
+        const key = cos.normalizeKey(String(storage).replace(/^\/uploads\//, ''))
+        const file = await cos.getObject(key)
+        if (file && file.buffer) logoBuf = Buffer.isBuffer(file.buffer) ? file.buffer : Buffer.from(file.buffer)
+      } catch (_) {}
+    }
+    const codeBuf = await wxpayPoster.makeSquarePayQr(scanUrl, logoBuf)
+    const posterBuf = await wxpayPoster.composeWxpayPoster(codeBuf, storeName, logoBuf)
     const put = await cos.putObject({
       key: `qrcodes/stall_pay_poster_${mchid}_${envVersion}.png`,
       buffer: posterBuf,
@@ -2523,7 +2553,7 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     })
     qrPath = put.path
   } catch (err) {
-    warning = (err && err.message) || '收款海报生成失败'
+    warning = [warning, (err && err.message) || '收款海报生成失败'].filter(Boolean).join('；')
   }
 
   return {
@@ -2532,16 +2562,18 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     merchantName: merchant.name,
     stallName: merchant.stallName,
     storeName,
+    logo: merchant.logo ? cos.resolveDisplayUrl(merchant.logo, origin) : '',
     scene,
     page,
     envVersion,
     envLabel,
-    path: `${page}?scene=${encodeURIComponent(scene)}`,
+    scanUrl,
+    path: `${page}?m=${encodeURIComponent(mchid)}`,
     qrPath: qrPath ? cos.resolveDisplayUrl(qrPath, origin) : '',
     warning,
-    scanMode: 'wechat_scan_miniprogram_jsapi',
+    scanMode: 'wechat_scan_square_qr_urllink',
     tip:
-      `已按微信支付门店码样式生成海报，店名为「${storeName}」。当前为小程序${envLabel}；未发布请用体验版/开发版，扫码微信号须在成员名单中。` +
+      `已生成方形收款海报，店名为「${storeName}」，中心为商户 LOGO（未上传则用默认灰图）。当前为小程序${envLabel}。` +
       '钱进市场收款商户号 ' +
       payMchid +
       '。'
@@ -2549,7 +2581,7 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
 }
 
 /** 小程序收款页：按登记商户号取展示信息（公开只读） */
-async function publicStallPayInfo(mchid) {
+async function publicStallPayInfo(mchid, origin = '') {
   const id = String(mchid || '').trim()
   if (!/^\d{8,20}$/.test(id)) throw fail('商户号无效')
   const rows = await q('SELECT * FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [id])
@@ -2557,11 +2589,33 @@ async function publicStallPayInfo(mchid) {
   const merchant = mapMerchant(rows[0])
   const pay = wxpay.status()
   const payeeName = String(merchant.name || merchant.stallName || '商家').trim() || '商家'
+  const cos = require('./cos')
+  const base = String(origin || process.env.PUBLIC_BASE_URL || 'https://ldd.linyio.com').replace(/\/$/, '')
+  const logo = merchant.logo ? cos.resolveDisplayUrl(merchant.logo, base) : ''
+  // 公开可领券摘要：付款页「优惠」行（未登录也能看到档口可用券面额提示）
+  let discountHint = ''
+  try {
+    const acts = (await listActivities({ status: 'on' })).list.filter((a) => {
+      const stalls = a.stallMchids || []
+      if (!stalls.length) return true
+      return stalls.map(String).indexOf(id) >= 0
+    })
+    const best = acts
+      .filter((a) => String(a.wxStatus || '').toLowerCase() === 'running')
+      .sort((a, b) => Number(b.faceYuan || 0) - Number(a.faceYuan || 0))[0]
+    if (best && Number(best.faceYuan) > 0) {
+      const face = Number(best.faceYuan)
+      const title = String(best.displayTitle || best.name || '现金立减券').replace(/\s+/g, '')
+      discountHint = `${title}${face}元优惠${face}元`
+    }
+  } catch (_) {}
   return {
     stallMchid: merchant.subMchid,
     name: merchant.name,
     stallName: merchant.stallName,
     payeeName,
+    logo,
+    discountHint,
     regionText: merchant.note && /[\u4e00-\u9fa5]{2,}.*区/.test(merchant.note)
       ? String(merchant.note).trim().slice(0, 40)
       : '',

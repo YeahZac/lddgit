@@ -25,14 +25,12 @@ function parseStallMchid(options) {
 function normalizeAmount(raw) {
   let s = String(raw || '')
   if (!s) return ''
-  // 只保留数字和第一个小数点，最多两位小数
   s = s.replace(/[^\d.]/g, '')
   const firstDot = s.indexOf('.')
   if (firstDot >= 0) {
     s = s.slice(0, firstDot + 1) + s.slice(firstDot + 1).replace(/\./g, '')
   }
   if (s.startsWith('.')) s = `0${s}`
-  // 去掉多余前导零：01 -> 1，但 0.x 保留
   if (/^0\d/.test(s)) s = s.replace(/^0+/, '') || '0'
   const parts = s.split('.')
   if (parts[1] != null) s = `${parts[0]}.${parts[1].slice(0, 2)}`
@@ -45,12 +43,34 @@ function canPayAmount(amount) {
   return Number.isFinite(n) && n >= 0.01 && n <= 5000
 }
 
+function pickDiscountText(mineList, fallbackHint) {
+  const list = Array.isArray(mineList) ? mineList : []
+  const now = Date.now()
+  const usable = list
+    .filter((item) => {
+      const exp = Number(item.expireTime) || 0
+      if (exp > 0 && exp < now) return false
+      return Number(item.faceYuan) > 0
+    })
+    .sort((a, b) => Number(b.faceYuan || 0) - Number(a.faceYuan || 0))
+  const best = usable[0]
+  if (best) {
+    const face = Number(best.faceYuan)
+    const name = String(best.name || '现金立减券').replace(/\s+/g, '') || '现金立减券'
+    return `${name}${face}元优惠${face}元`
+  }
+  return String(fallbackHint || '').trim()
+}
+
 Page({
   data: {
     stallMchid: '',
     payeeName: '商家',
     stallName: '',
     regionText: '',
+    avatarUrl: '',
+    discountText: '',
+    discountHint: '',
     amount: '',
     note: '',
     noteEditing: false,
@@ -81,15 +101,32 @@ Page({
     try {
       const data = take(await remote.invoke(`/api/public/stall-pay?mchid=${encodeURIComponent(stallMchid)}`, 'GET'))
       const payeeName = String(data.payeeName || data.name || data.stallName || '商家').trim() || '商家'
+      const discountHint = String(data.discountHint || '').trim()
       this.setData({
         payeeName,
         stallName: data.stallName || '',
         regionText: data.regionText || '',
+        avatarUrl: data.logo || '',
+        discountHint,
+        discountText: discountHint,
         loadError: data.payReady === false ? '收款能力未就绪，请稍后再试' : ''
       })
       wx.setNavigationBarTitle({ title: '付款' })
+      this.refreshMineDiscount(discountHint)
     } catch (err) {
       this.setData({ loadError: (err && err.message) || '加载档口信息失败' })
+    }
+  },
+
+  async refreshMineDiscount(fallbackHint) {
+    try {
+      const login = await remote.ensureLogin()
+      if (!login || !login.ok) return
+      const mine = take(await remote.invoke('/api/wx-coupons/mine', 'GET'))
+      const text = pickDiscountText(mine.list || mine, fallbackHint || this.data.discountHint)
+      if (text) this.setData({ discountText: text })
+    } catch (_) {
+      /* 未登录则保留公开优惠提示 */
     }
   },
 
@@ -138,13 +175,12 @@ Page({
     this.setData({ noteEditing: false })
   },
 
-  onSettingsTap() {
-    wx.showToast({ title: '收款设置由商家配置', icon: 'none' })
+  onDiscountTap() {
+    wx.navigateTo({ url: '/pages/wx-coupon/wx-coupon' })
   },
 
   async onPay() {
     if (this.data.busy || !this.data.canPay) return
-    const amountYuan = Number(this.data.amount)
     if (!canPayAmount(this.data.amount)) {
       wx.showToast({ title: '请输入有效金额', icon: 'none' })
       return
@@ -157,7 +193,7 @@ Page({
       }
       const payload = {
         stallMchid: this.data.stallMchid,
-        amountYuan
+        amountYuan: Number(this.data.amount)
       }
       if (this.data.note) payload.note = this.data.note
       const data = take(await remote.invoke('/api/pay/jsapi', 'POST', payload))

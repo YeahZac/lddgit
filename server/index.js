@@ -160,7 +160,38 @@ async function handleConsole(req, res, url) {
   if (req.method === 'GET' && url.startsWith('/api/public/stall-pay')) {
     const u = new URL(req.url, 'http://localhost')
     const mchid = u.searchParams.get('mchid') || u.searchParams.get('m') || ''
-    send(res, 200, { code: 0, data: await wxCoupons.publicStallPayInfo(mchid) })
+    send(res, 200, { code: 0, data: await wxCoupons.publicStallPayInfo(mchid, requestOrigin(req)) })
+    return true
+  }
+  // 方形收款码落地页：扫 HTTPS 链接 → 引导打开小程序付款页（需后台配置「扫普通链接二维码打开小程序」更佳）
+  if (req.method === 'GET' && (url === '/r/stall-pay' || url.startsWith('/r/stall-pay?'))) {
+    const u = new URL(req.url, 'http://localhost')
+    const mchid = String(u.searchParams.get('m') || u.searchParams.get('mchid') || '').trim()
+    const env = String(u.searchParams.get('env') || 'release').trim()
+    const pathQuery = `pages/stall-pay/stall-pay?m=${encodeURIComponent(mchid)}`
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>打开乐多多付款</title>
+<style>body{font-family:-apple-system,sans-serif;background:#07C160;color:#fff;margin:0;padding:48px 24px;text-align:center}
+h1{font-size:22px;font-weight:600}p{opacity:.9;line-height:1.6}.btn{display:inline-block;margin-top:24px;padding:12px 28px;background:#fff;color:#07C160;border-radius:8px;text-decoration:none;font-weight:600}</style>
+</head><body>
+<h1>推荐使用微信支付</h1>
+<p>请使用微信扫一扫打开本链接。<br/>若已在微信内打开，请点击下方进入付款。</p>
+<a class="btn" href="weixin://dl/business/?path=${encodeURIComponent(pathQuery)}">打开付款页</a>
+<script>
+(function(){
+  var m=${JSON.stringify(mchid)};
+  if(!m){document.querySelector('p').textContent='收款码无效';return;}
+  var q='m='+encodeURIComponent(m);
+  // 微信内：尝试 URL Scheme；外：提示用微信打开
+  var ua=navigator.userAgent||'';
+  if(/MicroMessenger/i.test(ua)){
+    // 依赖公众平台「扫普通链接二维码打开小程序」时，此页可被直接替换为小程序；否则提示用户
+  }
+})();
+</script>
+</body></html>`
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+    res.end(html)
     return true
   }
   if (req.method === 'GET' && url === '/api/media') {

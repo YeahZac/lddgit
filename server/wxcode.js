@@ -109,4 +109,33 @@ async function getWxaCodeUnlimited({ scene, page, envVersion = '' } = {}) {
   return raw.buffer
 }
 
-module.exports = { getWxaCodeUnlimited, getAccessToken, APPID, requestRaw }
+/**
+ * 生成小程序 URL Link，可做成方形二维码供微信扫一扫打开指定页。
+ * @see https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/qrcode-link/url-link/generateUrlLink.html
+ */
+async function generateUrlLink({ path, query = '', envVersion = 'release', expireDays = 30 } = {}) {
+  const token = await getAccessToken()
+  const rawEnv = String(envVersion || 'release').trim().toLowerCase()
+  const env = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'release'
+  const body = {
+    path: String(path || 'pages/home/home').replace(/^\//, ''),
+    query: String(query || '').replace(/^\?/, ''),
+    expire_type: 1,
+    expire_interval: Math.min(30, Math.max(1, Number(expireDays) || 30)),
+    env_version: env
+  }
+  const url = `${WX_OPEN_API_HOST}/wxa/generate_urllink?access_token=${encodeURIComponent(token)}`
+  const raw = await requestRaw(url, { method: 'POST', body, timeoutMs: 12000 })
+  let data = {}
+  try {
+    data = JSON.parse(raw.buffer.toString('utf8') || '{}')
+  } catch (_) {}
+  if (!data.url_link) {
+    throw new Error(
+      `生成 URL Link 失败: ${data.errcode ? `[${data.errcode}] ${data.errmsg || ''}` : JSON.stringify(data)}`
+    )
+  }
+  return String(data.url_link)
+}
+
+module.exports = { getWxaCodeUnlimited, generateUrlLink, getAccessToken, APPID, requestRaw }

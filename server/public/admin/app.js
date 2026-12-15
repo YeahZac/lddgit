@@ -2839,6 +2839,16 @@
               <option value="other" ${cur.formalOpenChannel === 'other' ? 'selected' : ''}>其他</option>
             </select>
           </div>
+          <label>商户 LOGO（选填）</label>
+          <p class="hint" style="margin:0 0 8px">用于收款海报二维码中心与付款页头像；不上传则用灰色默认图。</p>
+          <div class="img-cell" style="margin-bottom:12px">
+            ${cur.logo ? `<img class="thumb" id="bmLogoPreview" src="${field(displayImage(cur.logo))}" />` : '<div class="img-empty" id="bmLogoPreview">无</div>'}
+            <div class="img-actions">
+              <button class="ghost" type="button" id="bmLogoUpload">上传</button>
+              <button class="danger" type="button" id="bmLogoClear" ${cur.logo ? '' : 'disabled'}>清除</button>
+            </div>
+            <input type="hidden" id="bmLogo" value="${field(cur.logo || '')}" />
+          </div>
           <label>联系人</label><input id="bmContact" class="field" value="${field(cur.contact)}" placeholder="选填" />
           <label>手机号</label><input id="bmPhone" class="field" value="${field(cur.phone)}" placeholder="选填，填则须11位" />
           <label>状态</label><select id="bmStatus" class="field"><option value="on" ${cur.status==='off'?'':'selected'}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select>
@@ -2862,6 +2872,45 @@
       }
       if (entryEl) entryEl.addEventListener('change', syncEntryFields)
       syncEntryFields()
+      const logoUpload = document.getElementById('bmLogoUpload')
+      const logoClear = document.getElementById('bmLogoClear')
+      if (logoUpload) {
+        logoUpload.addEventListener('click', () => {
+          uploadImage('merchants').then((data) => {
+            const saved = toStoragePath(data.path || data.url || '') || (data.path || data.url || '')
+            const hidden = document.getElementById('bmLogo')
+            if (hidden) hidden.value = saved
+            const preview = document.getElementById('bmLogoPreview')
+            const src = displayImage(saved)
+            if (preview && src) {
+              if (preview.tagName === 'IMG') preview.src = src
+              else {
+                const img = document.createElement('img')
+                img.className = 'thumb'
+                img.id = 'bmLogoPreview'
+                img.src = src
+                preview.replaceWith(img)
+              }
+            }
+            if (logoClear) logoClear.disabled = !saved
+          }).catch((e) => setFormErr((e && e.message) || '上传失败'))
+        })
+      }
+      if (logoClear) {
+        logoClear.addEventListener('click', () => {
+          const hidden = document.getElementById('bmLogo')
+          if (hidden) hidden.value = ''
+          const preview = document.getElementById('bmLogoPreview')
+          if (preview) {
+            const empty = document.createElement('div')
+            empty.className = 'img-empty'
+            empty.id = 'bmLogoPreview'
+            empty.textContent = '无'
+            preview.replaceWith(empty)
+          }
+          logoClear.disabled = true
+        })
+      }
       return
     }
     if (t.id === 'submitBendMch' || (t.closest && t.closest('#submitBendMch'))) {
@@ -2924,6 +2973,7 @@
         bizAdminWechat: ((document.getElementById('bmBizWechat') || {}).value || ''),
         storeQrReady,
         formalOpenChannel: ((document.getElementById('bmFormalChannel') || {}).value || 'merchant_assistant'),
+        logo: ((document.getElementById('bmLogo') || {}).value || ''),
         status: (document.getElementById('bmStatus') || {}).value || 'on',
         note: (document.getElementById('bmNote') || {}).value || '',
         confirmMerchantReady: true

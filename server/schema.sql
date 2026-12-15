@@ -470,6 +470,7 @@ CREATE TABLE IF NOT EXISTS wx_coupon_merchant (
   biz_admin_wechat VARCHAR(40) NOT NULL DEFAULT '',
   store_qr_ready TINYINT NOT NULL DEFAULT 0,
   formal_open_channel VARCHAR(32) NOT NULL DEFAULT 'merchant_assistant',
+  logo VARCHAR(512) NOT NULL DEFAULT '',
   status VARCHAR(16) NOT NULL DEFAULT 'on',
   note VARCHAR(160) NOT NULL DEFAULT '',
   created_by BIGINT NOT NULL DEFAULT 0,

@@ -73,6 +73,14 @@
   justify-content: center;
   flex-shrink: 0;
   position: relative;
+  overflow: visible;
+}
+
+.avatar-img {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  display: block;
 }
 
 .avatar-check {
@@ -178,56 +186,69 @@
   color: #333;
 }
 
-.settings-bar {
+.promo-card {
   margin: 24rpx 24rpx 0;
-  padding: 26rpx 28rpx;
-  background: #eaf8ef;
+  padding: 8rpx 28rpx;
+  background: #fff;
   border-radius: 16rpx;
+}
+
+.promo-row {
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+  min-height: 88rpx;
 }
 
-.settings-left,
-.settings-right {
+.promo-payway {
+  border-top: 1rpx solid #f0f0f0;
+}
+
+.promo-label {
+  font-size: 28rpx;
+  color: #8c8c8c;
+  flex-shrink: 0;
+}
+
+.promo-right {
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  flex: 1;
+  margin-left: 24rpx;
 }
 
-.gear {
-  width: 36rpx;
-  height: 36rpx;
-  margin-right: 12rpx;
-  border-radius: 50%;
-  background: #07c160;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.promo-value {
+  font-size: 28rpx;
+  color: #fa9d3b;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.gear-icon {
-  color: #fff;
-  font-size: 22rpx;
+.promo-chev {
+  margin-left: 8rpx;
+  font-size: 32rpx;
+  color: #fa9d3b;
   line-height: 1;
 }
 
-.settings-title {
-  font-size: 28rpx;
-  color: #1a1a1a;
-  font-weight: 500;
-}
-
-.settings-desc {
-  font-size: 24rpx;
+.promo-right.muted .promo-pay-text,
+.promo-right.muted .promo-chev-down {
   color: #8c8c8c;
 }
 
-.chev {
-  margin-left: 8rpx;
-  font-size: 32rpx;
-  color: #b0b0b0;
+.promo-pay-text {
+  font-size: 28rpx;
+}
+
+.promo-chev-down {
+  margin-left: 6rpx;
+  font-size: 24rpx;
   line-height: 1;
 }
 
