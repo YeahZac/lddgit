@@ -217,7 +217,7 @@ async function listActivities(query = {}, admin) {
     params.push(orgFilter)
   }
   const rows = await q(
-    `SELECT * FROM wx_coupon_activity WHERE ${where.join(' AND ')} ORDER BY sort_order ASC, updated_at DESC LIMIT 200`,
+    `SELECT * FROM wx_coupon_activity WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT 200`,
     params
   )
   const list = rows.map(mapActivity)
@@ -2703,6 +2703,12 @@ async function createStocks(body = {}, admin) {
           faceYuan: tier.faceYuan != null ? tier.faceYuan : tier.face_yuan,
           thresholdYuan: tier.thresholdYuan != null ? tier.thresholdYuan : tier.threshold_yuan,
           maxCoupons: tier.maxCoupons != null ? tier.maxCoupons : tier.max_coupons,
+          perUserLimit:
+            tier.perUserLimit != null
+              ? tier.perUserLimit
+              : tier.per_user_limit != null
+                ? tier.per_user_limit
+                : body.perUserLimit,
           displayTitle: tier.displayTitle || tier.stockName || tier.name,
           tiers: undefined
         }),

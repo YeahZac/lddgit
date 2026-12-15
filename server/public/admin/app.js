@@ -1115,6 +1115,14 @@
       else if (endAt && now > endAt) winHint = '<div class="hint" style="color:#b91c1c">已过期</div>'
       return `<div class="hint">起 ${fmtTime(beginAt)}</div><div class="hint">止 ${fmtTime(endAt)}</div>${winHint}`
     }
+    /** 列表用紧凑一行：起止各占一行，避免领取+可用叠在同列撑高 */
+    const timeRangeCompact = (beginAt, endAt) => {
+      const now = Date.now()
+      let mark = ''
+      if (beginAt && now < beginAt) mark = ' <span style="color:#b45309">未开始</span>'
+      else if (endAt && now > endAt) mark = ' <span style="color:#b91c1c">已过期</span>'
+      return `<div class="hint" style="white-space:nowrap">${fmtTime(beginAt) || '—'} ~</div><div class="hint" style="white-space:nowrap">${fmtTime(endAt) || '—'}${mark}</div>`
+    }
     const stockRows = (board.byStock || []).map((item) => `
       <tr>
         <td>${field(item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
@@ -1143,8 +1151,8 @@
       if (eff === 'off' || item.status === 'off') return '<span class="tag">停用</span>'
       return '<span class="tag ok">启用</span>'
     }
-    wxActCacheList = acts.list || []
-    const actRows = (acts.list || []).map((item) => {
+    wxActCacheList = (acts.list || []).slice().sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+    const actRows = wxActCacheList.map((item) => {
       const wxSt = String(item.wxStatus || '').toLowerCase()
       const expired = item.window === 'ended' || item.statusEffective === 'expired'
       const needActivate =
@@ -1156,13 +1164,11 @@
       return `
       <tr>
         <td>${field(item.displayTitle || item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
-        <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
+        <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div><div class="hint">每人 ${Math.max(1, Number(item.perUserLimit) || 1)} 张</div></td>
         <td>${shelfStatusHtml(item)}</td>
         <td>${wxStatusHtml(item)}</td>
-        <td>
-          <div class="hint"><strong>领取</strong></div>${availCell(claimBeginAt, claimEndAt)}
-          <div class="hint" style="margin-top:6px"><strong>支付可用</strong></div>${availCell(beginAt, endAt)}
-        </td>
+        <td>${timeRangeCompact(claimBeginAt, claimEndAt)}</td>
+        <td>${timeRangeCompact(beginAt, endAt)}</td>
         <td><div class="hint">${fmtTime(item.createdAt)}</div></td>
         <td>
           ¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${(((item.boundConsumedCent != null ? item.boundConsumedCent : item.consumedCent) || 0) / 100).toFixed(2)}
@@ -1175,7 +1181,6 @@
             ? `<button class="primary" type="button" data-wx-act-activate="${field(item.id)}">激活投放</button>`
             : ''}
           <button class="ghost" type="button" data-wx-act-qr="${field(item.id)}">领取码</button>
-          <button class="ghost" type="button" data-wx-act-diagnose="${field(item.id)}">核销自查</button>
           ${expired
             ? ''
             : `<button class="ghost" type="button" data-wx-act-toggle="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">${item.status === 'off' ? '启用' : '停用'}</button>`}
@@ -1251,13 +1256,13 @@
           <button class="ghost" type="button" id="wxSyncStocks">同步微信状态</button>
         </div>
         <p class="hint" style="margin:0 0 10px">创建后先写入列表并后台激活，弹窗不必久等。API 建的代金券通常<strong>不会</strong>出现在商户平台「管理代金券」里，请点「同步微信状态」用接口核对批次号（如 ${field(((acts.list || [])[0] && (acts.list || [])[0].stockId) || '—')}）。</p>
-        <p class="hint" style="margin:0 0 10px"><strong>核销说明</strong>：用户领券后到<strong>本活动绑定档口</strong>扫收款码付款才会自动抵扣。「已核销」只统计这些绑定商户上的优惠金额；已领取未核销会占用预留，释放时不会全额退回。付款不出现券时点「核销自查」。</p>
+        <p class="hint" style="margin:0 0 10px"><strong>核销说明</strong>：用户领券后到<strong>本活动绑定档口</strong>扫收款码付款才会自动抵扣。「已核销」只统计这些绑定商户上的优惠金额；已领取未核销会占用预留，释放时不会全额退回。</p>
         <div id="wxSyncResult" class="hint" style="margin:0 0 10px"></div>
         <div class="table-card">
           <div class="table-head"><h2>优惠券活动</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>领取 / 支付可用</th><th>创建时间</th><th>预留 / 已核销（本档口）</th><th></th></tr></thead>
-            <tbody>${actRows || '<tr><td colspan="8">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>领取时间</th><th>支付可用</th><th>创建时间</th><th>预留 / 已核销（本档口）</th><th></th></tr></thead>
+            <tbody>${actRows || '<tr><td colspan="9">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
           </table>
         </div>
         <template id="wxOrgOptions">${orgOptions}</template>
@@ -2368,29 +2373,6 @@
         .catch((e) => setFormErr(e.message))
       return
     }
-    if (t.dataset.wxActDiagnose) {
-      setFormErr('正在核对微信批次可用商户…')
-      api('/api/admin/wx-coupons/diagnose?id=' + encodeURIComponent(t.dataset.wxActDiagnose))
-        .then((data) => {
-          const local = (data.localMerchants || []).map((m) => `<code>${field(m)}</code>`).join('、') || '无'
-          const wxm = (data.wxMerchants || []).map((m) => `<code>${field(m)}</code>`).join('、') || '无 / 未查到'
-          const miss = (data.missingOnWx || []).map((m) => `<code>${field(m)}</code>`).join('、') || '无'
-          const tips = (data.tips || []).map((line) => `<li>${field(line)}</li>`).join('')
-          openDrawer(`<div class="drawer"><header><h2>核销自查</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
-            <div class="body">
-              <p><strong>${field(data.stockId || '')}</strong> · 满 ${field(data.thresholdYuan)} 减 ${field(data.faceYuan)} · 微信状态 ${field(data.wxStatus || '—')}</p>
-              <p class="hint">${field(data.note || '支付时本服务不调钱包；抵扣由微信按可用商户名单自动匹配。')}</p>
-              <p class="hint">本地可核销商户：${local}</p>
-              <p class="hint">微信批次可用商户（以这项为准）：${wxm}</p>
-              <p class="hint">本地有但微信缺失：${miss}</p>
-              ${data.wxError ? `<div class="err">${field(data.wxError)}</div>` : ''}
-              <ol style="margin:12px 0;padding-left:18px;line-height:1.6">${tips}</ol>
-            </div></div>`)
-          setFormErr('')
-        })
-        .catch((e) => setFormErr(e.message || '自查失败'))
-      return
-    }
     if (t.dataset.wxActActivate) {
       const btn = t
       btn.disabled = true
@@ -2476,7 +2458,7 @@
         const avail = Number(w.availableYuan || 0)
         const frozen = Number(w.frozenYuan || 0)
         const defaultTierName = (faceYuan) => `现金立减券${Number(faceYuan) || 3}元`
-        const tierRow = (face, th, max, name) => `
+        const tierRow = (face, th, max, name, perUser) => `
           <div class="cs-tier grid-2" style="margin-top:8px;padding:10px;border:1px solid var(--color-line);border-radius:8px;position:relative">
             <div style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center">
               <strong>档位</strong>
@@ -2489,6 +2471,8 @@
             <div><label>名称 <em>*</em></label><input class="field cs-tier-name" placeholder="现金立减券3元" maxlength="20" value="${field(name || '')}" /></div>
             <div><label>发放张数 <em>*</em></label><input class="field cs-tier-max" type="number" min="1" value="${max}" />
               <span class="hint">测试期本后台允许 ≥1；微信官方文档仍写最少 5，过低可能被微信拒收</span></div>
+            <div><label>每人可领 <em>*</em></label><input class="field cs-tier-per" type="number" min="1" max="60" value="${perUser != null ? perUser : 1}" />
+              <span class="hint">该档每人最多领几张，默认 1</span></div>
           </div>`
         openModal(`<div class="modal wide"><header><h2>创建优惠券活动</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
           <div class="body">
@@ -2508,7 +2492,6 @@
                 <span class="hint">微信 available_begin；未到点已领券也不可核销</span></div>
               <div><label>支付可用结束 <em>*</em></label><input id="csEnd" class="field" type="datetime-local" value="${local(end)}" />
                 <span class="hint">微信 available_end；过期不可用（最长 90 天）</span></div>
-              <div><label>每人可领 <em>*</em></label><input id="csPer" class="field" type="number" value="1" min="1" max="60" /></div>
               <div><label>发放状态 <em>*</em></label>
                 <select id="csStatus" class="field">
                   <option value="on" selected>启用（可领取发放）</option>
@@ -2517,10 +2500,10 @@
               </div>
             </div>
             <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
-              <label style="margin:0">优惠档位 <em>*</em>（共用上方时间；可多档不同面额/门槛）</label>
+              <label style="margin:0">优惠档位 <em>*</em>（共用上方时间；可多档不同面额/门槛/每人可领）</label>
               <button class="ghost" type="button" id="csAddTier">添加档位</button>
             </div>
-            <div id="csTiers">${tierRow(3, 4, 100, defaultTierName(3))}</div>
+            <div id="csTiers">${tierRow(3, 4, 100, defaultTierName(3), 1)}</div>
             <label style="margin-top:12px">使用说明 <em>*</em></label><textarea id="csDesc" class="field" rows="2">到已登记档口扫微信支付商家收款码付款时自动抵扣；订单须满门槛，每笔仅用 1 张；无需在收银台手动选券。</textarea>
             <label>小程序展示说明</label><input id="csHint" class="field" value="扫档口商家收款码付款自动抵扣；满门槛、每笔 1 张" />
             <label style="margin-top:12px">可核销商户 <em>*</em>（最多50）</label>
@@ -2596,7 +2579,7 @@
             if (!host) return
             const n = host.querySelectorAll('.cs-tier').length + 1
             const face = n === 2 ? 5 : n === 3 ? 8 : 3
-            host.insertAdjacentHTML('beforeend', tierRow(face, face + 1, 100, defaultTierName(face)))
+            host.insertAdjacentHTML('beforeend', tierRow(face, face + 1, 100, defaultTierName(face), 1))
             bindTierInputs(host.lastElementChild)
             syncBudget()
           })
@@ -2650,7 +2633,6 @@
       const claimEndEl = document.getElementById('csClaimEnd')
       const beginEl = document.getElementById('csBegin')
       const endEl = document.getElementById('csEnd')
-      const perEl = document.getElementById('csPer')
       const descEl = document.getElementById('csDesc')
       const statusEl = document.getElementById('csStatus')
       const csOrg = document.getElementById('csOrg')
@@ -2691,11 +2673,13 @@
         const faceEl = row.querySelector('.cs-tier-face')
         const thEl = row.querySelector('.cs-tier-th')
         const maxEl = row.querySelector('.cs-tier-max')
-        ;[nameEl, faceEl, thEl, maxEl].forEach((el) => markInvalid(el, false))
+        const perEl = row.querySelector('.cs-tier-per')
+        ;[nameEl, faceEl, thEl, maxEl, perEl].forEach((el) => markInvalid(el, false))
         const stockName = String((nameEl && nameEl.value) || '').trim()
         const faceYuan = Number(faceEl && faceEl.value)
         const thresholdYuan = Number(thEl && thEl.value)
         const maxCoupons = Number(maxEl && maxEl.value)
+        const perUserLimit = Number(perEl && perEl.value)
         if (!stockName) {
           markInvalid(nameEl, true)
           setFormErr(`第 ${i + 1} 档请填写名称`)
@@ -2721,8 +2705,18 @@
           setFormErr(`第 ${i + 1} 档发放张数至少 1 张`)
           return
         }
+        if (!Number.isFinite(perUserLimit) || perUserLimit < 1 || perUserLimit > 60) {
+          markInvalid(perEl, true)
+          setFormErr(`第 ${i + 1} 档每人可领须为 1～60`)
+          return
+        }
+        if (perUserLimit > maxCoupons) {
+          markInvalid(perEl, true)
+          setFormErr(`第 ${i + 1} 档每人可领不能超过发放张数`)
+          return
+        }
         costYuan += faceYuan * maxCoupons
-        tiers.push({ stockName, faceYuan, thresholdYuan, maxCoupons })
+        tiers.push({ stockName, faceYuan, thresholdYuan, maxCoupons, perUserLimit })
       }
       if (!tiers.length) {
         setFormErr('请至少添加一个档位')
@@ -2776,7 +2770,6 @@
             claimEnd: claimEndEl.value,
             availableBegin: beginEl.value,
             availableEnd: endEl.value,
-            perUserLimit: Number((perEl && perEl.value) || 1),
             description: descEl.value,
             displayHint: (document.getElementById('csHint') || {}).value || '',
             jumpTarget: 'PAYMENT_CODE',
