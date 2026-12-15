@@ -79,6 +79,7 @@ Page({
     pickedFace: '',
     pickedId: '',
     outRequestNo: '',
+    preparingAll: false,
     closedReason: '',
     mine: [],
     mineClaimed: [],
@@ -307,13 +308,22 @@ Page({
             : (tiers.find((t) => t.reason) || {}).reason || '暂不可领'
 
       const canShowPlugin = !!(offer.open && offer.pluginReady && drawable.length)
+      const tiersWithSend = (tiers || []).map((row) =>
+        Object.assign({}, row, {
+          sendReady: false,
+          send_coupon_params: [],
+          sign: '',
+          send_coupon_merchant: '',
+          outRequestNo: ''
+        })
+      )
       this.setData({
         title: focusTier
           ? focusTier.displayTitle || focusTier.name || '领取优惠券'
           : offer.title || '领取优惠券',
         hint: offer.hint || '',
         ymd: offer.ymd || '',
-        tiers,
+        tiers: tiersWithSend,
         focusTier,
         open: !!offer.open && drawable.length > 0,
         pluginReady: !!offer.pluginReady,
@@ -326,6 +336,7 @@ Page({
         pickedFace: '',
         pickedId: '',
         outRequestNo: '',
+        preparingAll: !!canShowPlugin,
         closedReason,
         mine: mineScoped,
         mineClaimed,
@@ -333,12 +344,9 @@ Page({
         claimStep: 'idle',
         activityId
       })
-      // 进页预准备：票券直接挂 send-coupon，一点即出「领取到卡包」
+      // 每张可领券都预签发并挂上 send-coupon，避免「先点一次准备、再点一次才弹窗」
       if (canShowPlugin) {
-        const target = focusTier || drawable[0]
-        if (target && target.id) {
-          await this.prepareForTier(target.id, { silent: true })
-        }
+        await this.prepareAllDrawable(drawable.map((t) => t.id).filter(Boolean))
       }
     } catch (err) {
       const msg = (err && err.message) || '加载失败'
@@ -370,6 +378,10 @@ Page({
       wx.showToast({ title: this.data.payHint || '发券能力暂未就绪', icon: 'none' })
       return
     }
+    if (this.data.preparingAll) {
+      wx.showToast({ title: '领券准备中，请稍候再点', icon: 'none' })
+      return
+    }
     this.prepare(event)
   },
 
@@ -381,13 +393,55 @@ Page({
     }
     const activityId =
       (fromTier && fromTier.id) || this._activityId || (this.data.focusTier && this.data.focusTier.id) || ''
-    await this.prepareForTier(activityId, { silent: false })
+    const ok = await this.prepareForTier(activityId, { silent: false })
+    if (ok) {
+      wx.showToast({ title: '请再点一下票券领取', icon: 'none' })
+    }
+  },
+
+  patchTierSend(activityId, patch) {
+    const id = String(activityId || '')
+    if (!id) return
+    const tiers = (this.data.tiers || []).map((row) => {
+      if (String(row.id) !== id) return row
+      return Object.assign({}, row, patch)
+    })
+    const readyCount = tiers.filter((row) => row.sendReady).length
+    this.setData({
+      tiers,
+      readyToSend: readyCount > 0,
+      claimStep: readyCount > 0 ? 'ready' : 'idle',
+      pickedId: id,
+      pickedFace: (patch && patch.pickedFace) || this.data.pickedFace,
+      outRequestNo: (patch && patch.outRequestNo) || this.data.outRequestNo,
+      send_coupon_params: (patch && patch.send_coupon_params) || this.data.send_coupon_params,
+      sign: (patch && patch.sign) || this.data.sign,
+      send_coupon_merchant: (patch && patch.send_coupon_merchant) || this.data.send_coupon_merchant
+    })
+  },
+
+  async prepareAllDrawable(ids) {
+    const list = (ids || []).filter(Boolean)
+    if (!list.length) {
+      this.setData({ preparingAll: false })
+      return
+    }
+    this.setData({ preparingAll: true })
+    try {
+      // 串行准备，复用服务端 PENDING，避免并发抢同一批次签名
+      for (let i = 0; i < list.length; i += 1) {
+        await this.prepareForTier(list[i], { silent: true, keepBusy: true })
+      }
+    } finally {
+      this.setData({ preparingAll: false, busy: false })
+    }
   },
 
   async prepareForTier(activityId, opts) {
-    if (this.data.busy) return false
     const silent = !!(opts && opts.silent)
-    this.setData({ busy: true })
+    const keepBusy = !!(opts && opts.keepBusy)
+    if (this.data.busy && !keepBusy) return false
+    if (!keepBusy) this.setData({ busy: true })
     try {
       const ok = await this.ensureUserLogin()
       if (!ok) {
@@ -398,21 +452,27 @@ Page({
       if (activityId) payload.activityId = activityId
       const data = take(await remote.invoke('/api/wx-coupons/prepare', 'POST', payload))
       if (!data.ok) {
+        this.patchTierSend(activityId, {
+          sendReady: false,
+          send_coupon_params: [],
+          sign: '',
+          send_coupon_merchant: '',
+          outRequestNo: ''
+        })
         if (!silent) {
           wx.showToast({ title: data.message || '暂不可领', icon: 'none' })
           await this.reload()
         }
         return false
       }
-      this.setData({
-        readyToSend: true,
-        claimStep: 'ready',
+      const tierId = activityId || (data.activity && data.activity.id) || ''
+      this.patchTierSend(tierId, {
+        sendReady: true,
         send_coupon_params: data.send_coupon_params || [],
         sign: data.sign || '',
         send_coupon_merchant: data.send_coupon_merchant || '',
-        pickedFace: (data.activity && data.activity.faceYuan) || '',
-        pickedId: activityId || (data.activity && data.activity.id) || '',
-        outRequestNo: data.outRequestNo || ''
+        outRequestNo: data.outRequestNo || '',
+        pickedFace: (data.activity && data.activity.faceYuan) || ''
       })
       return true
     } catch (err) {
@@ -421,13 +481,26 @@ Page({
       if (!silent) wx.showToast({ title: msg, icon: 'none' })
       return false
     } finally {
-      this.setData({ busy: false })
+      if (!keepBusy) this.setData({ busy: false })
     }
   },
 
-  resetClaimReady() {
+  clearTierSend(activityId) {
+    const id = String(activityId || '')
+    const tiers = (this.data.tiers || []).map((row) => {
+      if (id && String(row.id) !== id) return row
+      if (!id && !row.sendReady) return row
+      return Object.assign({}, row, {
+        sendReady: false,
+        send_coupon_params: [],
+        sign: '',
+        send_coupon_merchant: '',
+        outRequestNo: ''
+      })
+    })
     this.setData({
-      readyToSend: false,
+      tiers,
+      readyToSend: tiers.some((row) => row.sendReady),
       claimStep: 'idle',
       pickedId: '',
       send_coupon_params: [],
@@ -435,6 +508,10 @@ Page({
       send_coupon_merchant: '',
       outRequestNo: ''
     })
+  },
+
+  resetClaimReady(activityId) {
+    this.clearTierSend(activityId)
   },
 
   isSendCancelled(detail, results) {
@@ -492,18 +569,32 @@ Page({
     }
   },
 
+  resolveSendContext(event, results) {
+    const ds = (event && event.currentTarget && event.currentTarget.dataset) || {}
+    const fromResult = results
+      .map((item) => String(item.out_request_no || item.outRequestNo || '').trim())
+      .find(Boolean)
+    const outRequestNo = String(ds.out || fromResult || this.data.outRequestNo || '').trim()
+    let activityId = String(ds.id || '').trim()
+    if (!activityId && outRequestNo) {
+      const hit = (this.data.tiers || []).find((row) => String(row.outRequestNo || '') === outRequestNo)
+      if (hit) activityId = String(hit.id || '')
+    }
+    if (!activityId) activityId = String(this.data.pickedId || this._activityId || '').trim()
+    return { activityId, outRequestNo }
+  },
+
   async onSendCoupon(event) {
     const detail = (event && event.detail) || {}
     const results = [].concat(detail.send_coupon_result || [])
-    console.log('[wx-coupon] sendcoupon', detail)
+    const ctx = this.resolveSendContext(event, results)
+    console.log('[wx-coupon] sendcoupon', detail, ctx)
 
-    // 用户取消领券：静默恢复，下次可再点同一张券领取
+    // 用户取消领券：卸掉该张 send-coupon 再静默重签，保持一点即弹
     if (this.isSendCancelled(detail, results)) {
-      this.resetClaimReady()
-      const id = this._activityId || (this.data.focusTier && this.data.focusTier.id) || ''
-      if (id || (this.data.tiers && this.data.tiers[0])) {
-        const tierId = id || this.data.tiers[0].id
-        setTimeout(() => this.prepareForTier(tierId, { silent: true }), 200)
+      this.resetClaimReady(ctx.activityId)
+      if (ctx.activityId) {
+        setTimeout(() => this.prepareForTier(ctx.activityId, { silent: true }), 200)
       }
       return
     }
@@ -517,7 +608,7 @@ Page({
     let serverMsg = ''
     try {
       const conf = await remote.invoke('/api/wx-coupons/confirm', 'POST', {
-        outRequestNo: this.data.outRequestNo,
+        outRequestNo: ctx.outRequestNo,
         detail,
         send_coupon_result: results
       })
@@ -546,7 +637,7 @@ Page({
         confirmText: '知道了'
       })
     }
-    this.resetClaimReady()
+    this.resetClaimReady(ctx.activityId)
     this.reload()
   },
 

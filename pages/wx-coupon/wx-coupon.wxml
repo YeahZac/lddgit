@@ -27,14 +27,16 @@
 
     <view class="ticket-list" wx:if="{{tiers.length}}">
       <block wx:for="{{tiers}}" wx:key="id">
-        <!-- 已准备发券：整张票券作为官方领券组件入口，不再另起红色大按钮 -->
+        <!-- 进页已预签发：整张票券即官方 send-coupon，点一次弹出「领取到卡包」 -->
         <send-coupon
-          wx:if="{{canShowPlugin && readyToSend && pickedId === item.id}}"
+          wx:if="{{canShowPlugin && item.sendReady}}"
           bind:sendcoupon="onSendCoupon"
           bind:userconfirm="onUserConfirm"
-          send_coupon_params="{{send_coupon_params}}"
-          sign="{{sign}}"
-          send_coupon_merchant="{{send_coupon_merchant}}"
+          send_coupon_params="{{item.send_coupon_params}}"
+          sign="{{item.sign}}"
+          send_coupon_merchant="{{item.send_coupon_merchant}}"
+          data-id="{{item.id}}"
+          data-out="{{item.outRequestNo}}"
           suggest_immediate_use="{{false}}"
         >
           <view class="ticket {{item.soldOut || !item.canDraw ? 'ticket-off' : ''}}">
@@ -67,7 +69,7 @@
         >
           <view class="ticket-notch ticket-notch-top"></view>
           <view class="ticket-notch ticket-notch-bottom"></view>
-          <view class="ticket-ribbon">{{item.soldOut ? '已领完' : (item.canDraw ? '点击领取' : (item.reason === '已领取' || item.reason === '今日已领过' ? '已领取' : (item.reason && item.reason.indexOf('即将开始') === 0 ? '即将开始' : (item.reason === '批次已过期' ? '已过期' : '暂不可领'))))}}</view>
+          <view class="ticket-ribbon">{{item.soldOut ? '已领完' : (item.canDraw ? (preparingAll ? '准备中' : '点击领取') : (item.reason === '已领取' || item.reason === '今日已领过' ? '已领取' : (item.reason && item.reason.indexOf('即将开始') === 0 ? '即将开始' : (item.reason === '批次已过期' ? '已过期' : '暂不可领'))))}}</view>
           <view class="ticket-left">
             <text class="ticket-badge">现金</text>
             <view class="ticket-face">
@@ -80,6 +82,7 @@
             <text class="ticket-title">{{item.displayTitle || item.name || '现金立减券'}}</text>
             <text class="ticket-sub">满 {{item.thresholdYuan}} 元可用 · 每笔仅用 1 张</text>
             <text class="ticket-tip" wx:if="{{item.reason && !item.canDraw}}">{{item.reason}}</text>
+            <text class="ticket-tip" wx:elif="{{item.canDraw && preparingAll}}">正在准备领券…</text>
             <text class="ticket-tip" wx:elif="{{item.canDraw && item.useNotStarted}}">可先领，到可用时间后支付抵扣</text>
             <text class="ticket-tip" wx:elif="{{item.canDraw}}">扫档口收款码付款可抵扣</text>
           </view>
