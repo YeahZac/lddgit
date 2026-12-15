@@ -552,5 +552,11 @@ Page({
 
   onUserConfirm() {
     // 领券成功后的官方确认回调：不弹长文案，避免打扰
+  },
+
+  openMerchants() {
+    const id = this._activityId || (this.data.focusTier && this.data.focusTier.id) || ''
+    const qs = id ? `?a=${encodeURIComponent(id)}` : ''
+    wx.navigateTo({ url: `/pages/wx-coupon-merchants/wx-coupon-merchants${qs}` })
   }
 })

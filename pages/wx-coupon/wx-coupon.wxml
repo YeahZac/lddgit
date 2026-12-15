@@ -121,6 +121,8 @@
       <text class="muted">2. 到档口扫「微信支付商家收款码」付款（不是个人收款码）</text>
       <text class="muted">3. 满足门槛后系统自动抵扣，无需在收银台手动选券</text>
       <text class="muted">4. 须用领券的同一微信账号付款；每笔仅用 1 张</text>
+      <text class="muted">5. 仅指定商户可用</text>
+      <view class="merchant-link" bindtap="openMerchants">查看可用商户 ›</view>
     </view>
   </block>
 

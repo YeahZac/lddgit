@@ -249,6 +249,13 @@
 .mine-status.expired { color: #b91c1c; background: #fef2f2; }
 .mine-time { flex-shrink: 0; white-space: nowrap; }
 .how .muted { margin-bottom: 10rpx; }
+.merchant-link {
+  margin-top: 8rpx;
+  color: var(--ldd-red);
+  font-size: 26rpx;
+  font-weight: 650;
+  padding: 8rpx 0 2rpx;
+}
 .empty-card { text-align: center; }
 
 .login-card {

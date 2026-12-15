@@ -39,6 +39,8 @@ const routes = {
   'POST /api/wx-coupons/prepare': (openid, body) => wxCoupons.prepareClaim(openid, body),
   'POST /api/wx-coupons/confirm': (openid, body) => wxCoupons.confirmClaim(openid, body),
   'GET /api/wx-coupons/mine': (openid) => wxCoupons.myReceives(openid),
+  'GET /api/wx-coupons/available-merchants': (openid, _body, ctx) =>
+    wxCoupons.listAvailableCompanies(ctx && ctx.query ? ctx.query : {}),
   'POST /api/pay/jsapi': async (openid, body) => ({
     code: 0,
     data: await wxCoupons.prepareStallJsapiPay(openid, body)
@@ -811,7 +813,8 @@ const server = http.createServer(async (req, res) => {
       await auth.assertHasPhone(identity.openid)
     }
     const body = req.method === 'GET' ? {} : await readBody(req)
-    const ctx = { origin: requestOrigin(req), via: identity.via }
+    const query = Object.fromEntries(new URL(req.url || '/', 'http://local').searchParams.entries())
+    const ctx = { origin: requestOrigin(req), via: identity.via, query }
     const result = await handler(identity.openid, body, ctx)
     send(res, 200, result)
   } catch (err) {

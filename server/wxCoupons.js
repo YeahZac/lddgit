@@ -783,6 +783,81 @@ async function allowedRedeemMchids(act) {
   return activeMerchantIds(orgId)
 }
 
+/**
+ * 领券页「查看可用商户」：按活动可用档口归属，列出 B 端公司名称（去重）。
+ * 无 activityId 时汇总今日可领活动的可用公司。
+ */
+async function listAvailableCompanies(query = {}) {
+  const activityId = String(query.activityId || query.id || query.a || '').trim()
+  let acts = []
+  if (activityId) {
+    const rows = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [activityId])
+    const act = mapActivity(rows[0])
+    if (act) acts = [act]
+  } else {
+    acts = (await listActivities({ status: 'on' })).list.filter((item) => {
+      const st = String(item.wxStatus || '').toLowerCase()
+      return item.window !== 'ended' && (st === 'running' || st === 'paused' || st === 'stoped' || st === 'stopped')
+    })
+  }
+  const companyMap = new Map()
+  const needOrgIds = new Set()
+  const pendingRows = []
+  for (const act of acts) {
+    const mchids = await allowedRedeemMchids(act)
+    if (mchids.length) {
+      const ph = mchids.map(() => '?').join(',')
+      const rows = await q(
+        `SELECT sub_mchid, name, stall_name, organization_id, organization_name, status
+         FROM wx_coupon_merchant WHERE sub_mchid IN (${ph})`,
+        mchids
+      )
+      for (const row of rows) {
+        if (row.status === 'off') continue
+        pendingRows.push({ row, act })
+        const orgId = Number(row.organization_id) || Number(act.organizationId) || 0
+        if (orgId && !String(row.organization_name || '').trim()) needOrgIds.add(orgId)
+      }
+    }
+    const orgId = Number(act.organizationId) || 0
+    if (orgId) needOrgIds.add(orgId)
+  }
+  const orgNameMap = {}
+  if (needOrgIds.size) {
+    const ids = [...needOrgIds]
+    const ph = ids.map(() => '?').join(',')
+    const orgs = await q(`SELECT id, name FROM cms_organization WHERE id IN (${ph})`, ids)
+    for (const org of orgs) orgNameMap[Number(org.id)] = String(org.name || '').trim()
+  }
+  for (const { row, act } of pendingRows) {
+    const orgId = Number(row.organization_id) || Number(act.organizationId) || 0
+    let name = String(row.organization_name || '').trim() || orgNameMap[orgId] || ''
+    if (!name) name = String(row.name || row.stall_name || '').trim()
+    if (!name) continue
+    const key = orgId ? `org_${orgId}` : `name_${name}`
+    if (!companyMap.has(key)) {
+      companyMap.set(key, { id: key, name, organizationId: orgId, merchantCount: 1 })
+    } else {
+      companyMap.get(key).merchantCount += 1
+    }
+  }
+  for (const act of acts) {
+    const orgId = Number(act.organizationId) || 0
+    if (!orgId || companyMap.has(`org_${orgId}`)) continue
+    const name = orgNameMap[orgId]
+    if (!name) continue
+    companyMap.set(`org_${orgId}`, { id: `org_${orgId}`, name, organizationId: orgId, merchantCount: 0 })
+  }
+  const list = [...companyMap.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-CN'))
+  return {
+    ok: true,
+    title: '可用商户',
+    tip: '本券仅可在以下指定商户付款时自动抵扣',
+    list,
+    count: list.length
+  }
+}
+
 /** 已领取未核销、仍在有效期内的面额合计（占用预留，释放时不可全退） */
 async function outstandingClaimCent(stockId, now = Date.now()) {
   const id = String(stockId || '').trim()
@@ -2850,7 +2925,8 @@ module.exports = {
   makeActivityQr,
   makeMerchantPayQr,
   publicStallPayInfo,
-  prepareStallJsapiPay
+  prepareStallJsapiPay,
+  listAvailableCompanies
 }
 
 /**

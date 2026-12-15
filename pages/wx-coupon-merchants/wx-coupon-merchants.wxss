@@ -1,0 +1,56 @@
+.page {
+  min-height: 100vh;
+  padding: 16rpx 0 48rpx;
+  box-sizing: border-box;
+  background: #f4f5f7;
+}
+.card {
+  margin: 14rpx 24rpx 0;
+  padding: 24rpx 22rpx;
+  background: #fff;
+  border-radius: 20rpx;
+  box-shadow: var(--ldd-shadow);
+}
+.tip {
+  font-size: 24rpx;
+  color: #8a8f99;
+  line-height: 1.5;
+}
+.list { padding-top: 8rpx; padding-bottom: 8rpx; }
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding: 20rpx 4rpx;
+  border-bottom: 1rpx solid #f0f1f3;
+}
+.row:last-child { border-bottom: none; }
+.dot {
+  width: 16rpx;
+  height: 16rpx;
+  margin-top: 12rpx;
+  border-radius: 50%;
+  background: var(--ldd-red);
+  flex-shrink: 0;
+}
+.main { flex: 1; min-width: 0; }
+.name {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 650;
+  color: #1a1a1a;
+  line-height: 1.35;
+}
+.sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #8a8f99;
+}
+.empty,
+.loading {
+  margin: 80rpx 24rpx;
+  text-align: center;
+  color: #8a8f99;
+  font-size: 26rpx;
+}
