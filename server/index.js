@@ -465,6 +465,11 @@ h1{font-size:22px;font-weight:600}p{opacity:.9;line-height:1.6}.btn{display:inli
     send(res, 200, { code: 0, data: { material: await materials.saveMaterial(await readBody(req), requestOrigin(req)) } })
     return true
   }
+  if (req.method === 'POST' && url === '/api/admin/materials/sort') {
+    const body = await readBody(req)
+    send(res, 200, { code: 0, data: await materials.sortMaterial(body.id, body.direction || body.dir || 'up') })
+    return true
+  }
   if (req.method === 'POST' && url === '/api/admin/materials/remove') {
     send(res, 200, { code: 0, data: await materials.removeMaterial((await readBody(req)).id) })
     return true

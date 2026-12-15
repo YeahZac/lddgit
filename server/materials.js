@@ -27,13 +27,23 @@ function parseMeta(raw) {
   }
 }
 
+function normalizeKind(raw) {
+  const k = String(raw || '').trim().toLowerCase()
+  if (k === 'virtual') return 'virtual'
+  if (k === 'seed') return 'seed'
+  if (k === 'physical' || k === 'gift' || k === 'goods' || !k) return 'physical'
+  return 'physical'
+}
+
 function mapRow(row, origin = '') {
   if (!row) return null
   const meta = parseMeta(row.meta_json)
+  const kind = normalizeKind(row.kind)
   return {
     id: row.id,
     name: row.name || '',
-    kind: row.kind || 'gift',
+    kind,
+    kindLabel: { physical: '实物', virtual: '虚拟', seed: '种子' }[kind] || kind,
     category: row.category || '推荐',
     image: cos.resolveDisplayUrl(row.image, origin),
     imageRaw: row.image || '',
@@ -42,10 +52,15 @@ function mapRow(row, origin = '') {
     stockAlarm: Number(row.stock_alarm) || 10,
     costCent: Number(row.cost_cent) || 0,
     priceCent: Number(row.price_cent) || 0,
+    costYuan: ((Number(row.cost_cent) || 0) / 100).toFixed(2),
+    priceYuan: ((Number(row.price_cent) || 0) / 100).toFixed(2),
     points: Number(row.points) || 0,
     status: row.status === 'off' ? 'off' : 'on',
     sortOrder: Number(row.sort_order) || 0,
     meta,
+    subtitle: meta.subtitle || '',
+    tag: meta.tag || '',
+    purchaseUrl: meta.purchaseUrl || '',
     detailHtml: meta.detailHtml || '',
     gallery: Array.isArray(meta.gallery) ? meta.gallery : [],
     updatedAt: Number(row.updated_at) || 0
@@ -55,6 +70,7 @@ function mapRow(row, origin = '') {
 async function listMaterials(query = {}, origin = '') {
   const kw = String(query.q || '').trim()
   const status = String(query.status || '').trim()
+  const kind = String(query.kind || '').trim()
   const where = ['1=1']
   const params = []
   if (kw) {
@@ -66,6 +82,14 @@ async function listMaterials(query = {}, origin = '') {
     where.push('status=?')
     params.push(status)
   }
+  if (kind === 'physical' || kind === 'virtual' || kind === 'seed') {
+    if (kind === 'physical') {
+      where.push("(IFNULL(kind,'')='' OR kind IN ('physical','gift','goods'))")
+    } else {
+      where.push('kind=?')
+      params.push(kind)
+    }
+  }
   const rows = await q(
     `SELECT * FROM ldd_material WHERE ${where.join(' AND ')} ORDER BY sort_order ASC, updated_at DESC LIMIT 500`,
     params
@@ -74,9 +98,17 @@ async function listMaterials(query = {}, origin = '') {
 }
 
 async function picker(query = {}, origin = '') {
-  const data = await listMaterials({ q: query.q || '', status: 'on' }, origin)
+  const data = await listMaterials(
+    { q: query.q || '', status: 'on', kind: query.kind || '' },
+    origin
+  )
+  const minStock = Number(query.minStock)
+  let list = data.list
+  if (Number.isFinite(minStock) && minStock > 0) {
+    list = list.filter((item) => Number(item.stock) >= minStock)
+  }
   return {
-    list: data.list.map((item) => ({
+    list: list.map((item) => ({
       id: item.id,
       name: item.name,
       image: item.image,
@@ -84,7 +116,10 @@ async function picker(query = {}, origin = '') {
       stock: item.stock,
       points: item.points,
       category: item.category,
-      kind: item.kind
+      kind: item.kind,
+      kindLabel: item.kindLabel,
+      costYuan: item.costYuan,
+      priceYuan: item.priceYuan
     }))
   }
 }
@@ -106,6 +141,11 @@ async function saveMaterial(body = {}, origin = '') {
   const nextMeta = Object.assign({}, prevMeta)
   if (body.meta && typeof body.meta === 'object') Object.assign(nextMeta, body.meta)
   if (body.detailHtml != null) nextMeta.detailHtml = String(body.detailHtml)
+  if (body.subtitle != null) nextMeta.subtitle = String(body.subtitle || '').trim().slice(0, 120)
+  if (body.tag != null) nextMeta.tag = String(body.tag || '').trim().slice(0, 40)
+  if (body.purchaseUrl != null || body.purchase_url != null) {
+    nextMeta.purchaseUrl = String(body.purchaseUrl || body.purchase_url || '').trim().slice(0, 512)
+  }
   if (body.gallery != null) {
     nextMeta.gallery = Array.isArray(body.gallery)
       ? body.gallery.map(String).filter(Boolean)
@@ -120,7 +160,7 @@ async function saveMaterial(body = {}, origin = '') {
   const image = cos
     .toStoragePath(body.image != null ? body.image : body.imageRaw || (existing && existing.image) || '')
     .slice(0, 512)
-  const kind = String(body.kind || (existing && existing.kind) || 'gift').trim().slice(0, 32) || 'gift'
+  const kind = normalizeKind(body.kind || (existing && existing.kind) || 'physical')
   const category = String(body.category || (existing && existing.category) || '推荐').trim().slice(0, 64) || '推荐'
   const spec = String(body.spec != null ? body.spec : (existing && existing.spec) || '').trim().slice(0, 120)
   const stock = Math.max(0, Math.round(Number(body.stock != null ? body.stock : existing ? existing.stock : 0) || 0))
@@ -128,14 +168,20 @@ async function saveMaterial(body = {}, origin = '') {
     0,
     Math.round(Number(body.stockAlarm != null ? body.stockAlarm : existing ? existing.stock_alarm : 10) || 0)
   )
-  const costCent = Math.max(
+  let costCent = Math.max(
     0,
     Math.round(Number(body.costCent != null ? body.costCent : existing ? existing.cost_cent : 0) || 0)
   )
-  const priceCent = Math.max(
+  let priceCent = Math.max(
     0,
     Math.round(Number(body.priceCent != null ? body.priceCent : existing ? existing.price_cent : 0) || 0)
   )
+  if (body.costYuan != null || body.cost_yuan != null) {
+    costCent = Math.max(0, Math.round(Number(body.costYuan != null ? body.costYuan : body.cost_yuan) * 100) || 0)
+  }
+  if (body.priceYuan != null || body.price_yuan != null) {
+    priceCent = Math.max(0, Math.round(Number(body.priceYuan != null ? body.priceYuan : body.price_yuan) * 100) || 0)
+  }
   const points = Math.max(0, Math.round(Number(body.points != null ? body.points : existing ? existing.points : 0) || 0))
   const status = (body.status || (existing && existing.status) || 'on') === 'off' ? 'off' : 'on'
   const sortOrder = Math.round(Number(body.sortOrder != null ? body.sortOrder : existing ? existing.sort_order : 0) || 0)
@@ -167,6 +213,23 @@ async function removeMaterial(id) {
   const key = String(id || '').trim()
   if (!key) throw fail('缺少物料 id')
   await q('DELETE FROM ldd_material WHERE id=?', [key])
+  return { ok: true }
+}
+
+async function sortMaterial(id, direction = 'up') {
+  const key = String(id || '').trim()
+  if (!key) throw fail('缺少物料 id')
+  const rows = await q('SELECT id, sort_order FROM ldd_material ORDER BY sort_order ASC, updated_at DESC LIMIT 500')
+  const idx = rows.findIndex((r) => r.id === key)
+  if (idx < 0) throw fail('物料不存在', 404)
+  const swapWith = direction === 'down' ? idx + 1 : idx - 1
+  if (swapWith < 0 || swapWith >= rows.length) return { ok: true, list: (await listMaterials()).list }
+  const a = rows[idx]
+  const b = rows[swapWith]
+  const aOrder = Number(a.sort_order) || idx
+  const bOrder = Number(b.sort_order) || swapWith
+  await q('UPDATE ldd_material SET sort_order=?, updated_at=? WHERE id=?', [bOrder, Date.now(), a.id])
+  await q('UPDATE ldd_material SET sort_order=?, updated_at=? WHERE id=?', [aOrder, Date.now(), b.id])
   return { ok: true }
 }
 
@@ -211,8 +274,10 @@ module.exports = {
   getMaterial,
   saveMaterial,
   removeMaterial,
+  sortMaterial,
   syncStockFromMaterial,
   stockOk,
   consumeStock,
-  mapRow
+  mapRow,
+  normalizeKind
 }

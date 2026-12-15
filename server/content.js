@@ -57,16 +57,19 @@ function defaultDoc() {
       cost: 20,
       dailyLimit: 15,
       // 对齐全民优享：谢谢参与基础占比 → 日中奖人数峰顶 / 人均真中奖上限 → 真奖池权重
-      emptyRatePercent: 70,
-      dailyWinUserCap: 200,
+      emptyRatePercent: 35,
+      dailyWinUserCap: 100,
       maxWinsPerUserPerDay: 3,
-      softMiss: 20,
+      softMiss: 2,
+      softBoost: 3,
+      hardMiss: 50,
+      newAccountHours: 24,
       customRules: [],
       prizes: [
-        { id: 'lp1', name: '5 乐豆', type: 'points', value: 5, weight: 40, stock: -1, status: 'on' },
-        { id: 'lp2', name: '20 乐豆', type: 'points', value: 20, weight: 25, stock: -1, status: 'on' },
-        { id: 'lp3', name: '家用抽纸', type: 'goods', value: 0, goodsId: 'g1', weight: 8, stock: 10, status: 'on' },
-        { id: 'lp4', name: '谢谢参与', type: 'empty', value: 0, weight: 0, stock: -1, status: 'on' }
+        { id: 'lp1', name: '5 乐豆', type: 'points', value: 5, weight: 40, rarity: 'N', stock: -1, status: 'on' },
+        { id: 'lp2', name: '20 乐豆', type: 'points', value: 20, weight: 25, rarity: 'N', stock: -1, status: 'on' },
+        { id: 'lp3', name: '家用抽纸', type: 'goods', value: 0, goodsId: 'g1', materialId: '', weight: 8, rarity: 'R', stock: 10, status: 'on' },
+        { id: 'lp4', name: '谢谢参与', type: 'empty', value: 0, weight: 0, rarity: 'N', stock: -1, status: 'on' }
       ]
     },
     banners: [
@@ -245,15 +248,25 @@ function sanitize(input) {
   const lotterySrc = src.lottery && typeof src.lottery === 'object' ? src.lottery : base.lottery
   const prizes = (Array.isArray(lotterySrc.prizes) ? lotterySrc.prizes : base.lottery.prizes).map((item, index) => {
     const type = ['points', 'goods', 'empty'].includes(item.type) ? item.type : 'empty'
+    const rarityRaw = String(item.rarity || 'N').toUpperCase()
+    const rarity = ['N', 'R', 'SR', 'SSR'].includes(rarityRaw) ? rarityRaw : 'N'
+    // 池内占比% 优先：写入 weight（相对权重），与全民优享「池内占比」一致
+    let weight = Math.max(0, Math.round(num(item.weight, 0)))
+    if (item.poolSharePercent != null || item.pool_share_percent != null) {
+      const pct = Number(item.poolSharePercent != null ? item.poolSharePercent : item.pool_share_percent)
+      if (Number.isFinite(pct) && pct >= 0) weight = Math.max(0, Math.round(pct * 100))
+    }
+    if (type === 'empty') weight = 0
     return {
       id: String(item.id || `lp${index + 1}`).trim().slice(0, 32),
       name: String(item.name || '').trim().slice(0, 40),
       type,
       value: type === 'points' ? Math.max(0, Math.round(num(item.value, 0))) : 0,
-      goodsId: type === 'goods' ? String(item.goodsId || '').trim().slice(0, 32) : '',
-      materialId: type === 'goods' ? String(item.materialId || item.material_id || '').trim().slice(0, 64) : '',
+      goodsId: type === 'goods' ? String(item.goodsId || item.materialId || '').trim().slice(0, 64) : '',
+      materialId: type === 'goods' ? String(item.materialId || item.material_id || item.goodsId || '').trim().slice(0, 64) : '',
       image: imageUrl(item.image),
-      weight: Math.max(0, Math.round(num(item.weight, 0))),
+      weight,
+      rarity,
       stock: Math.round(num(item.stock, -1)),
       status: item.status === 'off' ? 'off' : 'on'
     }
@@ -309,10 +322,13 @@ function sanitize(input) {
       title: String(lotterySrc.title || '乐豆抽奖').trim().slice(0, 20) || '乐豆抽奖',
       cost: Math.max(0, Math.round(num(lotterySrc.cost, 20))),
       dailyLimit: Math.max(1, Math.round(num(lotterySrc.dailyLimit, 15))),
-      emptyRatePercent: Math.min(100, Math.max(0, Math.round(num(lotterySrc.emptyRatePercent, 70)))),
-      dailyWinUserCap: Math.max(0, Math.round(num(lotterySrc.dailyWinUserCap, 200))),
+      emptyRatePercent: Math.min(100, Math.max(0, Number(lotterySrc.emptyRatePercent != null ? lotterySrc.emptyRatePercent : 35))),
+      dailyWinUserCap: Math.max(0, Math.round(num(lotterySrc.dailyWinUserCap, 100))),
       maxWinsPerUserPerDay: Math.max(0, Math.round(num(lotterySrc.maxWinsPerUserPerDay, 3))),
-      softMiss: Math.max(0, Math.round(num(lotterySrc.softMiss, 20))),
+      softMiss: Math.max(0, Math.round(num(lotterySrc.softMiss, 2))),
+      softBoost: Math.max(1, Number(lotterySrc.softBoost != null ? lotterySrc.softBoost : 3) || 3),
+      hardMiss: Math.max(0, Math.round(num(lotterySrc.hardMiss, 50))),
+      newAccountHours: Math.max(0, Number(lotterySrc.newAccountHours != null ? lotterySrc.newAccountHours : 24) || 0),
       customRules: (Array.isArray(lotterySrc.customRules) ? lotterySrc.customRules : [])
         .map((line) => String(line || '').trim())
         .filter(Boolean)
@@ -348,6 +364,9 @@ function withDisplayImages(doc, origin) {
       dailyWinUserCap: doc.lottery.dailyWinUserCap,
       maxWinsPerUserPerDay: doc.lottery.maxWinsPerUserPerDay,
       softMiss: doc.lottery.softMiss,
+      softBoost: doc.lottery.softBoost,
+      hardMiss: doc.lottery.hardMiss,
+      newAccountHours: doc.lottery.newAccountHours,
       customRules: doc.lottery.customRules || [],
       prizes: (doc.lottery.prizes || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) }))
     }
@@ -434,40 +453,61 @@ function emptyPrizeFallback(prizes) {
   return { id: 'empty', name: '谢谢参与', type: 'empty', value: 0, goodsId: '', weight: 0, stock: -1, status: 'on' }
 }
 
+const RARITY_RANK = { N: 1, R: 2, SR: 3, SSR: 4 }
+
 /** 对齐全民优享：empty 占比 → 日/人真中奖上限 → 真奖池权重（empty 不进真奖池；实物校验物料库存） */
-async function pickPrizeControlled(doc, client, dayStart, dayEnd) {
+async function pickPrizeControlled(doc, client, dayStart, dayEnd, openid = '') {
   const lottery = doc.lottery || {}
   const prizes = lottery.prizes || []
   const live = prizes.filter((item) => item.status === 'on' && item.stock !== 0)
   const materials = require('./materials')
-  const realCandidates = []
-  for (const item of live) {
-    if (item.type === 'empty' || !(item.weight > 0)) continue
-    if (item.type === 'goods') {
-      const mid = String(item.materialId || item.goodsId || '').trim()
-      if (mid) {
-        const ok = await materials.stockOk(mid)
-        if (!ok) continue
-      }
-    }
-    realCandidates.push(item)
+  const newHours = Math.max(0, Number(lottery.newAccountHours) || 0)
+  let isNewAccount = false
+  if (newHours > 0 && openid) {
+    const [urows] = await query(`SELECT created_at FROM users WHERE openid=? LIMIT 1`, [openid])
+    const created = Number(urows && urows[0] && urows[0].created_at) || 0
+    if (created > 0 && Date.now() - created < newHours * 3600 * 1000) isNewAccount = true
   }
-  const emptyRate = Math.min(100, Math.max(0, Number(lottery.emptyRatePercent) || 70))
   const softMiss = Math.max(0, Number(lottery.softMiss) || 0)
-
-  // 软保底：连续未中达到阈值则强制进真奖池
+  const hardMiss = Math.max(0, Number(lottery.hardMiss) || 0)
+  const softBoost = Math.max(1, Number(lottery.softBoost) || 3)
+  const lookback = Math.max(softMiss, hardMiss, 1)
   let missStreak = 0
-  if (softMiss > 0) {
+  if (lookback > 0) {
     const [recent] = await query(
       `SELECT prize_type FROM ldd_lottery_draw WHERE client_id=? ORDER BY id DESC LIMIT ?`,
-      [client, softMiss]
+      [client, lookback]
     )
     for (const row of recent || []) {
       if (row.prize_type === 'empty') missStreak += 1
       else break
     }
   }
-  const forceWin = softMiss > 0 && missStreak >= softMiss && realCandidates.length > 0
+  const softPity = softMiss > 0 && missStreak >= softMiss
+  const hardPity = hardMiss > 0 && missStreak >= hardMiss
+
+  const scored = []
+  for (const item of live) {
+    if (item.type === 'empty' || !(item.weight > 0)) continue
+    if (item.type === 'goods') {
+      if (isNewAccount) continue
+      const mid = String(item.materialId || item.goodsId || '').trim()
+      if (mid) {
+        const ok = await materials.stockOk(mid)
+        if (!ok) continue
+      }
+    }
+    let w = Math.max(0, Number(item.weight) || 0)
+    const rarity = String(item.rarity || 'N').toUpperCase()
+    if (softPity && (RARITY_RANK[rarity] || 1) >= RARITY_RANK.R) {
+      w = Math.round(w * softBoost)
+    }
+    if (w <= 0) continue
+    scored.push(Object.assign({}, item, { weight: w }))
+  }
+
+  const emptyRate = Math.min(100, Math.max(0, Number(lottery.emptyRatePercent) || 35))
+  const forceWin = (softPity || hardPity) && scored.length > 0
 
   // 日中奖人数峰顶
   const dailyCap = Math.max(0, Number(lottery.dailyWinUserCap) || 0)
@@ -496,8 +536,8 @@ async function pickPrizeControlled(doc, client, dayStart, dayEnd) {
   }
 
   const rolledEmpty = !forceWin && Math.random() * 100 < emptyRate
-  if (rolledEmpty || !realCandidates.length) return emptyPrizeFallback(live)
-  return pickWeighted(realCandidates) || emptyPrizeFallback(live)
+  if (rolledEmpty || !scored.length) return emptyPrizeFallback(live)
+  return pickWeighted(scored) || emptyPrizeFallback(live)
 }
 
 function publicRuleLines(lottery) {
@@ -527,6 +567,11 @@ async function lotteryRules({ clientId } = {}) {
   }
   const dailyLimit = lottery.dailyLimit
   const todayLeft = Math.max(0, dailyLimit - todayUsed)
+  const [winUserRows] = await query(
+    `SELECT COUNT(DISTINCT client_id) AS n FROM ldd_lottery_draw
+     WHERE created_at>=? AND created_at<? AND prize_type!='empty'`,
+    [start, end]
+  )
   return {
     ok: true,
     title: lottery.title,
@@ -535,6 +580,8 @@ async function lotteryRules({ clientId } = {}) {
     dailyLimit,
     todayUsed,
     todayLeft,
+    todayWinUsers: Number(winUserRows && winUserRows[0] && winUserRows[0].n) || 0,
+    dailyWinUserCap: lottery.dailyWinUserCap,
     allowPhysical: (lottery.prizes || []).some((p) => p.status === 'on' && p.type === 'goods'),
     lines: publicRuleLines(lottery)
   }
@@ -584,21 +631,24 @@ async function draw({ clientId, actionId, openid } = {}) {
   )
   const used = Number(countRows && countRows[0] && countRows[0].n) || 0
   if (used >= doc.lottery.dailyLimit) return { ok: false, msg: '今天的抽奖次数用完了' }
-  const prize = await pickPrizeControlled(doc, client, start, end)
+  const prize = await pickPrizeControlled(doc, client, start, end, walletOpenid || client)
   if (!prize) return { ok: false, msg: '奖池还没配好' }
   if (prize.stock > 0) {
     const live = (doc.lottery.prizes || []).find((item) => item.id === prize.id)
     if (live && live.stock > 0) live.stock -= 1
   }
-  const materialId =
+  let materialId =
     prize.type === 'goods' ? String(prize.materialId || prize.goodsId || '').trim() : ''
   if (materialId) {
     const materials = require('./materials')
     const left = await materials.consumeStock(materialId, 1)
     if (left < 0) {
-      // 物料已空：回落谢谢参与，并退回本次已扣乐豆
+      // 物料已空：回落谢谢参与（本次乐豆仍消耗，对齐全民优享抽中后库存不足）
+      const live = (doc.lottery.prizes || []).find((item) => item.id === prize.id)
+      if (live && live.stock >= 0) live.stock += 1
       const empty = emptyPrizeFallback(doc.lottery.prizes || [])
       Object.assign(prize, empty)
+      materialId = ''
     }
   }
   await query(

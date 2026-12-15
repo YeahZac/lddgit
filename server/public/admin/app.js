@@ -8,7 +8,7 @@
     wxWallet: '发券预算',
     bendMerchants: '核销商户', bendCoupons: '门店乐豆券',
     bendUsers: 'B端公司维护', bendStaff: 'B端账号与权限', walletApprove: '预算到账审核',
-    home: '首页文案', banners: '轮播', articles: '文章', materials: '物料', mine: '我的页',
+    home: '首页文案', banners: '轮播', articles: '文章', materials: '系统物品中心', mine: '我的页',
     blessings: '祝福模板', moods: '心情标签', memo: '备忘说明',
     coupons: '首页消费券', checkin: '签到', steps: '步数兑换', goods: '限时兑换', lottery: '抽奖', draws: '中奖记录',
     users: '小程序用户',
@@ -27,7 +27,7 @@
     home: '改完点右上角保存。',
     banners: '支持跳转本小程序、文章、网页或其它小程序。',
     articles: '轮播与入口可链到这里。',
-    materials: '物料主数据（对齐全民优享商品库），可供兑换与抽奖选用。',
+    materials: '只维护名称/图片/成本/库存/详情（实物、虚拟、种子）。售价与兑换门槛请到「限时兑换」上架；抽奖只引用本页物料 ID。',
     mine: '「我的」页入口名与空状态。',
     blessings: '模板使用与分享次数记在本行。',
     moods: '心情页标签与颜色。',
@@ -35,7 +35,7 @@
     checkin: '连续签到领礼品：按天配置乐豆或实物，断签一天从第 1 天重算。',
     steps: '微信步数换乐豆档位。',
     goods: '乐豆限时兑换商品。',
-    lottery: '谢谢参与概率、真奖权重、选用物料；逻辑对齐全民优享。',
+    lottery: '三层开奖：① 谢谢参与占比 → ② 日中奖人数峰顶 → ③ 真奖池内占比（实物 SKU 来自系统物品中心）。',
     draws: '已抽出的记录。',
     users: '点开一行可看备忘、心情与订单。',
     bendUsers: '维护合作公司资料与登录账号；公司名建议与短信报备一致。',
@@ -154,7 +154,7 @@
   let bendCouponCache = []
   let bendMerchantCache = []
   let articleQuery = { q: '', status: '' }
-  let materialQuery = { q: '', status: '' }
+  let materialQuery = { q: '', status: '', kind: '' }
   let blessQuery = { cat: '' }
   let wxCouponTab = 'board'
   /** 优惠券活动列表缓存（勿用 template.textContent：template 子节点在 content 片段里，textContent 常为空） */
@@ -698,32 +698,64 @@
   }
 
   async function renderMaterials() {
-    const qs = new URLSearchParams({ q: materialQuery.q || '', status: materialQuery.status || '' })
+    const qs = new URLSearchParams({
+      q: materialQuery.q || '',
+      status: materialQuery.status || '',
+      kind: materialQuery.kind || ''
+    })
     const data = await api('/api/admin/materials?' + qs.toString())
-    const rows = (data.list || []).map((item) => `
+    const rows = (data.list || []).map((item, index) => {
+      const price = item.priceYuan != null ? item.priceYuan : ((Number(item.priceCent) || 0) / 100).toFixed(2)
+      const cost = item.costYuan != null ? item.costYuan : ((Number(item.costCent) || 0) / 100).toFixed(2)
+      const purchase = item.purchaseUrl
+        ? `<a href="${field(item.purchaseUrl)}" target="_blank" rel="noopener">打开</a>`
+        : '—'
+      return `
       <tr>
+        <td>
+          <div class="tools" style="gap:4px;margin:0">
+            <button class="ghost" type="button" data-sort-material="${field(item.id)}" data-dir="up" title="上移">↑</button>
+            <button class="ghost" type="button" data-sort-material="${field(item.id)}" data-dir="down" title="下移">↓</button>
+            <span class="hint">${item.sortOrder != null ? item.sortOrder : index}</span>
+          </div>
+        </td>
         <td>${item.image ? `<img class="thumb" src="${field(displayImage(item.image))}" />` : '<div class="img-empty">无</div>'}</td>
-        <td>${field(item.name)}<div class="hint">${field(item.id)} · ${field(item.category)}</div></td>
-        <td>${field(item.spec || '—')}</td>
-        <td>${item.points}</td>
-        <td>${(item.priceCent/100).toFixed(2)} / ${(item.costCent/100).toFixed(2)}</td>
-        <td>${item.stock}</td>
-        <td>${item.status === 'off' ? '停用' : '启用'}</td>
+        <td style="max-width:120px;word-break:break-all">${field(item.id)}</td>
+        <td>${field(item.kindLabel || item.kind || '实物')}</td>
+        <td>${field(item.name)}${item.subtitle ? `<div class="hint">${field(item.subtitle)}</div>` : ''}</td>
+        <td>¥${field(price)}</td>
+        <td>${field(cost)}</td>
+        <td>${purchase}</td>
+        <td>${item.stock}${item.stockAlarm > 0 && item.stock <= item.stockAlarm ? ' <span class="hint" style="color:#c00">预警</span>' : ''}</td>
+        <td>
+          <button class="ghost" type="button" data-toggle-material-status="${field(item.id)}" data-status="${item.status === 'off' ? 'on' : 'off'}">
+            ${item.status === 'off' ? '停用' : '启用'}
+          </button>
+        </td>
         <td>
           <button class="ghost" type="button" data-edit-material="${field(item.id)}">编辑</button>
           <button class="danger" type="button" data-del-material="${field(item.id)}">删除</button>
         </td>
-      </tr>`).join('')
+      </tr>`
+    }).join('')
     host().innerHTML = `
       <div class="tools" style="margin:0 0 12px">
         <input id="materialQ" placeholder="搜名称/编号" value="${field(materialQuery.q)}" />
-        <select id="materialStatus"><option value="">全部</option><option value="on" ${materialQuery.status==='on'?'selected':''}>启用</option><option value="off" ${materialQuery.status==='off'?'selected':''}>停用</option></select>
+        <select id="materialKind">
+          <option value="">全部类型</option>
+          <option value="physical" ${materialQuery.kind==='physical'?'selected':''}>实物</option>
+          <option value="virtual" ${materialQuery.kind==='virtual'?'selected':''}>虚拟</option>
+          <option value="seed" ${materialQuery.kind==='seed'?'selected':''}>种子</option>
+        </select>
+        <select id="materialStatus"><option value="">全部状态</option><option value="on" ${materialQuery.status==='on'?'selected':''}>启用</option><option value="off" ${materialQuery.status==='off'?'selected':''}>停用</option></select>
         <button class="ghost" type="button" id="materialSearch">查询</button>
-        <button class="primary" type="button" id="addMaterial">新建物料</button>
+        <button class="primary" type="button" id="addMaterial">新增物料</button>
       </div>
-      <p class="hint">物料主数据可被「限时兑换」「抽奖」引用。参考价/成本为元，乐豆价供兑换默认回填。</p>
-      <table><thead><tr><th>图</th><th>名称</th><th>规格</th><th>乐豆</th><th>参考/成本(元)</th><th>库存</th><th>状态</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="8">还没有物料</td></tr>'}</tbody></table>`
+      <p class="hint">系统物品中心：只维护名称/图片/成本/库存/详情。售卖价与兑换门槛请到「限时兑换」配置；抽奖奖池只引用本页物料 ID（SKU）。</p>
+      <table><thead><tr>
+        <th>排序</th><th>图</th><th>ID</th><th>类型</th><th>名称</th><th>参考价</th><th>成本</th><th>采购</th><th>库存</th><th>状态</th><th></th>
+      </tr></thead>
+      <tbody>${rows || '<tr><td colspan="11">还没有物料</td></tr>'}</tbody></table>`
     window.__materialCache = data.list || []
   }
   function renderMoods() {
@@ -817,56 +849,91 @@
       <template id="checkinGoodsOpts">${goodsOpts}</template>`
   }
   function renderLottery() {
-    const lottery = doc.lottery
+    const lottery = doc.lottery || {}
+    if (!Array.isArray(lottery.prizes)) lottery.prizes = []
     const emptyRate = lottery.emptyRatePercent != null ? Number(lottery.emptyRatePercent) : 70
     const winRate = Math.max(0, 100 - emptyRate)
-    const realWeights = (lottery.prizes || [])
+    const realWeights = lottery.prizes
       .filter((p) => p.status !== 'off' && p.type !== 'empty' && Number(p.weight) > 0 && Number(p.stock) !== 0)
       .reduce((s, p) => s + Math.max(0, Number(p.weight) || 0), 0)
     const rows = lottery.prizes.map((item, index) => {
       const w = Math.max(0, Number(item.weight) || 0)
-      const share =
+      const poolShare = realWeights > 0 && item.type !== 'empty' && item.status !== 'off' && w > 0 && Number(item.stock) !== 0
+        ? ((w / realWeights) * 100).toFixed(2)
+        : '—'
+      const absRate =
         item.type === 'empty'
-          ? `${emptyRate}%（空奖段）`
-          : item.status === 'off' || w <= 0 || Number(item.stock) === 0
+          ? emptyRate.toFixed(1)
+          : poolShare === '—'
             ? '—'
-            : realWeights > 0
-              ? `真奖池约 ${((w / realWeights) * winRate).toFixed(1)}%`
-              : '—'
+            : ((Number(poolShare) / 100) * winRate).toFixed(2)
+      const sku = item.type === 'goods' ? (item.materialId || item.goodsId || '') : ''
       return `
       <tr>
-        <td>${imgCell(item.image, `data-p="${index}"`)}</td>
+        <td>${item.type === 'goods' ? imgCell(item.image, `data-p="${index}"`) : (item.image ? imgCell(item.image, `data-p="${index}"`) : '<div class="img-empty">—</div>')}</td>
+        <td><input data-p="${index}" data-k="id" value="${field(item.id)}" style="min-width:72px" /></td>
         <td><input data-p="${index}" data-k="name" value="${field(item.name)}" /></td>
         <td><select data-p="${index}" data-k="type">
+          <option value="empty" ${item.type==='empty'?'selected':''}>谢谢参与</option>
           <option value="points" ${item.type==='points'?'selected':''}>乐豆</option>
           <option value="goods" ${item.type==='goods'?'selected':''}>实物</option>
-          <option value="empty" ${item.type==='empty'?'selected':''}>谢谢参与</option>
         </select></td>
-        <td><input data-p="${index}" data-k="value" type="number" value="${item.value}" /></td>
-        <td><input data-p="${index}" data-k="goodsId" value="${field(item.goodsId||'')}" /></td>
-        <td><input data-p="${index}" data-k="materialId" value="${field(item.materialId||'')}" placeholder="物料ID" />
-          <button class="ghost" type="button" data-pick-prize-material="${index}">选用物料</button></td>
-        <td><input data-p="${index}" data-k="weight" type="number" min="0" value="${item.weight}" title="真奖池相对概率权重" />
-          <div class="hint">${share}</div></td>
-        <td><input data-p="${index}" data-k="stock" type="number" value="${item.stock}" title="-1 不限" /></td>
-        <td><select data-p="${index}" data-k="status"><option value="on" ${item.status!=='off'?'selected':''}>上架</option><option value="off" ${item.status==='off'?'selected':''}>下架</option></select></td>
+        <td><input data-p="${index}" data-k="value" type="number" value="${item.value || 0}" title="乐豆面值" ${item.type!=='points'?'disabled':''} /></td>
+        <td><select data-p="${index}" data-k="rarity">
+          ${['N','R','SR','SSR'].map((r)=>`<option value="${r}" ${(String(item.rarity||'N').toUpperCase())===r?'selected':''}>${r}</option>`).join('')}
+        </select></td>
+        <td>
+          ${item.type === 'goods'
+            ? `<input data-p="${index}" data-k="materialId" value="${field(sku)}" placeholder="物料SKU" style="min-width:90px" />
+               <button class="ghost" type="button" data-pick-prize-material="${index}">选物料</button>`
+            : '<span class="hint">—</span>'}
+        </td>
+        <td>
+          <input data-p="${index}" data-k="weight" type="number" min="0" step="0.01" value="${item.weight}" title="池内相对权重，会换算为池内占比" ${item.type==='empty'?'disabled':''} />
+          <div class="hint">池内约 ${poolShare}${poolShare==='—'?'':'%'}</div>
+        </td>
+        <td><span class="hint">${absRate}${absRate==='—'?'':'%'}</span></td>
+        <td><input data-p="${index}" data-k="stock" type="number" value="${item.stock}" title="-1 不限；实物以物料库存为准" /></td>
+        <td><select data-p="${index}" data-k="status"><option value="on" ${item.status!=='off'?'selected':''}>on</option><option value="off" ${item.status==='off'?'selected':''}>off</option></select></td>
         <td><button class="danger" type="button" data-del-p="${index}">删除</button></td>
       </tr>`
     }).join('')
-    host().innerHTML = `<div class="grid-2">
-        <div><label>每次消耗乐豆</label><input id="lotteryCost" type="number" value="${lottery.cost}" /></div>
-        <div><label>每日次数</label><input id="lotteryLimit" type="number" value="${lottery.dailyLimit}" /></div>
-        <div><label>标题</label><input id="lotteryTitle" value="${field(lottery.title)}" /></div>
-        <div><label>谢谢参与概率 %（空奖段）</label><input id="lotteryEmptyRate" type="number" min="0" max="100" value="${emptyRate}" /></div>
-        <div><label>日中奖人数峰顶</label><input id="lotteryWinUserCap" type="number" value="${lottery.dailyWinUserCap != null ? lottery.dailyWinUserCap : 200}" /></div>
-        <div><label>每人每日真中奖上限</label><input id="lotteryUserWinCap" type="number" value="${lottery.maxWinsPerUserPerDay != null ? lottery.maxWinsPerUserPerDay : 3}" /></div>
-        <div><label>软保底（连续未中次数）</label><input id="lotterySoftMiss" type="number" value="${lottery.softMiss != null ? lottery.softMiss : 20}" /></div>
-        <div><label>真奖池总占比</label><input class="field" value="${winRate}%" disabled /></div>
+    host().innerHTML = `
+      <div class="panel" style="padding:12px 14px;margin-bottom:14px">
+        <strong>开奖三层校验（对齐全民优享）</strong>
+        <ol class="hint" style="margin:8px 0 0;padding-left:18px;line-height:1.7">
+          <li>① 谢谢参与占比：决定「谢谢参与」还是进入真奖。</li>
+          <li>② 日中奖人数峰顶：达到后当日剩余抽奖全部谢谢参与。</li>
+          <li>③ 真奖池内占比：在真奖里按权重分配乐豆/实物（实物 SKU 来自系统物品中心）。</li>
+        </ol>
+        <p class="hint" style="margin:8px 0 0">绝对中奖率 = 真中奖概率 × 池内占比。防作弊另见下方：每日次数、人均真中、新号限制、软/硬保底。</p>
       </div>
-      <label>对外规则文案（一行一条，留空用默认）</label>
+      <h3 style="margin:0 0 8px;font-size:15px">①② 概率与基础消耗</h3>
+      <div class="grid-2">
+        <div><label>标题</label><input id="lotteryTitle" value="${field(lottery.title)}" /></div>
+        <div><label>单次消耗乐豆</label><input id="lotteryCost" type="number" value="${lottery.cost}" /></div>
+        <div><label>谢谢参与占比 %（核心）</label><input id="lotteryEmptyRate" type="number" min="0" max="100" step="0.1" value="${emptyRate}" /></div>
+        <div><label>真中奖概率 %（只读）</label><input class="field" value="${winRate.toFixed(1)}" disabled /></div>
+        <div><label>日中奖人数峰顶</label><input id="lotteryWinUserCap" type="number" value="${lottery.dailyWinUserCap != null ? lottery.dailyWinUserCap : 100}" /><div class="hint">0=不限制</div></div>
+        <div><label>每人每日抽奖次数</label><input id="lotteryLimit" type="number" value="${lottery.dailyLimit}" /></div>
+      </div>
+      <label>对外规则文案（一行一条，勿写概率/峰顶）</label>
       <textarea id="lotteryCustomRules" class="field" rows="4" placeholder="每次抽奖消耗 xx 乐豆">${field((lottery.customRules || []).join('\n'))}</textarea>
-      <p class="hint">对齐全民优享：① 先掷「谢谢参与概率」；② 过峰顶/人均真中奖上限；③ 再按真奖「概率权重」抽。实物请「选用物料」，开奖会校验并扣减物料库存。对外文案勿写概率/峰顶。</p>
-      <table><thead><tr><th>图片</th><th>名称</th><th>类型</th><th>面值</th><th>商品编号</th><th>物料</th><th>概率权重</th><th>奖池库存</th><th>状态</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+
+      <h3 style="margin:18px 0 8px;font-size:15px">全局与防作弊</h3>
+      <div class="grid-2">
+        <div><label>每人每日真中奖上限</label><input id="lotteryUserWinCap" type="number" value="${lottery.maxWinsPerUserPerDay != null ? lottery.maxWinsPerUserPerDay : 3}" /></div>
+        <div><label>新号限制实物（注册满小时）</label><input id="lotteryNewAccountHours" type="number" step="0.001" value="${lottery.newAccountHours != null ? lottery.newAccountHours : 24}" /><div class="hint">未满则不可中实物；0=不限制</div></div>
+        <div><label>软保底（连续未中）</label><input id="lotterySoftMiss" type="number" value="${lottery.softMiss != null ? lottery.softMiss : 2}" /><div class="hint">达到后提高 R 及以上权重</div></div>
+        <div><label>软保底权重倍数</label><input id="lotterySoftBoost" type="number" min="1" step="0.1" value="${lottery.softBoost != null ? lottery.softBoost : 3}" /></div>
+        <div><label>硬保底（连续未中）</label><input id="lotteryHardMiss" type="number" value="${lottery.hardMiss != null ? lottery.hardMiss : 50}" /><div class="hint">达到后强制真奖</div></div>
+      </div>
+
+      <h3 style="margin:18px 0 8px;font-size:15px">③ 奖池选项（中奖后二次分配）</h3>
+      <p class="hint">实物请「选物料」：自动回填名称/图片，SKU 关联系统物品中心库存。池内占比由权重归一化；绝对中奖率只读。</p>
+      <table><thead><tr>
+        <th>图</th><th>ID</th><th>名称</th><th>类型</th><th>面值</th><th>稀有</th><th>SKU</th><th>池内权重%</th><th>绝对中奖率</th><th>库存</th><th>状态</th><th></th>
+      </tr></thead><tbody>${rows || '<tr><td colspan="12">还没有奖品</td></tr>'}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addPrize">加一个奖</button></div>`
   }
   async function renderDraws() {
@@ -1538,6 +1605,12 @@
       if (userWin) doc.lottery.maxWinsPerUserPerDay = Number(userWin.value)
       const softMiss = document.getElementById('lotterySoftMiss')
       if (softMiss) doc.lottery.softMiss = Number(softMiss.value)
+      const softBoost = document.getElementById('lotterySoftBoost')
+      if (softBoost) doc.lottery.softBoost = Number(softBoost.value)
+      const hardMiss = document.getElementById('lotteryHardMiss')
+      if (hardMiss) doc.lottery.hardMiss = Number(hardMiss.value)
+      const newHours = document.getElementById('lotteryNewAccountHours')
+      if (newHours) doc.lottery.newAccountHours = Number(newHours.value)
       const rulesEl = document.getElementById('lotteryCustomRules')
       if (rulesEl) {
         doc.lottery.customRules = String(rulesEl.value || '')
@@ -1548,7 +1621,22 @@
       }
     }
     document.querySelectorAll('[data-p][data-k]').forEach((input) => {
-      doc.lottery.prizes[Number(input.dataset.p)][input.dataset.k] = input.value
+      const prize = doc.lottery.prizes[Number(input.dataset.p)]
+      if (!prize) return
+      const key = input.dataset.k
+      const val = input.value
+      if (key === 'weight' || key === 'value' || key === 'stock') prize[key] = Number(val)
+      else if (key === 'type') {
+        prize.type = ['points', 'goods', 'empty'].includes(val) ? val : 'empty'
+        if (prize.type !== 'points') prize.value = 0
+        if (prize.type !== 'goods') {
+          prize.materialId = ''
+          prize.goodsId = ''
+        }
+      } else if (key === 'materialId') {
+        prize.materialId = val
+        if (prize.type === 'goods') prize.goodsId = val
+      } else prize[key] = val
     })
   }
 
@@ -1738,7 +1826,24 @@
     if (t.id === 'addMood') { readTable(); doc.moods.push({ id:'m'+Date.now().toString(36), name:'新心情', color:'#F5F6F8' }); render(); return }
     if (t.id === 'addGoods') { readTable(); doc.goods.push({ id:'g'+Date.now().toString(36), name:'新商品', spec:'', points:100, listPoints:120, cover:'paper', image:'', stock:10, cycleHours:24, scope:'paper', materialId:'' }); render(); return }
     if (t.id === 'addCoupon') { readTable(); doc.coupons.push({ id:'c'+Date.now().toString(36), name:'新券', off:10, min:100, scopeText:'全场日用品', goods:[] }); render(); return }
-    if (t.id === 'addPrize') { readTable(); doc.lottery.prizes.push({ id:'lp'+Date.now().toString(36), name:'新奖品', type:'points', value:5, goodsId:'', materialId:'', image:'', weight:10, stock:-1, status:'on' }); render(); return }
+    if (t.id === 'addPrize') {
+      readTable()
+      doc.lottery.prizes.push({
+        id: 'lp' + Date.now().toString(36),
+        name: '新奖品',
+        type: 'points',
+        value: 5,
+        goodsId: '',
+        materialId: '',
+        image: '',
+        weight: 10,
+        rarity: 'N',
+        stock: -1,
+        status: 'on'
+      })
+      render()
+      return
+    }
     if (t.id === 'addCheckinGift') {
       readTable()
       if (!Array.isArray(doc.checkinGifts)) doc.checkinGifts = []
@@ -1757,6 +1862,7 @@
     if (t.id === 'materialSearch') {
       materialQuery.q = (document.getElementById('materialQ') || {}).value || ''
       materialQuery.status = (document.getElementById('materialStatus') || {}).value || ''
+      materialQuery.kind = (document.getElementById('materialKind') || {}).value || ''
       renderMaterials().catch((e) => { setFormErr(e.message)})
       return
     }
@@ -1810,25 +1916,73 @@
     if (t.id === 'addMaterial' || t.dataset.editMaterial) {
       const cache = window.__materialCache || []
       const cur = t.dataset.editMaterial ? cache.find((x) => x.id === t.dataset.editMaterial) : null
-      openModal(`<div class="modal wide"><header><h2>${cur ? '编辑物料' : '新建物料'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
-        <div class="body grid-2">
-          <div><label>编号</label><input id="matId" class="field" value="${field(cur && cur.id || '')}" placeholder="空则自动生成" /></div>
-          <div><label>名称</label><input id="matName" class="field" value="${field(cur && cur.name || '')}" /></div>
-          <div><label>分类</label><input id="matCat" class="field" value="${field(cur && cur.category || '推荐')}" /></div>
-          <div><label>kind</label><input id="matKind" class="field" value="${field(cur && cur.kind || 'gift')}" /></div>
-          <div><label>规格</label><input id="matSpec" class="field" value="${field(cur && cur.spec || '')}" /></div>
-          <div><label>图片路径</label><input id="matImage" class="field" value="${field(cur && (cur.imageRaw || cur.image) || '')}" /></div>
-          <div><label>乐豆参考价</label><input id="matPoints" class="field" type="number" value="${cur ? cur.points : 0}" /></div>
-          <div><label>库存</label><input id="matStock" class="field" type="number" value="${cur ? cur.stock : 0}" /></div>
-          <div><label>参考价(分)</label><input id="matPrice" class="field" type="number" value="${cur ? cur.priceCent : 0}" /></div>
-          <div><label>成本(分)</label><input id="matCost" class="field" type="number" value="${cur ? cur.costCent : 0}" /></div>
-          <div><label>状态</label><select id="matStatus" class="field"><option value="on" ${(cur&&cur.status)==='off'?'':'selected'}>启用</option><option value="off" ${(cur&&cur.status)==='off'?'selected':''}>停用</option></select></div>
-          <div style="grid-column:1/-1"><label>详情 HTML</label><textarea id="matDetail" class="field" style="min-height:100px">${field(cur && cur.detailHtml || '')}</textarea></div>
+      const priceYuan = cur
+        ? (cur.priceYuan != null ? cur.priceYuan : ((Number(cur.priceCent) || 0) / 100).toFixed(2))
+        : '0'
+      const costYuan = cur
+        ? (cur.costYuan != null ? cur.costYuan : ((Number(cur.costCent) || 0) / 100).toFixed(2))
+        : '0'
+      const galleryText = cur && Array.isArray(cur.gallery) ? cur.gallery.join('\n') : ''
+      const imgPreview = cur && cur.image
+        ? `<img class="thumb" style="max-width:120px;margin-top:8px" src="${field(displayImage(cur.image))}" />`
+        : ''
+      openModal(`<div class="modal wide"><header><h2>${cur ? '编辑物料' : '新增物料'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <p class="hint">已上架到兑换/奖池的物料改动会同步引用处。带 * 为必填。</p>
+          <h3 style="font-size:14px;margin:0 0 8px">必填</h3>
+          <div class="grid-2">
+            <div><label>ID *</label><input id="matId" class="field" value="${field(cur && cur.id || '')}" placeholder="如 sku_mirror，空则自动生成" ${cur ? 'readonly' : ''} /></div>
+            <div><label>名称 *</label><input id="matName" class="field" value="${field(cur && cur.name || '')}" /></div>
+            <div><label>物料类型 *</label><select id="matKind" class="field">
+              <option value="physical" ${(cur&&cur.kind)==='virtual'||(cur&&cur.kind)==='seed'?'':'selected'}>实物 physical</option>
+              <option value="virtual" ${(cur&&cur.kind)==='virtual'?'selected':''}>虚拟 virtual</option>
+              <option value="seed" ${(cur&&cur.kind)==='seed'?'selected':''}>种子 seed</option>
+            </select></div>
+            <div><label>排序</label><input id="matSort" class="field" type="number" value="${cur ? (cur.sortOrder || 0) : 0}" /><div class="hint">数字越小越靠前</div></div>
+            <div><label>成本（元）*</label><input id="matCostYuan" class="field" type="number" step="0.01" value="${field(costYuan)}" /></div>
+            <div><label>参考价（元）*</label><input id="matPriceYuan" class="field" type="number" step="0.01" value="${field(priceYuan)}" /></div>
+            <div><label>库存 *</label><input id="matStock" class="field" type="number" value="${cur ? cur.stock : 0}" /></div>
+            <div><label>状态 *</label><select id="matStatus" class="field"><option value="on" ${(cur&&cur.status)==='off'?'':'selected'}>启用</option><option value="off" ${(cur&&cur.status)==='off'?'selected':''}>停用</option></select></div>
+            <div style="grid-column:1/-1">
+              <label>物料主图 *</label>
+              <div class="tools" style="margin:0">
+                <input id="matImage" class="field" value="${field(cur && (cur.imageRaw || cur.image) || '')}" placeholder="上传或粘贴路径" style="flex:1" />
+                <button class="ghost" type="button" id="matUploadImage">选择文件</button>
+              </div>
+              <div id="matImagePreview">${imgPreview}</div>
+              <div class="hint">图片会压缩到约 1MB 内</div>
+            </div>
+          </div>
+          <h3 style="font-size:14px;margin:16px 0 8px">选填</h3>
+          <div class="grid-2">
+            <div><label>副标题</label><input id="matSubtitle" class="field" value="${field(cur && cur.subtitle || '')}" placeholder="一行卖点" /></div>
+            <div><label>库存预警</label><input id="matStockAlarm" class="field" type="number" value="${cur ? (cur.stockAlarm != null ? cur.stockAlarm : 10) : 10}" /></div>
+            <div><label>标签</label><input id="matTag" class="field" value="${field(cur && cur.tag || '')}" /></div>
+            <div><label>分类</label><input id="matCat" class="field" value="${field(cur && cur.category || '推荐')}" /></div>
+            <div><label>规格</label><input id="matSpec" class="field" value="${field(cur && cur.spec || '')}" /></div>
+            <div><label>乐豆参考价</label><input id="matPoints" class="field" type="number" value="${cur ? cur.points : 0}" /><div class="hint">兑换默认回填</div></div>
+            <div style="grid-column:1/-1"><label>采购链接</label><input id="matPurchase" class="field" value="${field(cur && cur.purchaseUrl || '')}" placeholder="可选" /></div>
+            <div style="grid-column:1/-1"><label>详情长图</label><textarea id="matGallery" class="field" rows="3" placeholder="可多张，一行一个 URL；也可下方粘贴">${field(galleryText)}</textarea></div>
+            <div style="grid-column:1/-1"><label>详情 HTML</label><textarea id="matDetail" class="field" style="min-height:80px">${field(cur && cur.detailHtml || '')}</textarea></div>
+          </div>
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitMaterial">保存物料</button></footer></div>`)
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitMaterial">保存</button></footer></div>`)
+      return
+    }
+    if (t.id === 'matUploadImage') {
+      uploadImage('materials').then((data) => {
+        const saved = toStoragePath(data.path || data.url || '') || (data.path || data.url || '')
+        const input = document.getElementById('matImage')
+        if (input) input.value = saved
+        const preview = document.getElementById('matImagePreview')
+        if (preview && saved) {
+          preview.innerHTML = `<img class="thumb" style="max-width:120px;margin-top:8px" src="${field(displayImage(saved))}" />`
+        }
+      }).catch((e) => { setFormErr(e.message) })
       return
     }
     if (t.id === 'submitMaterial') {
+      const galleryRaw = (document.getElementById('matGallery') || {}).value || ''
       api('/api/admin/materials', 'POST', {
         id: document.getElementById('matId').value,
         name: document.getElementById('matName').value,
@@ -1838,14 +1992,42 @@
         image: document.getElementById('matImage').value,
         points: Number(document.getElementById('matPoints').value),
         stock: Number(document.getElementById('matStock').value),
-        priceCent: Number(document.getElementById('matPrice').value),
-        costCent: Number(document.getElementById('matCost').value),
+        stockAlarm: Number(document.getElementById('matStockAlarm').value),
+        sortOrder: Number(document.getElementById('matSort').value),
+        priceYuan: Number(document.getElementById('matPriceYuan').value),
+        costYuan: Number(document.getElementById('matCostYuan').value),
         status: document.getElementById('matStatus').value,
+        subtitle: document.getElementById('matSubtitle').value,
+        tag: document.getElementById('matTag').value,
+        purchaseUrl: document.getElementById('matPurchase').value,
+        gallery: galleryRaw,
         detailHtml: document.getElementById('matDetail').value
       }).then(() => { closeModal(); return renderMaterials() }).catch((e) => { setFormErr(e.message)})
       return
     }
+    if (t.dataset.sortMaterial) {
+      api('/api/admin/materials/sort', 'POST', { id: t.dataset.sortMaterial, direction: t.dataset.dir || 'up' })
+        .then(() => renderMaterials()).catch((e) => { setFormErr(e.message) })
+      return
+    }
+    if (t.dataset.toggleMaterialStatus) {
+      const cache = window.__materialCache || []
+      const cur = cache.find((x) => x.id === t.dataset.toggleMaterialStatus)
+      if (!cur) return
+      api('/api/admin/materials', 'POST', {
+        id: cur.id,
+        name: cur.name,
+        status: t.dataset.status,
+        kind: cur.kind,
+        stock: cur.stock,
+        image: cur.imageRaw || cur.image,
+        costCent: cur.costCent,
+        priceCent: cur.priceCent
+      }).then(() => renderMaterials()).catch((e) => { setFormErr(e.message) })
+      return
+    }
     if (t.dataset.delMaterial) {
+      if (!confirm('确认删除该物料？')) return
       api('/api/admin/materials/remove', 'POST', { id: t.dataset.delMaterial })
         .then(() => renderMaterials()).catch((e) => { setFormErr(e.message)})
       return
@@ -3488,6 +3670,12 @@
   document.body.addEventListener('change', (event) => {
     const cg = event.target && event.target.closest && event.target.closest('[data-cg][data-k="type"]')
     if (cg && view === 'checkin') {
+      readTable()
+      render()
+      return
+    }
+    const prizeType = event.target && event.target.closest && event.target.closest('[data-p][data-k="type"]')
+    if (prizeType && view === 'lottery') {
       readTable()
       render()
       return
