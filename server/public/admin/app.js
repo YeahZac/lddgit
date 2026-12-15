@@ -1244,7 +1244,7 @@
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel" style="margin-bottom:12px">
-        <div class="hint"><strong>核销商户说明：</strong>只有登记在此的档口微信支付商户号，用户扫其收款码付款时才能使用贵司发放的微信优惠券抵扣。个人收款码无效。请档口用手机微信搜「微信支付商家助手」开通商户号后，把商户号登记到本页。本后台不代开户。</div>
+        <div class="hint"><strong>核销商户说明：</strong>必须登记微信支付<strong>商户号</strong>（数字）。「经营收款码 / 经营账户」不能核销本系统代金券；「微信收款商业版」已暂停新增。请档口用微信搜「微信支付商家助手」或登录 pay.weixin.qq.com 开通正式商户号，再用该号下的商家静态收款码收款，并把商户号登记到本页。个人码无效；本后台不代开户。</div>
       </div>
       <div class="tools">
         <button class="primary" type="button" id="openBendMch">登记核销商户</button>
