@@ -43,16 +43,11 @@
   margin: 56rpx 0 64rpx;
 }
 
-.mark {
+.brand {
   width: 168rpx;
   height: 168rpx;
   border-radius: 40rpx;
-  background: var(--ldd-red, #e23b32);
-  color: #fff;
-  font-size: 84rpx;
-  font-weight: 800;
-  line-height: 168rpx;
-  text-align: center;
+  display: block;
   box-shadow: 0 18rpx 40rpx rgba(226, 59, 50, 0.28);
 }
 
@@ -101,24 +96,6 @@
   font-weight: 600;
 }
 .cancel::after { border: none; }
-
-.dev-login {
-  width: 100% !important;
-  height: 88rpx;
-  min-height: 88rpx;
-  margin: 24rpx 0 0 !important;
-  padding: 0 !important;
-  border-radius: 999rpx;
-  font-size: 28rpx;
-  font-weight: 600;
-  line-height: 88rpx;
-  text-align: center;
-  box-sizing: border-box;
-  background: #fff !important;
-  color: #576b95 !important;
-  border: 2rpx dashed #b0b8c4 !important;
-}
-.dev-login::after { border: none; }
 
 .help {
   margin-top: 20rpx;

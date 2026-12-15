@@ -1,30 +1,95 @@
-<view class="page">
-  <view class="head tap" hover-class="tap-card-hover" hover-stay-time="80" data-url="/pages/profile/profile" bindtap="open">
-    <view class="avatar">
-      <image src="{{avatarUrl}}" mode="aspectFill" />
+<view class="page mine">
+  <view class="hero">
+    <view class="hero-bar">
+      <view class="hero-edit tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/profile/profile" bindtap="open">
+        <text>编辑资料</text>
+      </view>
     </view>
-    <view class="who">
-      <text class="name">{{profile.nickName || '乐多多用户'}}</text>
-      <text class="sign">{{profile.signature || (phoneAuthed ? '已登录' : '点击完善头像与昵称')}}</text>
+
+    <view class="profile-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/profile/profile" bindtap="open">
+      <view class="avatar-wrap">
+        <image class="avatar" src="{{avatarUrl}}" mode="aspectFill" />
+      </view>
+      <view class="who">
+        <view class="name-row">
+          <text class="name">{{profile.nickName || '乐多多用户'}}</text>
+        </view>
+        <text class="uid">乐多多号：{{userCode}}</text>
+        <text class="sign">{{profile.signature || (phoneAuthed ? '已登录，开启快乐日常' : '登录后领取优惠券、签到与抽奖')}}</text>
+      </view>
     </view>
-    <text class="edit">编辑</text>
+
+    <view class="stats">
+      <view class="stat tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/ledger/ledger" bindtap="open">
+        <text class="stat-n">{{points}}</text>
+        <text class="stat-l">{{copy.pointsName || '乐豆'}}</text>
+      </view>
+      <view class="stat tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/coupon/coupon" bindtap="open">
+        <text class="stat-n">{{couponCount}}</text>
+        <text class="stat-l">优惠券</text>
+      </view>
+      <view class="stat tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="goMemo">
+        <text class="stat-n">{{noteCount}}</text>
+        <text class="stat-l">备忘</text>
+      </view>
+    </view>
+
+    <view class="feature-row">
+      <view class="feature tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="scanPay">
+        <image class="feature-ico" src="{{brandIcon}}" mode="aspectFill" />
+        <text class="feature-t">扫码付款</text>
+        <text class="feature-s">扫档口收款码</text>
+      </view>
+      <view class="feature tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="goHomeCheckin">
+        <image class="feature-ico" src="{{brandIcon}}" mode="aspectFill" />
+        <text class="feature-t">{{copy.checkinTitle || '签到'}}</text>
+        <text class="feature-s">去签到领乐豆</text>
+      </view>
+      <view class="feature tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open">
+        <image class="feature-ico" src="{{brandIcon}}" mode="aspectFill" />
+        <text class="feature-t">{{copy.lotteryEntry || '抽奖'}}</text>
+        <text class="feature-s">{{copy.lotteryEntryDesc || '花乐豆转一次'}}</text>
+      </view>
+    </view>
   </view>
-  <view class="stats">
-    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/ledger/ledger" bindtap="open"><text>{{points}}</text><text>{{copy.pointsName}}</text></view>
-    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/coupon/coupon" bindtap="open"><text>{{couponCount}}</text><text>优惠券</text></view>
-    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open"><text>抽</text><text>抽奖</text></view>
-  </view>
-  <view class="card menu">
-    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="scanPay">扫码付款<text>扫档口收款码</text></view>
-    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="goHomeCheckin">{{copy.checkinTitle}}<text>去签到</text></view>
-    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open">{{copy.lotteryEntry || '抽奖'}}<text>{{copy.lotteryEntryDesc || '花乐豆转一次'}}</text></view>
-    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/ledger/ledger" bindtap="open">{{copy.pointsName}}明细<text>收入和支出</text></view>
-  </view>
-  <view class="card hint">
-    <text>备忘 {{noteCount}} 条</text>
-    <text class="muted">{{phoneAuthed ? '已登录，领券 / 签到 / 抽奖可直接使用。' : '登录后可领取优惠券、签到与抽奖。'}}</text>
-  </view>
-  <view wx:if="{{phoneAuthed || loggedIn}}" class="logout-wrap">
-    <view class="logout-btn tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="onLogout">退出登录</view>
+
+  <view class="sheet">
+    <view class="menu-card">
+      <view class="menu-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/ledger/ledger" bindtap="open">
+        <view class="menu-left">
+          <image class="menu-ico" src="{{brandIcon}}" mode="aspectFill" />
+          <text class="menu-t">{{copy.pointsName || '乐豆'}}明细</text>
+        </view>
+        <text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/coupon/coupon" bindtap="open">
+        <view class="menu-left">
+          <image class="menu-ico" src="{{brandIcon}}" mode="aspectFill" />
+          <text class="menu-t">我的优惠券</text>
+        </view>
+        <text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/orders/orders" bindtap="open">
+        <view class="menu-left">
+          <image class="menu-ico" src="{{brandIcon}}" mode="aspectFill" />
+          <text class="menu-t">我的订单</text>
+        </view>
+        <text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/address/address" bindtap="open">
+        <view class="menu-left">
+          <image class="menu-ico" src="{{brandIcon}}" mode="aspectFill" />
+          <text class="menu-t">收货地址</text>
+        </view>
+        <text class="menu-arrow">›</text>
+      </view>
+    </view>
+
+    <view wx:if="{{phoneAuthed || loggedIn}}" class="logout-wrap">
+      <view class="logout-btn tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="onLogout">退出登录</view>
+    </view>
+    <view wx:else class="login-wrap">
+      <view class="login-btn tap" hover-class="tap-hover" hover-stay-time="80" bindtap="goLogin">手机号登录</view>
+    </view>
   </view>
 </view>

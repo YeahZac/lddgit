@@ -4,9 +4,6 @@ module.exports = {
   // 必须与云托管服务名一致（当前是 ldd，不是 ledou）
   service: 'ldd',
   adminBase: 'https://ldd.linyio.com',
-  /**
-   * 临时：隐私指引审核中无法 getPhoneNumber 时，允许 wx.login 快捷登录跑通流程。
-   * 隐私通过并上线手机号登录后，请改回 false，并在云托管设 ALLOW_DEV_LOGIN=0。
-   */
-  devLoginBypass: true
+  /** 已关闭测试免手机号登录；正式走手机号授权 */
+  devLoginBypass: false
 }

@@ -6,7 +6,7 @@
     </view>
 
     <view class="logo-wrap" aria-hidden="true">
-      <view class="mark">乐</view>
+      <image class="brand" src="/assets/ui/brand-icon.png" mode="aspectFill" />
     </view>
 
     <view class="actions">
@@ -24,17 +24,7 @@
 
       <button class="cancel" bindtap="onCancel" hover-class="tap-soft-hover">暂不登录</button>
 
-      <!-- 隐私指引审核中：临时用 wx.login 换 token，不走 getPhoneNumber -->
-      <button
-        wx:if="{{devLoginBypass}}"
-        class="dev-login"
-        bindtap="onDevLogin"
-        loading="{{busy}}"
-        disabled="{{busy}}"
-      >微信登录（测试·免手机号）</button>
-
       <text class="help warn" wx:if="{{phoneHint}}">{{phoneHint}}</text>
-      <text class="help" wx:if="{{devLoginBypass}}">隐私审核通过前可用上方测试登录跑通流程</text>
     </view>
   </view>
 

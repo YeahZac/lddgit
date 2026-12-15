@@ -1,1 +1,6 @@
-{ "navigationBarTitleText": "我的" }
+{
+  "navigationBarTitleText": "我的",
+  "navigationBarBackgroundColor": "#1c1e22",
+  "navigationBarTextStyle": "white",
+  "backgroundColor": "#1c1e22"
+}

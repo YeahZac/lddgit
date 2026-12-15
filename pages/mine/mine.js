@@ -5,25 +5,34 @@ const api = require('../../utils/remote')
 const authSession = require('../../utils/authSession')
 const scanPayUtil = require('../../utils/scanPay')
 
+const BRAND_ICON = '/assets/ui/brand-icon.png'
 const DEFAULT_AVATAR = '/assets/ui/avatar-default.png'
+
+function shortUserCode(data) {
+  const raw = String((data && (data.openid || data.clientId)) || '').trim()
+  if (!raw) return '未登录'
+  if (/^\d+$/.test(raw) && raw.length <= 12) return raw
+  const tail = raw.replace(/[^a-zA-Z0-9]/g, '').slice(-8)
+  return tail || '乐多多用户'
+}
 
 Page({
   data: {
     profile: {},
     points: 0,
     couponCount: 0,
-    orderCount: 0,
-    postCount: 0,
     noteCount: 0,
     copy: catalog.homeCopy(),
     loggedIn: false,
     phoneAuthed: false,
-    avatarUrl: DEFAULT_AVATAR
+    avatarUrl: DEFAULT_AVATAR,
+    brandIcon: BRAND_ICON,
+    userCode: '未登录'
   },
 
   async onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 4 })
+      this.getTabBar().setData({ selected: 2 })
     }
     await store.ready()
     await remote.pull()
@@ -36,10 +45,10 @@ Page({
       copy,
       profile,
       avatarUrl: avatar || DEFAULT_AVATAR,
+      brandIcon: BRAND_ICON,
+      userCode: shortUserCode(data),
       points: data.points,
       couponCount: (data.coupons || []).filter((item) => !item.used).length,
-      orderCount: (data.orders || []).length,
-      postCount: (data.posts || []).length,
       noteCount: (data.notes || []).length + (data.countdowns || []).length,
       loggedIn: !!api.getToken(),
       phoneAuthed: !!(st && st.ok)
@@ -48,6 +57,7 @@ Page({
 
   async open(event) {
     const url = event.currentTarget.dataset.url
+    if (!url) return
     if (authSession.needsAuthPath(url)) {
       const ok = await authSession.ensureAuthed({
         tip: authSession.tipForPath(url, '授权手机号后继续'),
@@ -58,8 +68,18 @@ Page({
     wx.navigateTo({ url })
   },
 
+  goMemo() {
+    wx.switchTab({ url: '/pages/memo/memo' })
+  },
+
   goHomeCheckin() {
     wx.switchTab({ url: '/pages/home/home' })
+  },
+
+  goLogin() {
+    wx.navigateTo({
+      url: `/pages/auth-phone/auth-phone?tip=${encodeURIComponent('登录后可领取优惠券、签到与抽奖')}`
+    })
   },
 
   async scanPay() {
@@ -84,7 +104,9 @@ Page({
           this.setData({
             phoneAuthed: false,
             loggedIn: false,
-            profile: Object.assign({}, this.data.profile, { phone: '' })
+            userCode: '未登录',
+            profile: Object.assign({}, this.data.profile, { phone: '' }),
+            avatarUrl: DEFAULT_AVATAR
           })
           wx.showToast({ title: '已退出', icon: 'none' })
         } catch (err) {
