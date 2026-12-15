@@ -246,9 +246,12 @@ function checkinView(data) {
   const week = gifts.map((item, index) => {
     const isGift = item.type === 'goods'
     const pts = item.type === 'points' ? Number(item.points) || 0 : 0
-    const displayLabel = isGift
+    let displayLabel = isGift
       ? truncateLabel(item.name || '礼品', 5)
       : `${pointsName}+${pts}`
+    if (!String(displayLabel || '').trim()) {
+      displayLabel = isGift ? '礼品' : `${pointsName}+${pts || 0}`
+    }
     const todaySlot = index === slot && !checked
     const done = index < doneUntil || (checked && index === slot)
     const goodsImg = isGift && item.goodsId && goodsMap[item.goodsId] ? (goodsMap[item.goodsId].image || '') : ''

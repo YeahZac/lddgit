@@ -20,8 +20,8 @@
     </view>
     <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" bindtap="scanPay">
       <image class="entry-img" src="/assets/home/icon-coupon.png" mode="aspectFit" />
-      <text class="entry-name">扫码付</text>
-      <text class="entry-desc">扫档口收款码</text>
+      <text class="entry-name">扫描二维码</text>
+      <text class="entry-desc">请扫描二维码</text>
     </view>
     <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open">
       <image class="entry-img" src="/assets/home/icon-lottery.png" mode="aspectFit" />
@@ -38,7 +38,7 @@
     </view>
     <view class="checkin-days">
       <view
-        class="checkin-day {{item.done ? 'done' : ''}} {{item.today ? 'today' : ''}} {{item.isGift ? 'gift' : ''}}"
+        class="checkin-day {{item.done ? 'done' : ''}} {{item.today ? 'is-today' : ''}} {{item.isGift ? 'gift' : ''}}"
         wx:for="{{checkinWeek}}"
         wx:key="dayNo"
       >
@@ -51,7 +51,7 @@
           />
           <view wx:else class="checkin-ico placeholder {{item.dim ? 'dim' : ''}}">礼</view>
         </view>
-        <text class="checkin-lab">{{item.displayLabel}}</text>
+        <text class="checkin-lab">{{item.displayLabel || ('乐豆+' + item.gain)}}</text>
       </view>
     </view>
     <view

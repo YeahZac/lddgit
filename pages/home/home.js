@@ -464,8 +464,11 @@ Page({
     wx.navigateTo({ url: path })
   },
 
-  goMemo() {
-    wx.switchTab({ url: '/pages/memo/memo' })
+  async goMemo() {
+    const url = '/pages/memo-edit/memo-edit?type=note'
+    const ok = await this.gateCore(url, '授权手机号后新建备忘')
+    if (!ok) return
+    wx.navigateTo({ url })
   },
 
   async goWxCoupon(event) {

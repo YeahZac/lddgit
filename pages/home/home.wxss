@@ -349,8 +349,12 @@
   color: #c9862a;
   font-weight: 600;
 }
-.checkin-day.today .checkin-lab {
-  color: #2f7d4a;
+/* 勿用裸 .today：会与首页日期条 .today 冲突，挤掉当天奖励文字 */
+.checkin-day.is-today .checkin-ring {
+  background: #ffe8e6;
+}
+.checkin-day.is-today .checkin-lab {
+  color: #c2410c;
   font-weight: 700;
 }
 .checkin-cta {
