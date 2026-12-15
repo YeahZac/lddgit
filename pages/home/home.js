@@ -16,6 +16,9 @@ Page({
     nextText: '记一个重要的日子',
     checked: false,
     gain: 5,
+    checkinStreak: 0,
+    checkinWeek: [],
+    checkinCta: '签到',
     points: 0,
     coupons: [],
     wxCouponCount: 0,
@@ -183,19 +186,52 @@ Page({
       const url = String((item && (item.url || (item.link && item.link.url))) || '')
       return !/exchange|goods\/goods|限时兑换/.test(url + String((item && item.title) || ''))
     })
+    const phoneAuthed = authSession.isPhoneAuthed()
+    // 未登录也展示奖池预览（对齐全民优享：默认高亮第 1 天）
+    const preview = phoneAuthed
+      ? checkin
+      : store.checkinView({ checkin: { last: '', streak: 0 }, points: 0 })
     this.setData({
       copy,
       banners,
       todayText: `${day.month}月${day.day}日 ${day.lunarText}`,
       nextText: next ? `${next.title} ${next.label} ${next.abs} 天` : '记一个重要的日子',
-      checked: checkin.checked,
-      gain: checkin.gain,
+      checked: phoneAuthed ? !!checkin.checked : false,
+      gain: preview.gain,
+      checkinStreak: phoneAuthed ? Number(checkin.streak) || 0 : 0,
+      checkinWeek: preview.week || [],
+      checkinCta: phoneAuthed
+        ? (checkin.ctaText || (checkin.checked ? '今日已签到' : '签到'))
+        : '登录后签到',
       points: data.points,
       goods: [],
-      phoneAuthed: authSession.isPhoneAuthed()
+      phoneAuthed
     })
-    if (authSession.isPhoneAuthed()) this.paintSteps()
+    if (phoneAuthed) this.paintSteps()
     else this.resetStepsGuest()
+  },
+
+  goCheckinLogin() {
+    authSession.openPhoneLogin({
+      tip: '授权手机号后签到领礼',
+      redirect: '/pages/home/home'
+    })
+  },
+
+  async doCheckin() {
+    if (this.data.checked) return
+    const ok = await authSession.ensureAuthed({
+      tip: '授权手机号后签到领礼',
+      redirect: '/pages/home/home'
+    })
+    if (!ok) return
+    const result = await store.doCheckin()
+    if (result && /手机号|登录|NEED_PHONE|403/.test(String(result.message || ''))) {
+      this.goCheckinLogin()
+      return
+    }
+    wx.showToast({ title: (result && result.message) || '完成', icon: 'none' })
+    this.refresh()
   },
 
   async loadWxCoupons() {

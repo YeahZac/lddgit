@@ -73,7 +73,7 @@ function defaultDoc() {
       ]
     },
     banners: [
-      { id: 'b1', kicker: '每日签到', title: '连续签到领乐豆', sub: '第 7 天加得最多', theme: 'gold', url: '/pages/checkin/checkin' },
+      { id: 'b1', kicker: '每日签到', title: '连续签到领乐豆', sub: '第 7 天加得最多', theme: 'gold', url: '/pages/home/home' },
       { id: 'b2', kicker: '消费领券', title: '日用券可以减乐豆', sub: '纸巾、湿巾、毛巾都能用', theme: 'red', url: '/pages/coupon/coupon' },
       { id: 'b3', kicker: '幸运抽奖', title: '乐豆转盘开奖', sub: '中奖可兑实物礼品', theme: 'ink', url: '/pages/lottery/lottery' }
     ],
@@ -118,7 +118,7 @@ function defaultDoc() {
       saleTitle: '限时兑换',
       couponIntro: '券只在限时兑换里抵乐豆，不能换成现金。同一张券用过之后可以再领。',
       checkinCardTitle: '连续签到礼品',
-      checkinRule: '每天签到领取对应礼品；中间断签一天，连续天数从第 1 天重新开始。礼品由后台配置，实物需填写收货地址后发货。',
+      checkinRule: '断签后从第 1 天重新计算。乐豆只用于本机兑换，不能提现。',
       mineNote: '头像、昵称、手机号与乐豆已同步账号。兑换单目前停在「待发货」，尚未接入真实物流。',
       ordersEmpty: '还没有兑换。乐豆够了可以去首页换纸巾或毛巾。',
       exchangeMenu: '纸巾湿巾毛巾'

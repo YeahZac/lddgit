@@ -23,11 +23,6 @@
       <text class="entry-name">扫码付</text>
       <text class="entry-desc">扫档口收款码</text>
     </view>
-    <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/checkin/checkin" bindtap="open">
-      <image class="entry-img" src="/assets/home/icon-checkin.png" mode="aspectFit" />
-      <text class="entry-name">{{copy.checkinEntry}}</text>
-      <text class="entry-desc">{{checked ? '今日已领' : '今日 +' + gain}}</text>
-    </view>
     <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open">
       <image class="entry-img" src="/assets/home/icon-lottery.png" mode="aspectFit" />
       <text class="entry-name">{{copy.lotteryEntry}}</text>
@@ -35,6 +30,46 @@
     </view>
   </view>
   <view class="loc-hint tap" hover-class="tap-soft-hover" hover-stay-time="80" wx:if="{{locHint}}" bindtap="askLocation">{{locHint}}</view>
+
+  <view class="checkin-strip">
+    <view class="checkin-head">
+      <text class="checkin-title">连续签到</text>
+      <text class="checkin-mute">已连签 {{checkinStreak}} 天</text>
+    </view>
+    <view class="checkin-days">
+      <view
+        class="checkin-day {{item.done ? 'done' : ''}} {{item.today ? 'today' : ''}} {{item.isGift ? 'gift' : ''}}"
+        wx:for="{{checkinWeek}}"
+        wx:key="dayNo"
+      >
+        <view class="checkin-ring">
+          <image
+            wx:if="{{item.icon}}"
+            class="checkin-ico {{item.dim ? 'dim' : ''}} {{item.isGift ? 'gift' : ''}}"
+            src="{{item.icon}}"
+            mode="aspectFit"
+          />
+          <view wx:else class="checkin-ico placeholder {{item.dim ? 'dim' : ''}}">礼</view>
+        </view>
+        <text class="checkin-lab">{{item.displayLabel}}</text>
+      </view>
+    </view>
+    <view
+      wx:if="{{!phoneAuthed}}"
+      class="checkin-cta tap"
+      hover-class="checkin-cta-hover"
+      hover-stay-time="80"
+      bindtap="goCheckinLogin"
+    >登录后签到</view>
+    <view
+      wx:else
+      class="checkin-cta tap {{checked ? 'done' : ''}}"
+      hover-class="{{checked ? '' : 'checkin-cta-hover'}}"
+      hover-stay-time="80"
+      bindtap="doCheckin"
+    >{{checkinCta}}</view>
+  </view>
+  <text class="checkin-rule">{{copy.checkinRule || '断签后从第 1 天重新计算。乐豆只用于本机兑换，不能提现。'}}</text>
 
   <view class="card">
     <view class="between">
@@ -76,15 +111,7 @@
     </view>
   </view>
 
-  <view class="card checkin tap" hover-class="tap-card-hover" hover-stay-time="80" data-url="/pages/checkin/checkin" bindtap="open">
-    <view>
-      <text class="h1">{{copy.checkinTitle}}</text>
-      <view class="muted">{{phoneAuthed ? copy.checkinSub : '登录后签到领礼'}}</view>
-    </view>
-    <view class="check-pill">{{!phoneAuthed ? '去登录' : (checked ? '已签到' : '去签到')}}</view>
-  </view>
-
-  <!-- 现实兑换入口与限时兑换货架已隐藏 -->
+  <!-- 现实兑换入口与限时兑换货架已隐藏；连续签到已内嵌首页一级界面 -->
 
   <!-- 微信运动等隐私接口触发时：设置里才会出现「微信运动」开关；勿用 wx:if 销毁同意按钮 -->
   <view class="privacy-mask" hidden="{{!showPrivacyPopup}}" catchtouchmove="noop">

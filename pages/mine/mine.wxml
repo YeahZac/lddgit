@@ -17,7 +17,7 @@
   </view>
   <view class="card menu">
     <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="scanPay">扫码付款<text>扫档口收款码</text></view>
-    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/checkin/checkin" bindtap="open">{{copy.checkinTitle}}<text>去领取</text></view>
+    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="goHomeCheckin">{{copy.checkinTitle}}<text>去签到</text></view>
     <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open">{{copy.lotteryEntry || '抽奖'}}<text>{{copy.lotteryEntryDesc || '花乐豆转一次'}}</text></view>
     <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/ledger/ledger" bindtap="open">{{copy.pointsName}}明细<text>收入和支出</text></view>
   </view>

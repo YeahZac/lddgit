@@ -56,6 +56,10 @@ Page({
     wx.navigateTo({ url })
   },
 
+  goHomeCheckin() {
+    wx.switchTab({ url: '/pages/home/home' })
+  },
+
   async scanPay() {
     try {
       await scanPayUtil.scanStallPay()

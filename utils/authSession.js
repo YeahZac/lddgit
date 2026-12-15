@@ -29,6 +29,7 @@ const PERSONAL_PATHS = [
 const PATH_TIPS = {
   '/pages/wx-coupon/wx-coupon': '授权手机号后领取优惠券',
   '/pages/checkin/checkin': '授权手机号后签到领礼',
+  '/pages/home/home': '授权手机号后签到领礼',
   '/pages/exchange/exchange': '授权手机号后兑换商品',
   '/pages/lottery/lottery': '授权手机号后参与抽奖',
   '/pages/goods/goods': '授权手机号后兑换商品',
