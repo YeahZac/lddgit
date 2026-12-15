@@ -247,24 +247,32 @@ async function bindChannel(openid, input = {}) {
     channel = org.name
   }
   if (!organizationId && !channel) throw fail('缺少渠道')
-  if (organizationId && !organizationName) {
-    const orgs = await q('SELECT id, name FROM cms_organization WHERE id=? LIMIT 1', [organizationId])
-    if (orgs[0]) organizationName = orgs[0].name
+  if (organizationId) {
+    const orgs = await q(
+      'SELECT id, name FROM cms_organization WHERE id=? AND status=? AND IFNULL(is_ops,0)=0 LIMIT 1',
+      [organizationId, 'active']
+    )
+    if (!orgs[0]) throw fail('渠道公司不存在或不可用')
+    organizationName = organizationName || orgs[0].name
   }
   if (!channel) channel = organizationName
-  const rows = await q('SELECT organization_id, channel FROM users WHERE openid=? LIMIT 1', [id])
+  const rows = await q(
+    'SELECT organization_id, organization_name, channel FROM users WHERE openid=? LIMIT 1',
+    [id]
+  )
   const row = rows[0]
   if (!row) {
     await touchUser(id, { organizationId, organizationName, channel })
     return { ok: true, channel, organizationId, organizationName, bound: true }
   }
   // 首次归因：已有渠道且非强制时不覆盖
-  if (!input.force && (Number(row.organization_id) > 0 || row.channel)) {
+  if (!input.force && (Number(row.organization_id) > 0 || String(row.channel || '').trim())) {
+    const existingName = String(row.organization_name || row.channel || '').trim()
     return {
       ok: true,
-      channel: row.channel,
+      channel: row.channel || existingName,
       organizationId: Number(row.organization_id) || 0,
-      organizationName: organizationName || '',
+      organizationName: existingName,
       bound: false,
       message: '已有渠道，未覆盖'
     }

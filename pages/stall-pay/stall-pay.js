@@ -1,4 +1,5 @@
 const remote = require('../../utils/remote')
+const store = require('../../utils/store')
 
 function take(res) {
   if (!res) throw new Error('请求失败')
@@ -97,11 +98,34 @@ Page({
     if (this._caretTimer) clearInterval(this._caretTimer)
   },
 
+  async bindStallChannel(info) {
+    const organizationId = Number(info && info.organizationId) || 0
+    const organizationName = String((info && info.organizationName) || '').trim()
+    if (!organizationId && !organizationName) return
+    store.rememberPendingChannel({ organizationId, organizationName, channel: organizationName })
+    try {
+      await store.ready()
+      await remote.ensureLogin()
+      await store.bindChannel({
+        organizationId,
+        organizationName,
+        channel: organizationName
+      })
+      await store.flushPendingChannel()
+    } catch (_) {
+      /* 登录后再由 flushPendingChannel 补绑 */
+    }
+  },
+
   async loadInfo(stallMchid) {
     try {
       const data = take(await remote.invoke(`/api/public/stall-pay?mchid=${encodeURIComponent(stallMchid)}`, 'GET'))
       const payeeName = String(data.payeeName || data.name || data.stallName || '商家').trim() || '商家'
       const discountHint = String(data.discountHint || '').trim()
+      this._stallChannel = {
+        organizationId: Number(data.organizationId) || 0,
+        organizationName: String(data.organizationName || '').trim()
+      }
       this.setData({
         payeeName,
         stallName: data.stallName || '',
@@ -112,6 +136,7 @@ Page({
         loadError: data.payReady === false ? '收款能力未就绪，请稍后再试' : ''
       })
       wx.setNavigationBarTitle({ title: '付款' })
+      this.bindStallChannel(this._stallChannel)
       this.refreshMineDiscount(discountHint)
     } catch (err) {
       this.setData({ loadError: (err && err.message) || '加载档口信息失败' })
@@ -122,6 +147,7 @@ Page({
     try {
       const login = await remote.ensureLogin()
       if (!login || !login.ok) return
+      if (this._stallChannel) await this.bindStallChannel(this._stallChannel)
       const mine = take(await remote.invoke('/api/wx-coupons/mine', 'GET'))
       const text = pickDiscountText(mine.list || mine, fallbackHint || this.data.discountHint)
       if (text) this.setData({ discountText: text })

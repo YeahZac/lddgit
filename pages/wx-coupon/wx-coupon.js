@@ -3,6 +3,16 @@ const remote = require('../../utils/remote')
 const store = require('../../utils/store')
 const authSession = require('../../utils/authSession')
 
+async function bindActivityChannel(tier) {
+  const organizationId = Number(tier && tier.organizationId) || 0
+  if (!organizationId) return
+  try {
+    store.rememberPendingChannel({ organizationId })
+    await store.bindChannel({ organizationId })
+    await store.flushPendingChannel()
+  } catch (_) {}
+}
+
 const PRIVACY_URL = `${String(config.adminBase || '').replace(/\/$/, '')}/privacy.html`
 
 function take(res) {
@@ -274,8 +284,12 @@ Page({
       let focusTier = null
       if (activityId) {
         focusTier = tiers.find((t) => t.id === activityId) || null
-        if (focusTier) tiers = [focusTier]
+        if (focusTier) {
+          tiers = [focusTier]
+          await bindActivityChannel(focusTier)
+        }
       }
+      await store.flushPendingChannel()
       // 从单张券入口进入时，已领列表只展示该批次，避免与上方票券数量观感不一致
       const focusStock = focusTier && focusTier.stockId ? String(focusTier.stockId) : ''
       const mineScoped = focusStock

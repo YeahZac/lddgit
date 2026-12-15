@@ -1054,6 +1054,7 @@ async function todayOffer(openid) {
       thresholdYuan: act.thresholdYuan,
       displayTitle: act.displayTitle || act.name,
       displayHint: act.displayHint,
+      organizationId: act.organizationId || 0,
       probabilityWeight: 100,
       claimedByMe: got,
       claimedToday: got,
@@ -2977,6 +2978,8 @@ async function publicStallPayInfo(mchid, origin = '') {
     stallName: merchant.stallName,
     payeeName,
     logo,
+    organizationId: Number(merchant.organizationId) || 0,
+    organizationName: String(merchant.organizationName || '').trim(),
     discountHint,
     regionText: merchant.note && /[\u4e00-\u9fa5]{2,}.*区/.test(merchant.note)
       ? String(merchant.note).trim().slice(0, 40)
@@ -2994,6 +2997,18 @@ async function prepareStallJsapiPay(openid, body = {}) {
   const rows = await q('SELECT * FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [stallMchid])
   if (!rows[0] || rows[0].status === 'off') throw fail('档口未登记或已停用', 404)
   const merchant = mapMerchant(rows[0])
+  // 扫商家收款码进入并完成登录/支付：首次归因到所属公司
+  if (openid && merchant.organizationId) {
+    try {
+      const users = require('./users')
+      await users.bindChannel(openid, {
+        organizationId: merchant.organizationId,
+        organizationName: merchant.organizationName || '',
+        channel: merchant.organizationName || '',
+        force: false
+      })
+    } catch (_) {}
+  }
   const amountYuan = Number(body.amountYuan != null ? body.amountYuan : body.amount)
   if (!Number.isFinite(amountYuan) || amountYuan < 0.01) throw fail('请输入支付金额，至少 0.01 元')
   if (amountYuan > 5000) throw fail('单笔金额请不超过 5000 元')

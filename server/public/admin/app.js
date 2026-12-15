@@ -1061,7 +1061,7 @@
         <td style="max-width:140px;word-break:break-all">${field(item.openid)}</td>
         <td>${field(item.phone || '—')}</td>
         <td>${item.points}</td>
-        <td>${field(item.organizationName || item.channel || '未归因')}</td>
+        <td>${field(item.organizationName || item.channel || '默认')}</td>
         <td>${item.orderCount} / ${item.couponCount}</td>
         <td>${field(item.lastActiveAt)}</td>
         <td>${item.status === 'disabled' ? '停用' : '正常'}</td>
@@ -2293,7 +2293,7 @@
               ${u.avatar ? `<img class="thumb wide" src="${field(displayImage(u.avatar))}" />` : ''}
               <p><strong>${field(u.nickName)}</strong></p>
               <p class="hint">${field(u.openid)}</p>
-              <p>渠道：${field(u.organizationName || u.channel || '未归因')} · 乐豆 ${u.points}</p>
+              <p>渠道：${field(u.organizationName || u.channel || '默认')} · 乐豆 ${u.points}</p>
               <p>手机：${field(u.phone || '—')} · ${u.status === 'disabled' ? '停用' : '正常'}</p>
               <h3 style="margin:16px 0 8px;font-size:14px">备忘记录</h3>${notes}
               <h3 style="margin:16px 0 8px;font-size:14px">心情发表</h3>${posts}

@@ -350,32 +350,76 @@ async function apiJson(path, method, body) {
   return { code: 0, data: res.data, ...res }
 }
 
+const PENDING_CHANNEL_KEY = 'ldd_pending_channel'
+
+function rememberPendingChannel(input = {}) {
+  const payload = {
+    code: String(input.code || '').trim(),
+    organizationId: Number(input.organizationId) || 0,
+    organizationName: String(input.organizationName || input.channel || '').trim()
+  }
+  if (!payload.code && !payload.organizationId) return
+  try {
+    wx.setStorageSync(PENDING_CHANNEL_KEY, payload)
+  } catch (_) {}
+}
+
+function readPendingChannel() {
+  try {
+    const raw = wx.getStorageSync(PENDING_CHANNEL_KEY)
+    if (!raw || typeof raw !== 'object') return null
+    return raw
+  } catch (_) {
+    return null
+  }
+}
+
+function clearPendingChannel() {
+  try {
+    wx.removeStorageSync(PENDING_CHANNEL_KEY)
+  } catch (_) {}
+}
+
 async function bindChannel(input) {
   const data = read()
+  const payload = Object.assign({}, input || {})
+  if (payload.code || payload.organizationId) rememberPendingChannel(payload)
   try {
-    const res = await apiJson('/api/channel/bind', 'POST', input || {})
+    const res = await apiJson('/api/channel/bind', 'POST', payload)
     const result = res.data || res
     if (result && result.ok) {
       data.channel = {
-        code: input.code || data.channel.code || '',
+        code: payload.code || data.channel.code || '',
         organizationId: result.organizationId || 0,
         organizationName: result.organizationName || result.channel || ''
       }
       write(data)
+      if (result.bound !== false && (data.channel.organizationId || data.channel.organizationName)) {
+        clearPendingChannel()
+      }
     }
     return result
   } catch (err) {
     if (!remote.enabled()) {
       data.channel = {
-        code: (input && input.code) || '',
-        organizationId: 0,
-        organizationName: (input && (input.organizationName || input.channel)) || data.channel.organizationName || ''
+        code: (payload && payload.code) || '',
+        organizationId: Number(payload && payload.organizationId) || 0,
+        organizationName:
+          (payload && (payload.organizationName || payload.channel)) || data.channel.organizationName || ''
       }
       write(data)
+      clearPendingChannel()
       return { ok: true, bound: true, channel: data.channel.organizationName, message: '本机已记录渠道' }
     }
     return { ok: false, message: err.message || '渠道绑定失败' }
   }
+}
+
+/** 登录成功后补绑：扫渠道码/收款码时可能早于拿到 token */
+async function flushPendingChannel() {
+  const pending = readPendingChannel()
+  if (!pending) return { ok: true, skipped: true }
+  return bindChannel(pending)
 }
 
 async function claimBendCoupon(id) {
@@ -941,6 +985,8 @@ module.exports = {
   goodsView,
   settleLottery,
   bindChannel,
+  rememberPendingChannel,
+  flushPendingChannel,
   claimBendCoupon,
   refreshBendCoupons,
   ymd,

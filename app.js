@@ -65,7 +65,13 @@ App({
     const couponId = query.id || query.q || fromScene.couponId || ''
     const activityId = query.a || query.activityId || fromScene.activityId || ''
     if (orgCode) {
-      store.bindChannel({ code: orgCode }).catch(() => {})
+      // 可能早于登录：先记住，登录后再补绑
+      store.rememberPendingChannel({ code: orgCode })
+      store
+        .ready()
+        .then(() => store.bindChannel({ code: orgCode }))
+        .then(() => store.flushPendingChannel())
+        .catch(() => {})
     }
     if (activityId) {
       const entryPath = String(options.path || options.page || '')

@@ -276,6 +276,10 @@ Page({
         return
       }
       this.setData({ phoneHint: '' })
+      try {
+        const store = require('../../utils/store')
+        await store.flushPendingChannel()
+      } catch (_) {}
       wx.showToast({ title: '登录成功', icon: 'success' })
       setTimeout(() => this.leaveAfterLogin(), 400)
     } finally {
