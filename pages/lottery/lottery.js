@@ -3,9 +3,9 @@ const catalog = require('../../utils/catalog')
 const remote = require('../../utils/lddRemote')
 const authSession = require('../../utils/authSession')
 
-const SLICE_A = '#1f2a44'
-const SLICE_B = '#2d3b5c'
-const SLICE_C = '#243552'
+const SLICE_A = '#1e293b'
+const SLICE_B = '#334155'
+const SLICE_C = '#1e3a5f'
 
 function shortName(name) {
   const s = String(name || '').trim()
@@ -14,9 +14,15 @@ function shortName(name) {
   return s.slice(0, 6)
 }
 
+function slicePalette(n) {
+  if (n % 2 === 0) return [SLICE_A, SLICE_B]
+  return [SLICE_A, SLICE_B, SLICE_C]
+}
+
 function buildPool(prizes) {
   const list = (prizes || []).filter((p) => p && p.status !== 'off')
   const n = Math.max(1, list.length)
+  const per = 360 / n
   return list.map((p, i) => {
     const type = p.type || p.prizeType || ''
     const name = p.name || '奖品'
@@ -31,22 +37,9 @@ function buildPool(prizes) {
       image: p.image || '',
       label,
       shortType: type === 'points' ? '豆' : type === 'goods' ? '物' : '谢',
-      mid: -90 + (i + 0.5) * (360 / n)
+      mid: -90 + (i + 0.5) * per
     }
   })
-}
-
-function discGradient(n) {
-  const count = Math.max(1, n)
-  const palette = [SLICE_A, SLICE_B, SLICE_C, SLICE_B]
-  const parts = []
-  for (let i = 0; i < count; i += 1) {
-    const c = palette[i % palette.length]
-    const a0 = (i / count) * 360
-    const a1 = ((i + 1) / count) * 360
-    parts.push(`${c} ${a0}deg ${a1}deg`)
-  }
-  return `conic-gradient(from -90deg, ${parts.join(',')})`
 }
 
 function beadsDeg() {
@@ -61,7 +54,7 @@ Page({
     cost: 20,
     points: 0,
     pool: [],
-    discGradient: discGradient(4),
+    discImage: '',
     beads: beadsDeg(),
     beadOn: [],
     rotate: 0,
@@ -111,11 +104,82 @@ Page({
       cost: Number(lottery.cost) || 20,
       points: store.read().points,
       pool,
-      discGradient: discGradient(pool.length),
       dailyLimit: Number(lottery.dailyLimit) || 15
     })
     wx.setNavigationBarTitle({ title: lottery.title || '抽奖' })
+    this.drawDisc(pool.length)
     await this.loadRules()
+  },
+
+  drawDisc(count) {
+    const n = Math.max(1, Number(count) || 1)
+    const palette = slicePalette(n)
+    const run = () => {
+      wx.createSelectorQuery()
+        .in(this)
+        .select('#wheelDisc')
+        .fields({ node: true, size: true })
+        .exec((res) => {
+          const info = res && res[0]
+          if (!info || !info.node) return
+          const canvas = info.node
+          const width = Math.max(292, info.width || 292)
+          const height = Math.max(292, info.height || 292)
+          let dpr = 2
+          try {
+            dpr = Math.min(3, (wx.getWindowInfo && wx.getWindowInfo().pixelRatio) || wx.getSystemInfoSync().pixelRatio || 2)
+          } catch (e) {
+            dpr = 2
+          }
+          canvas.width = Math.floor(width * dpr)
+          canvas.height = Math.floor(height * dpr)
+          const ctx = canvas.getContext('2d')
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          ctx.clearRect(0, 0, width, height)
+
+          const cx = width / 2
+          const cy = height / 2
+          const radius = Math.min(cx, cy)
+          const startBase = -Math.PI / 2
+
+          ctx.beginPath()
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2)
+          ctx.fillStyle = palette[0]
+          ctx.fill()
+
+          for (let i = 0; i < n; i += 1) {
+            const a0 = startBase + (i / n) * Math.PI * 2
+            const a1 = startBase + ((i + 1) / n) * Math.PI * 2
+            ctx.beginPath()
+            ctx.moveTo(cx, cy)
+            ctx.arc(cx, cy, radius, a0, a1, false)
+            ctx.closePath()
+            ctx.fillStyle = palette[i % palette.length]
+            ctx.fill()
+          }
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)'
+          ctx.lineWidth = Math.max(2, width * 0.005)
+          ctx.lineCap = 'round'
+          for (let i = 0; i < n; i += 1) {
+            const a = startBase + (i / n) * Math.PI * 2
+            ctx.beginPath()
+            ctx.moveTo(cx, cy)
+            ctx.lineTo(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius)
+            ctx.stroke()
+          }
+
+          wx.canvasToTempFilePath({
+            canvas,
+            destWidth: Math.floor(width * dpr),
+            destHeight: Math.floor(height * dpr),
+            success: (r) => {
+              if (r && r.tempFilePath) this.setData({ discImage: r.tempFilePath })
+            }
+          })
+        })
+    }
+    setTimeout(run, 40)
   },
 
   async loadRules() {

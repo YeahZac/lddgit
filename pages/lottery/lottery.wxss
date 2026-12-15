@@ -96,7 +96,24 @@
   border-radius: 50%;
   overflow: hidden;
   z-index: 2;
+  background: #1e293b;
   box-shadow: inset 0 0 0 3rpx rgba(255, 255, 255, 0.08);
+}
+.wheel-canvas-hid {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 584rpx;
+  height: 584rpx;
+  pointer-events: none;
+}
+.wheel-disc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
 }
 .wheel-inner-ring {
   position: absolute;
@@ -104,7 +121,7 @@
   border-radius: 50%;
   box-shadow: inset 0 0 0 10rpx rgba(15, 23, 42, 0.35);
   pointer-events: none;
-  z-index: 1;
+  z-index: 3;
 }
 .slice-lab {
   position: absolute;
@@ -112,15 +129,15 @@
   top: 50%;
   width: 0;
   height: 0;
-  z-index: 3;
+  z-index: 4;
 }
 .prize-pin {
   position: absolute;
   left: 0;
   top: 0;
-  width: 132rpx;
-  margin-left: -66rpx;
-  margin-top: -34rpx;
+  width: 140rpx;
+  margin-left: -70rpx;
+  margin-top: -40rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -141,7 +158,7 @@
   font-weight: 800;
 }
 .prize-lab {
-  width: 132rpx;
+  width: 140rpx;
   margin-top: 6rpx;
   font-size: 20rpx;
   font-weight: 800;

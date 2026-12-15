@@ -19,6 +19,7 @@
     </view>
   </view>
 
+  <canvas type="2d" id="wheelDisc" class="wheel-canvas-hid"></canvas>
   <view class="stage">
     <view class="stage-glow"></view>
     <view class="wheel-wrap {{spinning ? 'spinning' : ''}} {{hubPulse ? 'pulse' : ''}}">
@@ -30,13 +31,14 @@
           style="transform: rotate({{item}}deg) translateY(-292rpx);"
         ></view>
       </view>
-      <view class="wheel" style="transform: rotate({{rotate}}deg); background: {{discGradient}};">
+      <view class="wheel" style="transform: rotate({{rotate}}deg);">
+        <image wx:if="{{discImage}}" class="wheel-disc" src="{{discImage}}" mode="aspectFill" />
         <view class="wheel-inner-ring"></view>
         <view
           class="slice-lab"
           wx:for="{{pool}}"
           wx:key="id"
-          style="transform: rotate({{item.mid}}deg) translateY(-188rpx) rotate(-{{item.mid}}deg);"
+          style="transform: rotate({{item.mid}}deg) translateY(-196rpx) rotate(-{{item.mid}}deg);"
         >
           <view class="prize-pin">
             <image wx:if="{{item.image}}" class="prize-ico" src="{{item.image}}" mode="aspectFill" />
