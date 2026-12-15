@@ -3,7 +3,7 @@
     <text class="h1">{{title}}</text>
     <view class="muted">{{lunar}}</view>
   </view>
-  <view class="card memo" wx:for="{{notes}}" wx:key="id">
+  <view class="card memo" wx:for="{{notes}}" wx:key="id" style="background: {{item.bgColor}};">
     <text class="memo-title">{{item.title}}</text>
     <view class="todo" wx:for="{{item.items}}" wx:for-item="row" wx:key="id" data-note="{{item.id}}" data-item="{{row.id}}" bindtap="toggle">
         <text class="box {{row.done ? 'on' : ''}}">{{row.done ? '✓' : ''}}</text>

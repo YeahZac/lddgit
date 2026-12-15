@@ -53,10 +53,11 @@ Page({
     const cards = notes.map((note) => {
       const items = Array.isArray(note.items) ? note.items.filter((row) => row && row.text) : []
       const done = items.filter((row) => row.done).length
-      const previewItems = items.slice(0, 4)
+      const previewItems = items.slice(0, 3)
       return Object.assign({}, note, {
         items,
         previewItems,
+        bgColor: store.normalizeNoteBgColor(note.bgColor),
         moreCount: Math.max(0, items.length - previewItems.length),
         progressText: items.length ? `已完成 ${done}/${items.length}` : '还没有事项'
       })

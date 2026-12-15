@@ -48,6 +48,7 @@
       hover-stay-time="80"
       wx:for="{{notes}}"
       wx:key="id"
+      style="background: {{item.bgColor}};"
       data-id="{{item.id}}"
       bindtap="openNote"
       bindlongpress="removeNote"

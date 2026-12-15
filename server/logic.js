@@ -182,6 +182,7 @@ async function loadState(conn, openid, origin = '') {
         image: cos.resolveDisplayUrl(item.image, origin),
         remind: packed.remind || item.remind || '',
         remindDate: packed.remind || item.remind || '',
+        bgColor: String(item.bg_color || item.bgColor || '#FFF3B0').slice(0, 16) || '#FFF3B0',
         updatedAt: Number(item.updated_at),
         createdAt: Number(item.updated_at)
       }
@@ -606,12 +607,22 @@ async function saveAddress(openid, address) {
   })
 }
 
+function normalizeNoteBgColor(raw) {
+  const value = String(raw || '').trim()
+  if (/^#[0-9A-Fa-f]{6}$/.test(value)) return value.toUpperCase()
+  if (/^#[0-9A-Fa-f]{3}$/.test(value)) {
+    return `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`.toUpperCase()
+  }
+  return '#FFF3B0'
+}
+
 async function saveNote(openid, input) {
   return run(openid, async (conn) => {
     const packed = packNoteItems(input || {})
     if (!(input.title || '').trim() && !packed.items.length) {
       return { ok: false, message: '写一个标题，或加一条待办' }
     }
+    const bgColor = normalizeNoteBgColor(input.bgColor || input.bg_color || input.color)
     const item = {
       id: input.id || uid('nt'),
       title: (input.title || '').trim() || '未命名备忘',
@@ -620,14 +631,15 @@ async function saveNote(openid, input) {
       image: input.image || '',
       remind: packed.remind || input.remind || '',
       remindDate: packed.remind || '',
+      bgColor,
       updatedAt: Date.now()
     }
     await conn.query(
-      `INSERT INTO notes (id, openid, title, content, items_json, image, remind, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO notes (id, openid, title, content, items_json, image, remind, bg_color, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE title = VALUES(title), content = VALUES(content), items_json = VALUES(items_json),
-         image = VALUES(image), remind = VALUES(remind), updated_at = VALUES(updated_at)`,
-      [item.id, openid, item.title, item.content, packed.itemsJson, item.image, item.remind, item.updatedAt]
+         image = VALUES(image), remind = VALUES(remind), bg_color = VALUES(bg_color), updated_at = VALUES(updated_at)`,
+      [item.id, openid, item.title, item.content, packed.itemsJson, item.image, item.remind, item.bgColor, item.updatedAt]
     )
     return { ok: true, message: '已保存', item }
   })

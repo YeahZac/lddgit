@@ -2,6 +2,19 @@ const store = require('../../utils/store')
 const calendar = require('../../utils/calendar')
 const authSession = require('../../utils/authSession')
 
+const TITLE_PRESETS = store.NOTE_TITLE_PRESETS || ['重要待办', '紧急待办', '日常待办', '生活待办']
+const BG_COLORS = store.NOTE_BG_COLORS || [
+  '#FFF3B0',
+  '#FFD6D6',
+  '#FFE0B2',
+  '#C8E6C9',
+  '#BBDEFB',
+  '#E1BEE7',
+  '#F5F5F5',
+  '#B2EBF2'
+]
+const TITLE_OPTIONS = TITLE_PRESETS.concat(['自定义…'])
+
 function blankItem(remindAt) {
   return {
     id: `new_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -19,10 +32,43 @@ function daysInMonth(year, month) {
   return new Date(year, month, 0).getDate()
 }
 
+function resolveTitleState(title) {
+  const text = String(title || '').trim()
+  const presetIndex = TITLE_PRESETS.indexOf(text)
+  if (presetIndex >= 0) {
+    return {
+      title: text,
+      titleMode: 'preset',
+      titleIndex: presetIndex,
+      customTitle: ''
+    }
+  }
+  if (!text) {
+    return {
+      title: TITLE_PRESETS[2] || '日常待办',
+      titleMode: 'preset',
+      titleIndex: Math.min(2, TITLE_PRESETS.length - 1),
+      customTitle: ''
+    }
+  }
+  return {
+    title: text,
+    titleMode: 'custom',
+    titleIndex: TITLE_OPTIONS.length - 1,
+    customTitle: text
+  }
+}
+
 Page({
   data: {
     id: '',
-    title: '今日待办',
+    title: TITLE_PRESETS[2] || '日常待办',
+    titleMode: 'preset',
+    titleIndex: Math.min(2, TITLE_PRESETS.length - 1),
+    titleOptions: TITLE_OPTIONS,
+    customTitle: '',
+    bgColor: BG_COLORS[0],
+    bgColors: BG_COLORS,
     items: [],
     showRemind: false,
     remindItemId: '',
@@ -78,16 +124,47 @@ Page({
     if (!items.length) items = [blankItem(preset), blankItem(preset), blankItem(preset)]
     this.fromDay = !!query.date
     this.defaultDate = query.date || calendar.ymd(new Date())
+    const titleState = resolveTitleState(found ? found.title : (TITLE_PRESETS[2] || '日常待办'))
     this.setData({
       id: found ? found.id : '',
-      title: found ? found.title : '今日待办',
+      title: titleState.title,
+      titleMode: titleState.titleMode,
+      titleIndex: titleState.titleIndex,
+      customTitle: titleState.customTitle,
+      bgColor: store.normalizeNoteBgColor(found ? found.bgColor : BG_COLORS[0]),
       items,
       saving: false
     })
   },
 
-  onTitle(event) {
-    this.setData({ title: event.detail.value })
+  onTitlePick(event) {
+    const index = Number(event.detail.value) || 0
+    if (index >= TITLE_PRESETS.length) {
+      this.setData({
+        titleMode: 'custom',
+        titleIndex: TITLE_OPTIONS.length - 1,
+        customTitle: this.data.customTitle || '',
+        title: this.data.customTitle || ''
+      })
+      return
+    }
+    const title = TITLE_PRESETS[index]
+    this.setData({
+      titleMode: 'preset',
+      titleIndex: index,
+      title,
+      customTitle: ''
+    })
+  },
+
+  onCustomTitle(event) {
+    const customTitle = event.detail.value || ''
+    this.setData({ customTitle, title: customTitle })
+  },
+
+  pickColor(event) {
+    const color = store.normalizeNoteBgColor(event.currentTarget.dataset.color)
+    this.setData({ bgColor: color })
   },
 
   onItem(event) {
@@ -185,15 +262,24 @@ Page({
     this.setData({ items, showRemind: false, remindItemId: '' })
   },
 
+  resolveSaveTitle() {
+    if (this.data.titleMode === 'custom') {
+      return String(this.data.customTitle || this.data.title || '').trim()
+    }
+    return String(this.data.title || '').trim() || (TITLE_PRESETS[2] || '日常待办')
+  },
+
   async save() {
     if (this.data.saving) return
     const ok = await authSession.ensureAuthed({ tip: '授权手机号后保存备忘' })
     if (!ok) return
+    const title = this.resolveSaveTitle()
     this.setData({ saving: true })
     const result = await store.saveNote({
       id: this.data.id,
-      title: this.data.title,
-      items: this.data.items
+      title,
+      items: this.data.items,
+      bgColor: this.data.bgColor
     })
     this.setData({ saving: false })
     if (!result || result.ok === false) {

@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS notes (
   items_json MEDIUMTEXT NULL,
   image VARCHAR(512) NOT NULL DEFAULT '',
   remind CHAR(10) NOT NULL DEFAULT '',
+  bg_color VARCHAR(16) NOT NULL DEFAULT '#FFF3B0',
   updated_at BIGINT NOT NULL,
   KEY idx_note_user (openid, updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

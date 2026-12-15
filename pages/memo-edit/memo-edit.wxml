@@ -1,6 +1,34 @@
 <view class="page edit">
-  <view class="sheet">
-    <input class="sheet-title" value="{{title}}" placeholder="今日待办" bindinput="onTitle" />
+  <view class="sheet" style="background: {{bgColor}};">
+    <picker mode="selector" range="{{titleOptions}}" value="{{titleIndex}}" bindchange="onTitlePick">
+      <view class="title-pick">
+        <text class="sheet-title">{{titleMode === 'custom' ? '自定义名称' : title}}</text>
+        <text class="title-caret">▾</text>
+      </view>
+    </picker>
+    <input
+      wx:if="{{titleMode === 'custom'}}"
+      class="custom-title"
+      value="{{customTitle}}"
+      placeholder="输入备忘名称"
+      maxlength="20"
+      bindinput="onCustomTitle"
+    />
+
+    <view class="color-block">
+      <text class="color-label">背景颜色</text>
+      <view class="color-row">
+        <view
+          class="color-dot {{bgColor === item ? 'on' : ''}}"
+          wx:for="{{bgColors}}"
+          wx:key="*this"
+          style="background: {{item}};"
+          data-color="{{item}}"
+          bindtap="pickColor"
+        ></view>
+      </view>
+    </view>
+
     <view class="row-line" wx:for="{{items}}" wx:key="id">
       <text class="box {{item.done ? 'on' : ''}}" data-id="{{item.id}}" catchtap="toggle">{{item.done ? '✓' : ''}}</text>
       <view class="item-main">

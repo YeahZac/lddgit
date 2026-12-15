@@ -76,6 +76,25 @@ function readStored() {
   return data
 }
 
+const NOTE_TITLE_PRESETS = ['重要待办', '紧急待办', '日常待办', '生活待办']
+const NOTE_BG_COLORS = [
+  '#FFF3B0',
+  '#FFD6D6',
+  '#FFE0B2',
+  '#C8E6C9',
+  '#BBDEFB',
+  '#E1BEE7',
+  '#F5F5F5',
+  '#B2EBF2'
+]
+
+function normalizeNoteBgColor(raw) {
+  const value = String(raw || '').trim().toUpperCase()
+  if (NOTE_BG_COLORS.indexOf(value) >= 0) return value
+  if (/^#[0-9A-F]{6}$/.test(value)) return value
+  return NOTE_BG_COLORS[0]
+}
+
 function normalizeNote(item) {
   const lines = String(item.content || '').split('\n').map((text) => text.trim()).filter(Boolean)
   const own = Array.isArray(item.items) && item.items.some((row) => row.remindAt)
@@ -94,6 +113,7 @@ function normalizeNote(item) {
   const firstRemind = items.map((row) => row.remindAt).filter(Boolean).sort()[0] || ''
   return Object.assign({}, item, {
     items,
+    bgColor: normalizeNoteBgColor(item.bgColor || item.bg_color || item.color),
     remindDate: firstRemind.slice(0, 10),
     remindTime: firstRemind.slice(11, 16),
     createdAt: item.createdAt || item.updatedAt || Date.now()
@@ -519,6 +539,13 @@ async function saveNote(input) {
     content: items.map((row) => row.text).join('\n'),
     items,
     image: input.image || '',
+    bgColor: normalizeNoteBgColor(
+      input.bgColor != null
+        ? input.bgColor
+        : previous
+          ? previous.bgColor
+          : NOTE_BG_COLORS[0]
+    ),
     remind: firstRemind.slice(0, 10),
     remindDate: firstRemind.slice(0, 10),
     remindTime: firstRemind.slice(11, 16)
@@ -572,7 +599,8 @@ async function toggleMemoItem(noteId, itemId) {
       id: found.note.id,
       title: found.note.title,
       items: found.note.items,
-      image: found.note.image || ''
+      image: found.note.image || '',
+      bgColor: found.note.bgColor
     })
   }
   return { ok: true }
@@ -589,7 +617,8 @@ async function finishMemoItem(noteId, itemId) {
       id: found.note.id,
       title: found.note.title,
       items: found.note.items,
-      image: found.note.image || ''
+      image: found.note.image || '',
+      bgColor: found.note.bgColor
     })
   }
   return { ok: true }
@@ -606,7 +635,8 @@ async function hideMemoCountdown(noteId, itemId) {
       id: found.note.id,
       title: found.note.title,
       items: found.note.items,
-      image: found.note.image || ''
+      image: found.note.image || '',
+      bgColor: found.note.bgColor
     })
   }
   return { ok: true }
@@ -628,7 +658,8 @@ async function removeMemoItem(noteId, itemId) {
       id: note.id,
       title: note.title,
       items: note.items,
-      image: note.image || ''
+      image: note.image || '',
+      bgColor: note.bgColor
     })
   }
   return { ok: true }
@@ -909,5 +940,8 @@ module.exports = {
   bindChannel,
   claimBendCoupon,
   refreshBendCoupons,
-  ymd
+  ymd,
+  NOTE_TITLE_PRESETS,
+  NOTE_BG_COLORS,
+  normalizeNoteBgColor
 }

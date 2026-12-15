@@ -24,7 +24,12 @@ Page({
     const notes = []
     store.read().notes.forEach((note) => {
       const items = (note.items || []).filter((row) => (row.remindAt || '').slice(0, 10) === this.date)
-      if (items.length) notes.push(Object.assign({}, note, { items }))
+      if (items.length) {
+        notes.push(Object.assign({}, note, {
+          items,
+          bgColor: store.normalizeNoteBgColor(note.bgColor)
+        }))
+      }
     })
     this.setData({
       date: this.date,
