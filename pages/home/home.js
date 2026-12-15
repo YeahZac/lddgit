@@ -219,7 +219,10 @@ Page({
   },
 
   async doCheckin() {
-    if (this.data.checked) return
+    if (this.data.checked) {
+      wx.showToast({ title: '今天已经签过了，请明天 0 点后再来', icon: 'none' })
+      return
+    }
     const ok = await authSession.ensureAuthed({
       tip: '授权手机号后签到领礼',
       redirect: '/pages/home/home'
@@ -228,6 +231,11 @@ Page({
     const result = await store.doCheckin()
     if (result && /手机号|登录|NEED_PHONE|403/.test(String(result.message || ''))) {
       this.goCheckinLogin()
+      return
+    }
+    if (result && result.ok === false) {
+      wx.showToast({ title: result.message || '今天已经签过了', icon: 'none' })
+      this.refresh()
       return
     }
     wx.showToast({ title: (result && result.message) || '完成', icon: 'none' })

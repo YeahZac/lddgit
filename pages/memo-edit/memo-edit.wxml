@@ -1,5 +1,5 @@
 <view class="page edit">
-  <view class="sheet" style="background: {{bgColor}};">
+  <view class="sheet" style="background: {{sheetBg}};">
     <picker mode="selector" range="{{titleOptions}}" value="{{titleIndex}}" bindchange="onTitlePick">
       <view class="title-pick">
         <text class="sheet-title">{{titleMode === 'custom' ? '自定义名称' : title}}</text>
@@ -19,25 +19,36 @@
       <text class="color-label">背景颜色</text>
       <view class="color-row">
         <view
-          class="color-dot {{bgColor === item ? 'on' : ''}}"
-          wx:for="{{bgColors}}"
-          wx:key="*this"
-          style="background: {{item}};"
-          data-color="{{item}}"
+          class="color-dot {{bgColor === item.hex ? 'on' : ''}}"
+          wx:for="{{bgColorOptions}}"
+          wx:key="hex"
+          style="background: {{item.soft}};"
+          data-color="{{item.hex}}"
           bindtap="pickColor"
         ></view>
       </view>
     </view>
 
     <view class="row-line" wx:for="{{items}}" wx:key="id">
-      <text class="box {{item.done ? 'on' : ''}}" data-id="{{item.id}}" catchtap="toggle">{{item.done ? '✓' : ''}}</text>
+      <view class="box {{item.done ? 'on' : ''}}" data-id="{{item.id}}" catchtap="toggle">
+        <text wx:if="{{item.done}}" class="box-tick">✓</text>
+      </view>
       <view class="item-main">
-        <textarea class="item-text" value="{{item.text}}" data-id="{{item.id}}" placeholder="写一件具体的事" auto-height maxlength="300" bindinput="onItem" />
+        <textarea
+          class="item-text"
+          value="{{item.text}}"
+          data-id="{{item.id}}"
+          placeholder="写一件具体的事"
+          auto-height
+          maxlength="300"
+          bindinput="onItem"
+        />
+        <view class="item-underline"></view>
         <text class="item-time" wx:if="{{item.remindAt}}">提醒 {{item.remindAt}}</text>
       </view>
       <view class="row-actions">
         <text class="bell" data-id="{{item.id}}" catchtap="openRemind">提醒</text>
-        <text class="item-del" data-id="{{item.id}}" catchtap="removeItem">删</text>
+        <text class="item-del" data-id="{{item.id}}" catchtap="removeItem">删除</text>
       </view>
     </view>
     <view class="add" bindtap="addItem">＋ 加一条事项</view>

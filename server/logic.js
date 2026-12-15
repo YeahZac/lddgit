@@ -15,8 +15,11 @@ function ymd(date) {
   return parts
 }
 
-function yesterday() {
-  return ymd(new Date(Date.now() - 86400000))
+/** 上海日历「昨天」：按自然日 00:00 切日，不用粗暴减 24h */
+function yesterday(from = Date.now()) {
+  const today = ymd(from)
+  const noon = Date.parse(`${today}T12:00:00+08:00`)
+  return ymd(new Date(noon - 24 * 60 * 60 * 1000))
 }
 
 function uid(prefix) {
@@ -251,9 +254,13 @@ async function checkin(openid) {
   return run(openid, async (conn) => {
     const user = rows(await conn.query('SELECT * FROM users WHERE openid = ? FOR UPDATE', [openid]))[0]
     const today = ymd(new Date())
-    if (user.checkin_last === today) return { ok: false, message: '今天已经签过了' }
+    const last = String(user.checkin_last || '').trim()
+    // 同一上海自然日只能签一次；过了当天 24:00（次日 00:00）才能再签
+    if (last && last === today) {
+      return { ok: false, message: '今天已经签过了，请明天 0 点后再来', checked: true, today }
+    }
     // 断签一天 → 连续天数从 1 重新开始；配完一轮礼品后循环
-    const continued = user.checkin_last === yesterday()
+    const continued = last === yesterday()
     const streak = continued ? Number(user.checkin_streak || 0) + 1 : 1
     const gifts = await content.getCheckinGifts()
     if (!gifts.length) return { ok: false, message: '签到礼品尚未配置' }

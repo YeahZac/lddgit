@@ -6,14 +6,28 @@ function gains() {
   return catalog.gainList()
 }
 
+/** 统一用上海自然日，与服务器签到切日一致（过 00:00 才算新一天） */
 function ymd(date) {
-  const d = date instanceof Date ? date : new Date(date)
+  const d = date instanceof Date ? date : new Date(date == null ? Date.now() : date)
+  if (typeof Intl !== 'undefined' && Intl.DateTimeFormat) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Shanghai',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(d)
+    } catch (_) {}
+  }
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${m}-${day}`
 }
 
-function yesterday() {
+function yesterday(from) {
+  const today = ymd(from == null ? Date.now() : from)
+  const noon = Date.parse(`${today}T12:00:00+08:00`)
+  if (Number.isFinite(noon)) return ymd(new Date(noon - 24 * 60 * 60 * 1000))
   const d = new Date()
   d.setDate(d.getDate() - 1)
   return ymd(d)
@@ -78,14 +92,14 @@ function readStored() {
 
 const NOTE_TITLE_PRESETS = ['重要待办', '紧急待办', '日常待办', '生活待办']
 const NOTE_BG_COLORS = [
-  '#FFF3B0',
-  '#FFD6D6',
-  '#FFE0B2',
-  '#C8E6C9',
-  '#BBDEFB',
-  '#E1BEE7',
-  '#F5F5F5',
-  '#B2EBF2'
+  '#FFF6C8',
+  '#FFDADA',
+  '#FFE6C4',
+  '#D6F0D8',
+  '#D2E8FF',
+  '#EBD6F5',
+  '#EEEEEE',
+  '#D4F3F6'
 ]
 
 function normalizeNoteBgColor(raw) {
@@ -228,9 +242,10 @@ function truncateLabel(text, max = 5) {
 
 function checkinView(data) {
   const today = ymd(new Date())
-  const checked = data.checkin.last === today
+  const last = String((data.checkin && data.checkin.last) || '').trim()
+  const checked = !!last && last === today
   const streak = data.checkin.streak || 0
-  const continued = data.checkin.last === yesterday()
+  const continued = last === yesterday()
   const pointsName = (catalog.homeCopy() || {}).pointsName || '乐豆'
   const gifts = typeof catalog.giftList === 'function' ? catalog.giftList() : gains().map((points, i) => ({
     day: i + 1, type: 'points', name: `${points} ${pointsName}`, points, goodsId: '', image: ''
@@ -296,9 +311,9 @@ async function doCheckin() {
   if (remote.enabled()) return commit('/api/checkin', {})
   const data = read()
   const view = checkinView(data)
-  if (view.checked) return { ok: false, message: '今天已经签过了', data }
+  if (view.checked) return { ok: false, message: '今天已经签过了，请明天 0 点后再来', checked: true, data }
   const today = ymd(new Date())
-  data.checkin.streak = data.checkin.last === yesterday() ? data.checkin.streak + 1 : 1
+  data.checkin.streak = String(data.checkin.last || '') === yesterday() ? data.checkin.streak + 1 : 1
   data.checkin.last = today
   const gain = view.gain || 0
   addLedger(data, `连续签到第 ${(data.checkin.streak - 1) % Math.max(1, view.week.length) + 1} 天`, gain)

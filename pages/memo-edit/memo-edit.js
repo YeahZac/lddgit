@@ -4,16 +4,32 @@ const authSession = require('../../utils/authSession')
 
 const TITLE_PRESETS = store.NOTE_TITLE_PRESETS || ['重要待办', '紧急待办', '日常待办', '生活待办']
 const BG_COLORS = store.NOTE_BG_COLORS || [
-  '#FFF3B0',
-  '#FFD6D6',
-  '#FFE0B2',
-  '#C8E6C9',
-  '#BBDEFB',
-  '#E1BEE7',
-  '#F5F5F5',
-  '#B2EBF2'
+  '#FFF6C8',
+  '#FFDADA',
+  '#FFE6C4',
+  '#D6F0D8',
+  '#D2E8FF',
+  '#EBD6F5',
+  '#EEEEEE',
+  '#D4F3F6'
 ]
 const TITLE_OPTIONS = TITLE_PRESETS.concat(['自定义…'])
+
+function hexToRgba(hex, alpha) {
+  const raw = String(hex || '').replace('#', '')
+  if (!/^[0-9A-Fa-f]{6}$/.test(raw)) return `rgba(255, 246, 200, ${alpha})`
+  const r = parseInt(raw.slice(0, 2), 16)
+  const g = parseInt(raw.slice(2, 4), 16)
+  const b = parseInt(raw.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function buildColorOptions() {
+  return BG_COLORS.map((hex) => ({
+    hex,
+    soft: hexToRgba(hex, 0.55)
+  }))
+}
 
 function blankItem(remindAt) {
   return {
@@ -68,7 +84,8 @@ Page({
     titleOptions: TITLE_OPTIONS,
     customTitle: '',
     bgColor: BG_COLORS[0],
-    bgColors: BG_COLORS,
+    sheetBg: hexToRgba(BG_COLORS[0], 0.42),
+    bgColorOptions: buildColorOptions(),
     items: [],
     showRemind: false,
     remindItemId: '',
@@ -125,13 +142,16 @@ Page({
     this.fromDay = !!query.date
     this.defaultDate = query.date || calendar.ymd(new Date())
     const titleState = resolveTitleState(found ? found.title : (TITLE_PRESETS[2] || '日常待办'))
+    const bgColor = store.normalizeNoteBgColor(found ? found.bgColor : BG_COLORS[0])
     this.setData({
       id: found ? found.id : '',
       title: titleState.title,
       titleMode: titleState.titleMode,
       titleIndex: titleState.titleIndex,
       customTitle: titleState.customTitle,
-      bgColor: store.normalizeNoteBgColor(found ? found.bgColor : BG_COLORS[0]),
+      bgColor,
+      sheetBg: hexToRgba(bgColor, 0.42),
+      bgColorOptions: buildColorOptions(),
       items,
       saving: false
     })
@@ -164,7 +184,10 @@ Page({
 
   pickColor(event) {
     const color = store.normalizeNoteBgColor(event.currentTarget.dataset.color)
-    this.setData({ bgColor: color })
+    this.setData({
+      bgColor: color,
+      sheetBg: hexToRgba(color, 0.42)
+    })
   },
 
   onItem(event) {
