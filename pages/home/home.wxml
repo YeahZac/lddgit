@@ -29,7 +29,6 @@
       <text class="entry-desc">{{copy.lotteryEntryDesc}}</text>
     </view>
   </view>
-  <view class="loc-hint tap" hover-class="tap-soft-hover" hover-stay-time="80" wx:if="{{locHint}}" bindtap="askLocation">{{locHint}}</view>
 
   <view class="checkin-strip">
     <view class="checkin-head">

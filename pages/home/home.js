@@ -4,7 +4,6 @@ const calendar = require('../../utils/calendar')
 const werun = require('../../utils/werun')
 const remote = require('../../utils/lddRemote')
 const api = require('../../utils/remote')
-const location = require('../../utils/location')
 const authSession = require('../../utils/authSession')
 const scanPay = require('../../utils/scanPay')
 
@@ -33,7 +32,6 @@ Page({
     stepsReady: false,
     stepsGranted: false,
     showTodayCoupon: true,
-    locHint: '',
     phoneAuthed: false,
     showPrivacyPopup: false,
     privacyContractName: ''
@@ -105,9 +103,7 @@ Page({
       const st = remote.status && remote.status()
       if (st && st.message) console.warn('[ldd catalog]', st.message)
     }
-    // 测试期：关闭广州/佛山地缘限制，始终展示今日券
-    this.setData({ showTodayCoupon: true, locHint: '' })
-    // this.refreshLocation()
+    this.setData({ showTodayCoupon: true })
     // 未登录不读/不展示步数；登录后才同步真实微信运动
     if (authSession.isPhoneAuthed()) {
       this.syncSteps()
@@ -124,39 +120,6 @@ Page({
 
   onUnload() {
     clearInterval(this.timer)
-  },
-
-  async refreshLocation() {
-    const result = await location.resolveCity()
-    this.applyLocation(result)
-  },
-
-  applyLocation(result) {
-    const allowed = !!(result && result.allowed)
-    let locHint = ''
-    if (!result || !result.ok) {
-      locHint = '点此授权定位：广州/佛山可领今日券'
-    } else if (!allowed) {
-      locHint = result.message || '今日券仅对广州、佛山菜市场开放'
-    }
-    this.setData({
-      showTodayCoupon: allowed,
-      locHint
-    })
-  },
-
-  async askLocation() {
-    const picked = await location.pickCity()
-    if (picked.allowed) {
-      this.applyLocation(picked)
-      wx.showToast({ title: `已定位 ${picked.city}`, icon: 'none' })
-      return
-    }
-    const again = await location.resolveCity({ forcePick: true })
-    this.applyLocation(again)
-    if (!again.allowed) {
-      wx.showToast({ title: again.message || '未在广州/佛山', icon: 'none' })
-    }
   },
 
   async refreshAuth() {

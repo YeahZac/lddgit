@@ -64,17 +64,10 @@
   "sitemapLocation": "sitemap.json",
   "__usePrivacyCheck__": true,
   "permission": {
-    "scope.userLocation": {
-      "desc": "用于确认你在广州或佛山，以便展示菜市场今日券"
-    },
     "scope.werun": {
       "desc": "用于同步微信运动步数并兑换乐豆"
     }
   },
-  "requiredPrivateInfos": [
-    "getLocation",
-    "chooseLocation"
-  ],
   "plugins": {
     "sendCoupon": {
       "version": "latest",
