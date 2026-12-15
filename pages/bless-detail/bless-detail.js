@@ -172,8 +172,17 @@ Page({
     const tpl = this.data.tpl
     if (tpl && tpl.id) trackBless(tpl.id, 'share_friend')
     return {
-      title: this.data.line,
+      title: this.data.line || '乐多多祝福',
       path: `/pages/bless-detail/bless-detail?id=${tpl ? tpl.id : ''}`
+    }
+  },
+
+  onShareTimeline() {
+    const tpl = this.data.tpl
+    if (tpl && tpl.id) trackBless(tpl.id, 'share_timeline')
+    return {
+      title: this.data.line || '乐多多祝福',
+      query: tpl && tpl.id ? `id=${tpl.id}` : ''
     }
   }
 })

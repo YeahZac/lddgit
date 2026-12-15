@@ -1,6 +1,8 @@
 const config = require('./utils/config')
 const store = require('./utils/store')
 const remote = require('./utils/lddRemote')
+// 全局注入转发好友 / 分享朋友圈（须在各 Page 定义前执行）
+require('./utils/pageShare').installPageShare()
 
 function parseScene(scene) {
   const raw = decodeURIComponent(String(scene || '').trim())
