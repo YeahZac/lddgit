@@ -272,19 +272,22 @@ function sanitize(input) {
     }
   }).filter((item) => item.id && item.name)
   const themes = ['gold', 'red', 'ink']
-  const banners = (Array.isArray(src.banners) ? src.banners : base.banners).map((item, index) => {
+  // 显式传入 banners（含空数组）时尊重运营配置，禁止回落默认三条覆盖自定义
+  const hasBannersField = Array.isArray(src.banners)
+  const banners = (hasBannersField ? src.banners : base.banners).map((item, index) => {
     const link = normalizeLink(item.link, item.url)
+    const title = String(item.title || item.kicker || '').trim().slice(0, 40) || '轮播'
     return {
       id: String(item.id || `b${index + 1}`).trim().slice(0, 32),
       kicker: String(item.kicker || '').trim().slice(0, 20),
-      title: String(item.title || '').trim().slice(0, 40),
+      title,
       sub: String(item.sub || '').trim().slice(0, 40),
       theme: themes.includes(item.theme) ? item.theme : 'red',
       image: imageUrl(item.image),
       link,
       url: linkToLegacyUrl(link).slice(0, 160)
     }
-  }).filter((item) => item.id && item.title)
+  }).filter((item) => item.id)
   const steps = (Array.isArray(src.steps) ? src.steps : base.steps).map((item) => ({
     steps: Math.max(1, Math.round(num(item.steps, 0))),
     gain: Math.max(0, Math.round(num(item.gain, 0)))
@@ -335,7 +338,7 @@ function sanitize(input) {
         .slice(0, 12),
       prizes: prizes.length ? prizes : base.lottery.prizes
     },
-    banners: banners.length ? banners : base.banners,
+    banners: hasBannersField ? banners : banners.length ? banners : base.banners,
     steps: steps.length ? steps.sort((a, b) => a.steps - b.steps) : base.steps,
     blessings: blessings.length ? blessings : base.blessings,
     moods: moods.length ? moods : base.moods,

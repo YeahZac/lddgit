@@ -25,7 +25,7 @@
     bendCoupons: '门店乐豆券（本系统积分权益）。微信支付满减请用「微信优惠券」。',
     coupons: '首页消费券文案（非微信代金券）。',
     home: '改完点右上角保存。',
-    banners: '支持跳转本小程序、文章、网页或其它小程序。',
+    banners: '支持跳转本小程序（领券/抽奖等可下拉）、文章、网页或其它小程序。保存不会再回落成默认三条。',
     articles: '轮播与入口可链到这里。',
     materials: '只维护名称/图片/成本/库存/详情（实物、虚拟、种子）。售价与兑换门槛请到「限时兑换」上架；抽奖只引用本页物料 ID。',
     mine: '「我的」页入口名与空状态。',
@@ -340,6 +340,24 @@
     return true
   }
 
+  const BANNER_PATHS = [
+    { path: '/pages/home/home', label: '首页' },
+    { path: '/pages/coupon/coupon', label: '领券' },
+    { path: '/pages/wx-coupon/wx-coupon', label: '微信优惠券' },
+    { path: '/pages/checkin/checkin', label: '签到' },
+    { path: '/pages/lottery/lottery', label: '抽奖' },
+    { path: '/pages/exchange/exchange', label: '限时兑换' },
+    { path: '/pages/goods/goods', label: '商品详情' },
+    { path: '/pages/orders/orders', label: '我的订单' },
+    { path: '/pages/ledger/ledger', label: '乐豆明细' },
+    { path: '/pages/mine/mine', label: '我的' },
+    { path: '/pages/memo/memo', label: '备忘' },
+    { path: '/pages/bless/bless', label: '祝福' },
+    { path: '/pages/mood/mood', label: '心情' },
+    { path: '/pages/address/address', label: '收货地址' },
+    { path: '/pages/profile/profile', label: '个人资料' }
+  ]
+
   function linkOf(item) {
     const link = (item && item.link) || {}
     const type = link.type || (item && item.url ? 'path' : 'path')
@@ -353,8 +371,21 @@
     }
   }
 
+  function pathPresetOptions(currentPath) {
+    const cur = String(currentPath || '').trim()
+    const known = BANNER_PATHS.some((p) => p.path === cur)
+    const opts = BANNER_PATHS.map(
+      (p) => `<option value="${field(p.path)}" ${cur === p.path ? 'selected' : ''}>${field(p.label)}（${field(p.path)}）</option>`
+    ).join('')
+    return `<option value="__custom__" ${!known && cur ? 'selected' : ''}>自定义路径…</option>
+      <option value="" ${!cur ? 'selected' : ''}>请选择页面</option>
+      ${opts}`
+  }
+
   function linkEditor(index, item) {
     const link = linkOf(item)
+    const known = BANNER_PATHS.some((p) => p.path === String(link.path || '').trim())
+    const showCustomPath = link.type === 'path' && !!String(link.path || '').trim() && !known
     return `<div class="link-box">
       <select data-b="${index}" data-link="type">
         <option value="path" ${link.type==='path'?'selected':''}>小程序路径</option>
@@ -362,7 +393,10 @@
         <option value="article" ${link.type==='article'?'selected':''}>文章</option>
         <option value="miniprogram" ${link.type==='miniprogram'?'selected':''}>其它小程序</option>
       </select>
-      <input data-b="${index}" data-link="path" placeholder="/pages/..." value="${field(link.path)}" ${link.type==='path'?'':'hidden'} />
+      <select data-b="${index}" data-link="pathPreset" ${link.type==='path'?'':'hidden'}>
+        ${pathPresetOptions(link.path)}
+      </select>
+      <input data-b="${index}" data-link="path" placeholder="/pages/自定义路径" value="${field(link.path)}" ${showCustomPath ? '' : 'hidden'} />
       <input data-b="${index}" data-link="htmlUrl" placeholder="https://..." value="${field(link.htmlUrl)}" ${link.type==='html'?'':'hidden'} />
       <input data-b="${index}" data-link="articleId" placeholder="文章ID（可搜索）" list="articleOptions" value="${field(link.articleId)}" ${link.type==='article'?'':'hidden'} />
       <input data-b="${index}" data-link="appId" placeholder="AppID" value="${field(link.appId)}" ${link.type==='miniprogram'?'':'hidden'} />
@@ -1548,11 +1582,17 @@
     document.querySelectorAll('[data-b][data-k]').forEach((input) => { doc.banners[Number(input.dataset.b)][input.dataset.k] = input.value })
     document.querySelectorAll('[data-b][data-link]').forEach((input) => {
       const item = doc.banners[Number(input.dataset.b)]
+      if (!item) return
       if (!item.link) item.link = linkOf(item)
-      item.link[input.dataset.link] = input.value
-      if (input.dataset.link === 'type') {
-        // 切换类型时同步可见输入
+      const key = input.dataset.link
+      if (key === 'pathPreset') {
+        if (input.value && input.value !== '__custom__') {
+          item.link.path = input.value
+          item.link.type = 'path'
+        }
+        return
       }
+      item.link[key] = input.value
       if (item.link.type === 'path') item.url = item.link.path || ''
       else if (item.link.type === 'article' && item.link.articleId) item.url = `/pages/article/article?id=${item.link.articleId}`
       else if (item.link.type === 'html' && item.link.htmlUrl) item.url = `/pages/article/article?url=${encodeURIComponent(item.link.htmlUrl)}`
@@ -3681,15 +3721,48 @@
       return
     }
     const el = event.target
+    if (el && el.dataset && el.dataset.link === 'pathPreset') {
+      const box = el.closest('.link-box')
+      if (!box) return
+      const pathInput = box.querySelector('[data-link="path"]')
+      const val = el.value
+      if (val && val !== '__custom__') {
+        if (pathInput) {
+          pathInput.value = val
+          pathInput.hidden = true
+        }
+        readTable()
+      } else if (val === '__custom__') {
+        if (pathInput) {
+          pathInput.hidden = false
+          pathInput.focus()
+        }
+      } else if (pathInput) {
+        pathInput.value = ''
+        pathInput.hidden = true
+      }
+      return
+    }
     if (el && el.dataset && el.dataset.link === 'type') {
       const box = el.closest('.link-box')
       if (!box) return
       const type = el.value
+      const pathInput = box.querySelector('[data-link="path"]')
+      const pathPreset = box.querySelector('[data-link="pathPreset"]')
       box.querySelectorAll('[data-link]').forEach((node) => {
         if (node === el) return
         const key = node.dataset.link
+        if (key === 'pathPreset') {
+          node.hidden = type !== 'path'
+          return
+        }
+        if (key === 'path') {
+          const presetVal = pathPreset ? pathPreset.value : ''
+          const known = BANNER_PATHS.some((p) => p.path === String((pathInput && pathInput.value) || '').trim())
+          node.hidden = type !== 'path' || (presetVal !== '__custom__' && (known || !String((pathInput && pathInput.value) || '').trim()))
+          return
+        }
         const show =
-          (type === 'path' && key === 'path') ||
           (type === 'html' && key === 'htmlUrl') ||
           (type === 'article' && key === 'articleId') ||
           (type === 'miniprogram' && (key === 'appId' || key === 'mpPath'))
