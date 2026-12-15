@@ -2432,19 +2432,22 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     .toLowerCase()
   const envVersion = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'trial'
   const envLabel = envVersion === 'release' ? '正式版' : envVersion === 'trial' ? '体验版' : '开发版'
+  const storeName = String(merchant.stallName || merchant.name || '店铺收款').trim() || '店铺收款'
   let qrPath = ''
   let warning = ''
   try {
-    const buf = await wxcode.getWxaCodeUnlimited({ scene, page, envVersion })
+    const wxpayPoster = require('./wxpayPoster')
+    const codeBuf = await wxcode.getWxaCodeUnlimited({ scene, page, envVersion })
+    const posterBuf = await wxpayPoster.composeWxpayPoster(codeBuf, storeName)
     const put = await cos.putObject({
-      key: `qrcodes/stall_pay_${mchid}_${envVersion}.png`,
-      buffer: buf,
+      key: `qrcodes/stall_pay_poster_${mchid}_${envVersion}.png`,
+      buffer: posterBuf,
       mime: 'image/png',
-      originalName: `stall-pay-${mchid}-${envVersion}.png`
+      originalName: `stall-pay-poster-${mchid}-${envVersion}.png`
     })
     qrPath = put.path
   } catch (err) {
-    warning = (err && err.message) || '小程序码生成失败'
+    warning = (err && err.message) || '收款海报生成失败'
   }
 
   return {
@@ -2452,6 +2455,7 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     payMchid,
     merchantName: merchant.name,
     stallName: merchant.stallName,
+    storeName,
     scene,
     page,
     envVersion,
@@ -2461,10 +2465,10 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     warning,
     scanMode: 'wechat_scan_miniprogram_jsapi',
     tip:
-      `当前生成的是小程序${envLabel}码。未正式发布时请选体验版/开发版，且扫码微信号须在「成员管理」对应名单中。` +
-      '顾客微信扫一扫后进入收款页输入金额支付；钱进市场收款商户号 ' +
+      `已按微信支付门店码样式生成海报，店名为「${storeName}」。当前为小程序${envLabel}；未发布请用体验版/开发版，扫码微信号须在成员名单中。` +
+      '钱进市场收款商户号 ' +
       payMchid +
-      '。正式上线后再生成正式版码用于打印。'
+      '。'
   }
 }
 

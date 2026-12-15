@@ -6,6 +6,7 @@
   "dependencies": {
     "cos-nodejs-sdk-v5": "2.14.6",
     "mysql2": "3.11.5",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "sharp": "^0.33.5"
   }
 }

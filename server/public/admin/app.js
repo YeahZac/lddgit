@@ -2918,16 +2918,16 @@
         .then((data) => {
           closeModal()
           const img = data.qrPath
-            ? `<img class="thumb wide" style="width:240px;height:240px;background:#fff" src="${field(displayImage(data.qrPath))}" />`
+            ? `<img style="display:block;width:min(320px,100%);height:auto;margin:0 auto;background:#fff;border-radius:8px" src="${field(displayImage(data.qrPath))}" alt="付款海报" />`
             : ''
           const dl = data.qrPath
-            ? `<p style="margin-top:12px"><a class="primary" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#fff;text-decoration:none" href="${field(displayImage(data.qrPath))}" download="档口付款码-${field(data.registeredMchid)}-${field(data.envVersion)}.png" target="_blank" rel="noopener">下载二维码</a></p>`
+            ? `<p style="margin-top:12px;text-align:center"><a class="primary" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#fff;text-decoration:none" href="${field(displayImage(data.qrPath))}" download="档口付款码-${field(data.storeName || data.registeredMchid)}-${field(data.envVersion)}.png" target="_blank" rel="noopener">下载收款海报</a></p>`
             : ''
-          openDrawer(`<div class="drawer"><header><h2>档口付款码（${field(data.envLabel || data.envVersion)}）</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+          openDrawer(`<div class="drawer"><header><h2>档口收款海报（${field(data.envLabel || data.envVersion)}）</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
             <div class="body">
               ${img}
               ${dl}
-              <p><strong>${field(data.merchantName)}</strong>　<span class="mono">${field(data.registeredMchid)}</span></p>
+              <p><strong>店名</strong> ${field(data.storeName || data.merchantName)}　<span class="mono">${field(data.registeredMchid)}</span></p>
               <p><strong>收款商户号</strong> <span class="mono">${field(data.payMchid)}</span>（市场/制券号）</p>
               <p class="hint">版本 ${field(data.envLabel)}　页面 ${field(data.page)}　scene ${field(data.scene)}</p>
               <p class="hint">${field(data.tip)}</p>
