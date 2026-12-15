@@ -465,12 +465,18 @@ CREATE TABLE IF NOT EXISTS wx_coupon_merchant (
   phone VARCHAR(20) NOT NULL DEFAULT '',
   organization_id BIGINT NOT NULL DEFAULT 0,
   organization_name VARCHAR(80) NOT NULL DEFAULT '',
+  entry_type VARCHAR(24) NOT NULL DEFAULT 'formal_mch',
+  pay_mode VARCHAR(24) NOT NULL DEFAULT 'leduo_jsapi',
+  biz_admin_wechat VARCHAR(40) NOT NULL DEFAULT '',
+  store_qr_ready TINYINT NOT NULL DEFAULT 0,
+  formal_open_channel VARCHAR(32) NOT NULL DEFAULT 'merchant_assistant',
   status VARCHAR(16) NOT NULL DEFAULT 'on',
   note VARCHAR(160) NOT NULL DEFAULT '',
   created_by BIGINT NOT NULL DEFAULT 0,
   updated_at BIGINT NOT NULL,
   KEY idx_wx_mch_org (organization_id),
-  KEY idx_wx_mch_creator (created_by, organization_id)
+  KEY idx_wx_mch_creator (created_by, organization_id),
+  KEY idx_wx_mch_entry (entry_type, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS user_token (

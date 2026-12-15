@@ -190,34 +190,73 @@ function addLedger(data, title, delta) {
   data.points += delta
 }
 
+function truncateLabel(text, max = 5) {
+  const s = String(text || '').trim()
+  if (!s) return ''
+  const chars = [...s]
+  if (chars.length <= max) return s
+  return `${chars.slice(0, max).join('')}…`
+}
+
 function checkinView(data) {
   const today = ymd(new Date())
   const checked = data.checkin.last === today
   const streak = data.checkin.streak || 0
   const continued = data.checkin.last === yesterday()
+  const pointsName = (catalog.homeCopy() || {}).pointsName || '乐豆'
   const gifts = typeof catalog.giftList === 'function' ? catalog.giftList() : gains().map((points, i) => ({
-    day: i + 1, type: 'points', name: `${points} 乐豆`, points, goodsId: '', image: ''
+    day: i + 1, type: 'points', name: `${points} ${pointsName}`, points, goodsId: '', image: ''
   }))
   const cycle = Math.max(1, gifts.length)
   const slot = checked ? (streak - 1) % cycle : (continued ? streak % cycle : 0)
   const doneUntil = checked ? slot + 1 : (continued ? streak % cycle : 0)
   const gift = gifts[slot] || gifts[0]
-  const week = gifts.map((item, index) => ({
-    dayNo: index + 1,
-    gain: item.type === 'points' ? item.points : 0,
-    label: item.type === 'goods' ? (item.name || '礼品') : `+${item.points}`,
-    name: item.name || '',
-    type: item.type || 'points',
-    image: item.image || '',
-    done: index < doneUntil,
-    current: index === slot
-  }))
+  const goodsMap = {}
+  ;(typeof catalog.goodsList === 'function' ? catalog.goodsList() : []).forEach((g) => {
+    if (g && g.id) goodsMap[g.id] = g
+  })
+  const week = gifts.map((item, index) => {
+    const isGift = item.type === 'goods'
+    const pts = item.type === 'points' ? Number(item.points) || 0 : 0
+    const displayLabel = isGift
+      ? truncateLabel(item.name || '礼品', 5)
+      : `${pointsName}+${pts}`
+    const todaySlot = index === slot && !checked
+    const done = index < doneUntil || (checked && index === slot)
+    const goodsImg = isGift && item.goodsId && goodsMap[item.goodsId] ? (goodsMap[item.goodsId].image || '') : ''
+    const image = item.image || goodsImg || ''
+    return {
+      dayNo: index + 1,
+      gain: pts,
+      label: displayLabel,
+      displayLabel,
+      name: item.name || '',
+      type: item.type || 'points',
+      isGift,
+      image,
+      icon: isGift ? image : '/assets/ui/ico-coin.jpg',
+      done,
+      current: todaySlot,
+      today: todaySlot,
+      dim: !done && !todaySlot
+    }
+  })
+  const todayLabel = gift
+    ? (gift.type === 'goods'
+      ? truncateLabel(gift.name || '礼品', 8)
+      : `${pointsName}+${Number(gift.points) || 0}`)
+    : ''
+  const ctaText = checked
+    ? '今日已签到'
+    : (todayLabel ? `签到 ${todayLabel}` : '签到')
   return {
     checked,
     streak: checked || continued ? streak : 0,
     gain: gift && gift.type === 'points' ? Number(gift.points) || 0 : 0,
     gift,
     giftLabel: (gift && gift.name) || '',
+    todayLabel,
+    ctaText,
     week
   }
 }

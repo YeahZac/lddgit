@@ -1,18 +1,87 @@
-<view class="page">
-  <view class="card head">
-    <text class="h1">{{title}}</text>
-    <view class="muted">每次 {{cost}} 乐豆 · 余额 {{points}}</view>
-    <view class="hint">{{result}}</view>
-  </view>
-  <view class="grid">
-    <view class="prize" wx:for="{{prizes}}" wx:key="id">
-      <image wx:if="{{item.image}}" class="prize-img" src="{{item.image}}" mode="aspectFill" />
-      <view wx:else class="prize-placeholder">{{item.type === 'points' ? '豆' : (item.type === 'goods' ? '物' : '谢')}}</view>
-      <text class="prize-name">{{item.name}}</text>
-      <text class="muted">{{item.type === 'points' ? '乐豆' : (item.type === 'goods' ? '实物' : '谢谢')}}</text>
+<view class="page lottery">
+  <view class="hero">
+    <text class="kicker">乐多多</text>
+    <text class="title">{{title}}</text>
+    <text class="sub">转盘开奖 · 中奖可兑实物</text>
+    <view class="stat">
+      <view class="stat-pill">
+        <text class="stat-l">乐豆</text>
+        <text class="stat-n">{{points}}</text>
+      </view>
+      <view class="stat-pill mute-pill">
+        <text class="stat-l">单次</text>
+        <text class="stat-n sm">{{cost}}</text>
+      </view>
+      <view class="stat-pill mute-pill">
+        <text class="stat-l">今日剩</text>
+        <text class="stat-n sm">{{todayLeftLabel}}</text>
+      </view>
     </view>
   </view>
-  <view class="actions">
-    <view class="act solid tap {{spinning ? 'off' : ''}}" hover-class="tap-hover" hover-stay-time="80" bindtap="draw">{{spinning ? '抽取中' : '抽一次'}}</view>
+
+  <view class="stage">
+    <view class="stage-glow"></view>
+    <view class="wheel-wrap {{spinning ? 'spinning' : ''}} {{hubPulse ? 'pulse' : ''}}">
+      <view class="rim">
+        <view
+          class="bead {{beadOn[index] ? 'on' : ''}}"
+          wx:for="{{beads}}"
+          wx:key="*this"
+          style="transform: rotate({{item}}deg) translateY(-292rpx);"
+        ></view>
+      </view>
+      <view class="wheel" style="transform: rotate({{rotate}}deg); background: {{discGradient}};">
+        <view class="wheel-inner-ring"></view>
+        <view
+          class="slice-lab"
+          wx:for="{{pool}}"
+          wx:key="id"
+          style="transform: rotate({{item.mid}}deg) translateY(-188rpx) rotate(-{{item.mid}}deg);"
+        >
+          <view class="prize-pin">
+            <image wx:if="{{item.image}}" class="prize-ico" src="{{item.image}}" mode="aspectFill" />
+            <view wx:else class="prize-ico placeholder">{{item.shortType}}</view>
+            <text class="prize-lab">{{item.label}}</text>
+          </view>
+        </view>
+      </view>
+      <view class="hub">
+        <view class="pointer"></view>
+        <view class="spin-btn {{spinning ? 'busy' : ''}}" bindtap="onSpin">
+          <text class="spin-t">{{spinning ? '开奖中' : '抽奖'}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card">
+    <text class="block-title">规则说明</text>
+    <view class="rule-line" wx:for="{{ruleLines}}" wx:key="*this">
+      <text class="bullet">·</text>
+      <text class="rule-t">{{item}}</text>
+    </view>
+    <view class="empty" wx:if="{{!ruleLines.length}}">规则加载中…</view>
+  </view>
+
+  <view class="modal-mask" wx:if="{{winShow}}" catchtouchmove="noop">
+    <view class="modal-card">
+      <text class="modal-title">恭喜中奖</text>
+      <image wx:if="{{winPrize.image}}" class="modal-img" src="{{winPrize.image}}" mode="aspectFill" />
+      <text class="modal-name">{{winPrize.name}}</text>
+      <view class="modal-actions">
+        <view class="modal-btn" bindtap="closeWin">知道了</view>
+      </view>
+    </view>
+  </view>
+  <view class="modal-mask" wx:if="{{loseShow}}" catchtouchmove="noop">
+    <view class="modal-card">
+      <text class="modal-title">未中奖</text>
+      <text class="modal-name">很遗憾，大奖与您擦肩而过</text>
+      <text class="modal-sub">请再接再厉！</text>
+      <view class="modal-actions">
+        <view class="modal-btn ghost" bindtap="closeLose">关闭</view>
+        <view class="modal-btn" bindtap="retrySpin">再抽一次</view>
+      </view>
+    </view>
   </view>
 </view>

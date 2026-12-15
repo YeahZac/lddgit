@@ -1,28 +1,45 @@
 <view class="page checkin-page">
-  <view class="hero">
-    <text class="hero-label">当前{{copy.pointsName}}</text>
-    <text class="points">{{points}}</text>
-    <text class="streak">已连续签到 {{streak}} 天</text>
-  </view>
+  <view class="strip">
+    <view class="head">
+      <text class="title">连续签到</text>
+      <text class="mute">已连签 {{streak}} 天</text>
+    </view>
 
-  <view class="card">
-    <text class="h1">{{copy.checkinCardTitle}}</text>
-    <view class="week">
-      <view class="day {{item.done ? 'done' : ''}} {{item.current ? 'current' : ''}}" wx:for="{{week}}" wx:key="dayNo">
-        <text class="day-label">{{item.label}}</text>
-        <text class="day-no">D{{item.dayNo}}</text>
+    <view class="days">
+      <view
+        class="day {{item.done ? 'done' : ''}} {{item.today ? 'today' : ''}} {{item.isGift ? 'gift' : ''}}"
+        wx:for="{{week}}"
+        wx:key="dayNo"
+      >
+        <view class="ring">
+          <image
+            wx:if="{{item.icon}}"
+            class="ico {{item.dim ? 'dim' : ''}} {{item.isGift ? 'gift' : ''}}"
+            src="{{item.icon}}"
+            mode="aspectFit"
+          />
+          <view wx:else class="ico placeholder {{item.dim ? 'dim' : ''}} {{item.isGift ? 'gift' : ''}}">礼</view>
+        </view>
+        <text class="lab">{{item.displayLabel}}</text>
       </view>
     </view>
 
-    <view class="gift-box" wx:if="{{!checked}}">
-      <text class="gift-kicker">今日可领</text>
-      <text class="gift-main">{{giftLabel || ('+' + gain + ' ' + copy.pointsName)}}</text>
-    </view>
-
-    <view wx:if="{{needLogin}}" class="btn btn-red tap" hover-class="tap-hover" hover-stay-time="80" bindtap="goLogin">登录后签到</view>
-    <view wx:else class="btn btn-red tap {{checked ? 'disabled' : ''}}" hover-class="tap-hover" hover-stay-time="80" bindtap="sign">
-      {{checked ? '今日已签到' : '立即签到'}}
-    </view>
-    <text class="muted rule">{{needLogin ? '登录后才能签到领礼，仅用于确认身份。' : copy.checkinRule}}</text>
+    <view
+      wx:if="{{needLogin}}"
+      class="cta tap"
+      hover-class="cta-hover"
+      hover-stay-time="80"
+      bindtap="goLogin"
+    >登录后签到</view>
+    <view
+      wx:else
+      class="cta tap {{checked ? 'done' : ''}}"
+      hover-class="{{checked ? '' : 'cta-hover'}}"
+      hover-stay-time="80"
+      bindtap="sign"
+    >{{ctaText}}</view>
   </view>
+
+  <text class="rule" wx:if="{{!needLogin}}">{{copy.checkinRule}}</text>
+  <text class="rule" wx:else>登录后才能签到领礼，仅用于确认身份。</text>
 </view>

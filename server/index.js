@@ -173,6 +173,14 @@ async function handleConsole(req, res, url) {
     res.end(file.buffer)
     return true
   }
+  if (req.method === 'GET' && url.startsWith('/api/lottery/rules')) {
+    const u = new URL(req.url, 'http://localhost')
+    const result = await content.lotteryRules({
+      clientId: u.searchParams.get('clientId') || u.searchParams.get('client_id') || ''
+    })
+    send(res, 200, { code: 0, data: result })
+    return true
+  }
   if (req.method === 'POST' && url === '/api/lottery/draw') {
     const result = await content.draw(await readBody(req))
     if (!result.ok) send(res, 400, { code: 400, msg: result.msg || '抽奖失败' })

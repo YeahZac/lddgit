@@ -139,7 +139,12 @@ async function ensureColumns(target) {
     ['bend_coupon', 'created_by', 'BIGINT NOT NULL DEFAULT 0'],
     ['wx_coupon_activity', 'created_by', 'BIGINT NOT NULL DEFAULT 0'],
     ['wx_coupon_activity', 'qr_path', "VARCHAR(512) NOT NULL DEFAULT ''"],
-    ['wx_coupon_merchant', 'created_by', 'BIGINT NOT NULL DEFAULT 0']
+    ['wx_coupon_merchant', 'created_by', 'BIGINT NOT NULL DEFAULT 0'],
+    ['wx_coupon_merchant', 'entry_type', "VARCHAR(24) NOT NULL DEFAULT 'formal_mch'"],
+    ['wx_coupon_merchant', 'pay_mode', "VARCHAR(24) NOT NULL DEFAULT 'leduo_jsapi'"],
+    ['wx_coupon_merchant', 'biz_admin_wechat', "VARCHAR(40) NOT NULL DEFAULT ''"],
+    ['wx_coupon_merchant', 'store_qr_ready', 'TINYINT NOT NULL DEFAULT 0'],
+    ['wx_coupon_merchant', 'formal_open_channel', "VARCHAR(32) NOT NULL DEFAULT 'merchant_assistant'"]
   ]
   for (const [table, column, definition] of alters) {
     try {

@@ -55,18 +55,24 @@ function defaultDoc() {
     lottery: {
       title: '乐豆抽奖',
       cost: 20,
-      dailyLimit: 3,
+      dailyLimit: 15,
+      // 对齐全民优享：谢谢参与基础占比 → 日中奖人数峰顶 / 人均真中奖上限 → 真奖池权重
+      emptyRatePercent: 70,
+      dailyWinUserCap: 200,
+      maxWinsPerUserPerDay: 3,
+      softMiss: 20,
+      customRules: [],
       prizes: [
         { id: 'lp1', name: '5 乐豆', type: 'points', value: 5, weight: 40, stock: -1, status: 'on' },
         { id: 'lp2', name: '20 乐豆', type: 'points', value: 20, weight: 25, stock: -1, status: 'on' },
         { id: 'lp3', name: '家用抽纸', type: 'goods', value: 0, goodsId: 'g1', weight: 8, stock: 10, status: 'on' },
-        { id: 'lp4', name: '谢谢参与', type: 'empty', value: 0, weight: 27, stock: -1, status: 'on' }
+        { id: 'lp4', name: '谢谢参与', type: 'empty', value: 0, weight: 0, stock: -1, status: 'on' }
       ]
     },
     banners: [
       { id: 'b1', kicker: '每日签到', title: '连续签到领乐豆', sub: '第 7 天加得最多', theme: 'gold', url: '/pages/checkin/checkin' },
       { id: 'b2', kicker: '消费领券', title: '日用券可以减乐豆', sub: '纸巾、湿巾、毛巾都能用', theme: 'red', url: '/pages/coupon/coupon' },
-      { id: 'b3', kicker: '限时兑换', title: '家用小物正在换', sub: '乐豆够了就能填地址', theme: 'ink', url: '/pages/exchange/exchange' }
+      { id: 'b3', kicker: '幸运抽奖', title: '乐豆转盘开奖', sub: '中奖可兑实物礼品', theme: 'ink', url: '/pages/lottery/lottery' }
     ],
     steps: [
       { steps: 3000, gain: 5 },
@@ -99,8 +105,8 @@ function defaultDoc() {
       couponEntryDesc: '兑换可减乐豆',
       checkinEntry: '签到有礼',
       exchangeEntry: '限时兑换',
-      lotteryEntry: '抽奖',
-      lotteryEntryDesc: '花乐豆转一次',
+      lotteryEntry: '幸运抽奖',
+      lotteryEntryDesc: '转盘开奖',
       couponTitle: '可领的券',
       stepsTitle: '步数兑换',
       stepsHint: '授权微信运动后，按档位兑换乐豆',
@@ -302,7 +308,15 @@ function sanitize(input) {
     lottery: {
       title: String(lotterySrc.title || '乐豆抽奖').trim().slice(0, 20) || '乐豆抽奖',
       cost: Math.max(0, Math.round(num(lotterySrc.cost, 20))),
-      dailyLimit: Math.max(1, Math.round(num(lotterySrc.dailyLimit, 3))),
+      dailyLimit: Math.max(1, Math.round(num(lotterySrc.dailyLimit, 15))),
+      emptyRatePercent: Math.min(100, Math.max(0, Math.round(num(lotterySrc.emptyRatePercent, 70)))),
+      dailyWinUserCap: Math.max(0, Math.round(num(lotterySrc.dailyWinUserCap, 200))),
+      maxWinsPerUserPerDay: Math.max(0, Math.round(num(lotterySrc.maxWinsPerUserPerDay, 3))),
+      softMiss: Math.max(0, Math.round(num(lotterySrc.softMiss, 20))),
+      customRules: (Array.isArray(lotterySrc.customRules) ? lotterySrc.customRules : [])
+        .map((line) => String(line || '').trim())
+        .filter(Boolean)
+        .slice(0, 12),
       prizes: prizes.length ? prizes : base.lottery.prizes
     },
     banners: banners.length ? banners : base.banners,
@@ -330,6 +344,11 @@ function withDisplayImages(doc, origin) {
       title: doc.lottery.title,
       cost: doc.lottery.cost,
       dailyLimit: doc.lottery.dailyLimit,
+      emptyRatePercent: doc.lottery.emptyRatePercent,
+      dailyWinUserCap: doc.lottery.dailyWinUserCap,
+      maxWinsPerUserPerDay: doc.lottery.maxWinsPerUserPerDay,
+      softMiss: doc.lottery.softMiss,
+      customRules: doc.lottery.customRules || [],
       prizes: (doc.lottery.prizes || []).map((item) => Object.assign({}, item, { image: mapImage(item.image) }))
     }
   }
@@ -397,8 +416,8 @@ function prizeView(row) {
   }
 }
 
-function pickPrize(prizes) {
-  const pool = prizes.filter((item) => item.status === 'on' && item.weight > 0 && item.stock !== 0)
+function pickWeighted(list) {
+  const pool = (list || []).filter((item) => item && item.weight > 0)
   const total = pool.reduce((sum, item) => sum + item.weight, 0)
   if (!total) return null
   let cursor = Math.random() * total
@@ -407,6 +426,106 @@ function pickPrize(prizes) {
     if (cursor < 0) return item
   }
   return pool[pool.length - 1]
+}
+
+function emptyPrizeFallback(prizes) {
+  const empty = (prizes || []).find((item) => item.status === 'on' && item.type === 'empty')
+  if (empty) return empty
+  return { id: 'empty', name: '谢谢参与', type: 'empty', value: 0, goodsId: '', weight: 0, stock: -1, status: 'on' }
+}
+
+/** 对齐全民优享：empty 占比 → 日/人真中奖上限 → 真奖池权重（empty 不进真奖池） */
+async function pickPrizeControlled(doc, client, dayStart, dayEnd) {
+  const lottery = doc.lottery || {}
+  const prizes = lottery.prizes || []
+  const live = prizes.filter((item) => item.status === 'on' && item.stock !== 0)
+  const realPool = live.filter((item) => item.type !== 'empty' && item.weight > 0)
+  const emptyRate = Math.min(100, Math.max(0, Number(lottery.emptyRatePercent) || 70))
+  const softMiss = Math.max(0, Number(lottery.softMiss) || 0)
+
+  // 软保底：连续未中达到阈值则强制进真奖池
+  let missStreak = 0
+  if (softMiss > 0) {
+    const [recent] = await query(
+      `SELECT prize_type FROM ldd_lottery_draw WHERE client_id=? ORDER BY id DESC LIMIT ?`,
+      [client, softMiss]
+    )
+    for (const row of recent || []) {
+      if (row.prize_type === 'empty') missStreak += 1
+      else break
+    }
+  }
+  const forceWin = softMiss > 0 && missStreak >= softMiss && realPool.length > 0
+
+  // 日中奖人数峰顶
+  const dailyCap = Math.max(0, Number(lottery.dailyWinUserCap) || 0)
+  if (!forceWin && dailyCap > 0) {
+    const [winUsers] = await query(
+      `SELECT COUNT(DISTINCT client_id) AS n FROM ldd_lottery_draw
+       WHERE created_at>=? AND created_at<? AND prize_type!='empty'`,
+      [dayStart, dayEnd]
+    )
+    if ((Number(winUsers && winUsers[0] && winUsers[0].n) || 0) >= dailyCap) {
+      return emptyPrizeFallback(live)
+    }
+  }
+
+  // 人均每日真中奖上限
+  const userWinCap = Math.max(0, Number(lottery.maxWinsPerUserPerDay) || 0)
+  if (!forceWin && userWinCap > 0) {
+    const [userWins] = await query(
+      `SELECT COUNT(*) AS n FROM ldd_lottery_draw
+       WHERE client_id=? AND created_at>=? AND created_at<? AND prize_type!='empty'`,
+      [client, dayStart, dayEnd]
+    )
+    if ((Number(userWins && userWins[0] && userWins[0].n) || 0) >= userWinCap) {
+      return emptyPrizeFallback(live)
+    }
+  }
+
+  const rolledEmpty = !forceWin && Math.random() * 100 < emptyRate
+  if (rolledEmpty || !realPool.length) return emptyPrizeFallback(live)
+  return pickWeighted(realPool) || emptyPrizeFallback(live)
+}
+
+function publicRuleLines(lottery) {
+  const custom = Array.isArray(lottery.customRules) ? lottery.customRules.filter(Boolean) : []
+  if (custom.length) return custom.slice(0, 12)
+  return [
+    `每次抽奖消耗 ${lottery.cost} 乐豆`,
+    `每人每日最多抽奖 ${lottery.dailyLimit} 次`,
+    '完成签到、步数兑换可获得乐豆，用于继续抽奖',
+    '抽奖结果以实际开奖为准；谢谢参与不返还乐豆',
+    '实物中奖后请尽快联系客服或填写收货信息兑奖'
+  ]
+}
+
+async function lotteryRules({ clientId } = {}) {
+  const doc = await readDoc()
+  const lottery = doc.lottery
+  const client = String(clientId || '').trim()
+  const [start, end] = chinaDayRangeUtc(chinaDayKey())
+  let todayUsed = 0
+  if (client) {
+    const [countRows] = await query(
+      `SELECT COUNT(*) AS n FROM ldd_lottery_draw WHERE client_id=? AND created_at>=? AND created_at<?`,
+      [client, start, end]
+    )
+    todayUsed = Number(countRows && countRows[0] && countRows[0].n) || 0
+  }
+  const dailyLimit = lottery.dailyLimit
+  const todayLeft = Math.max(0, dailyLimit - todayUsed)
+  return {
+    ok: true,
+    title: lottery.title,
+    energyCost: lottery.cost,
+    cost: lottery.cost,
+    dailyLimit,
+    todayUsed,
+    todayLeft,
+    allowPhysical: (lottery.prizes || []).some((p) => p.status === 'on' && p.type === 'goods'),
+    lines: publicRuleLines(lottery)
+  }
 }
 
 async function draw({ clientId, actionId }) {
@@ -430,9 +549,12 @@ async function draw({ clientId, actionId }) {
   )
   const used = Number(countRows && countRows[0] && countRows[0].n) || 0
   if (used >= doc.lottery.dailyLimit) return { ok: false, msg: '今天的抽奖次数用完了' }
-  const prize = pickPrize(doc.lottery.prizes)
+  const prize = await pickPrizeControlled(doc, client, start, end)
   if (!prize) return { ok: false, msg: '奖池还没配好' }
-  if (prize.stock > 0) prize.stock -= 1
+  if (prize.stock > 0) {
+    const live = (doc.lottery.prizes || []).find((item) => item.id === prize.id)
+    if (live && live.stock > 0) live.stock -= 1
+  }
   await query(
     `UPDATE ldd_doc SET body_json=?, updated_at=? WHERE doc_key=?`,
     [JSON.stringify(doc), new Date().toISOString(), DOC_KEY]
@@ -451,16 +573,21 @@ async function draw({ clientId, actionId }) {
     if (again && again[0]) return { ok: true, duplicate: true, cost: doc.lottery.cost, prize: prizeView(again[0]) }
     throw err
   }
+  const todayLeft = Math.max(0, doc.lottery.dailyLimit - used - 1)
   return {
     ok: true,
     duplicate: false,
     cost: doc.lottery.cost,
+    todayUsed: used + 1,
+    todayLeft,
+    dailyLimit: doc.lottery.dailyLimit,
     prize: {
       id: prize.id,
       name: prize.name,
       type: prize.type,
       value: prize.value || 0,
-      goodsId: prize.goodsId || ''
+      goodsId: prize.goodsId || '',
+      image: prize.image || ''
     }
   }
 }
@@ -557,6 +684,7 @@ module.exports = {
   withDisplayImages,
   getCheckinGifts,
   draw,
+  lotteryRules,
   listDraws,
   login,
   logout,

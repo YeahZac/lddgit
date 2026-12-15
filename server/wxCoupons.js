@@ -387,7 +387,27 @@ function isOpsAdmin(admin) {
   return !!(admin && (admin.isSuper || admin.isOpsOrg))
 }
 
+const ENTRY_TYPES = {
+  biz_version: '存量商业版',
+  formal_mch: '新开正式商户'
+}
+const PAY_MODES = {
+  official_qr: '官方门店码',
+  leduo_jsapi: '乐多多付款码',
+  both: '双码并行'
+}
+const FORMAL_CHANNELS = {
+  merchant_assistant: '微信支付商家助手',
+  pay_platform: '商户平台 pay.weixin.qq.com',
+  other: '其他'
+}
+
 function mapMerchant(row) {
+  const entryType = row.entry_type === 'biz_version' ? 'biz_version' : 'formal_mch'
+  const payMode = ['official_qr', 'leduo_jsapi', 'both'].includes(row.pay_mode) ? row.pay_mode : 'leduo_jsapi'
+  const formalOpenChannel = FORMAL_CHANNELS[row.formal_open_channel]
+    ? row.formal_open_channel
+    : 'merchant_assistant'
   return {
     subMchid: row.sub_mchid,
     name: row.name || '',
@@ -396,9 +416,18 @@ function mapMerchant(row) {
     phone: row.phone || '',
     organizationId: Number(row.organization_id) || 0,
     organizationName: row.organization_name || '',
+    entryType,
+    entryTypeLabel: ENTRY_TYPES[entryType] || entryType,
+    payMode,
+    payModeLabel: PAY_MODES[payMode] || payMode,
+    bizAdminWechat: row.biz_admin_wechat || '',
+    storeQrReady: !!Number(row.store_qr_ready),
+    formalOpenChannel,
+    formalOpenChannelLabel: FORMAL_CHANNELS[formalOpenChannel] || formalOpenChannel,
     status: row.status === 'off' ? 'off' : 'on',
     note: row.note || '',
-    updatedAt: Number(row.updated_at) || 0
+    updatedAt: Number(row.updated_at) || 0,
+    canMakeLeduoPayQr: payMode === 'leduo_jsapi' || payMode === 'both'
   }
 }
 
@@ -413,6 +442,32 @@ function merchantInput(body = {}, opts = {}) {
   const contact = String(body.contact || '').trim()
   const phone = String(body.phone || '').replace(/\s+/g, '')
   if (phone && !/^1\d{10}$/.test(phone)) throw fail('手机号须为11位，或不填')
+
+  const entryType = String(body.entryType || body.entry_type || 'formal_mch').trim()
+  if (!ENTRY_TYPES[entryType]) throw fail('请选择入驻方式：存量商业版 或 新开正式商户')
+
+  let payMode = String(body.payMode || body.pay_mode || '').trim()
+  if (!PAY_MODES[payMode]) {
+    payMode = entryType === 'biz_version' ? 'official_qr' : 'leduo_jsapi'
+  }
+
+  const bizAdminWechat = String(body.bizAdminWechat || body.biz_admin_wechat || '').trim().slice(0, 40)
+  const storeQrReady =
+    body.storeQrReady === true ||
+    body.store_qr_ready === true ||
+    body.storeQrReady === 1 ||
+    body.store_qr_ready === 1 ||
+    body.storeQrReady === '1' ||
+    body.store_qr_ready === '1'
+
+  let formalOpenChannel = String(body.formalOpenChannel || body.formal_open_channel || 'merchant_assistant').trim()
+  if (!FORMAL_CHANNELS[formalOpenChannel]) formalOpenChannel = 'merchant_assistant'
+
+  if (entryType === 'biz_version') {
+    if ((payMode === 'official_qr' || payMode === 'both') && opts.requireConfirm && !storeQrReady) {
+      throw fail('商业版档口请确认已下载并张贴官方门店收款码')
+    }
+  }
   if (opts.requireConfirm) {
     const ok = body.confirmMerchantReady === true || body.confirm_merchant_ready === true || body.confirmMerchantReady === 'true'
     if (!ok) throw fail('请确认该商家已开通微信支付商户号（非个人收款码）后才能登记参加活动')
@@ -423,6 +478,11 @@ function merchantInput(body = {}, opts = {}) {
     stallName: stallName.slice(0, 80),
     contact: contact.slice(0, 40),
     phone,
+    entryType,
+    payMode,
+    bizAdminWechat,
+    storeQrReady: storeQrReady ? 1 : 0,
+    formalOpenChannel: entryType === 'formal_mch' ? formalOpenChannel : '',
     status: body.status === 'off' ? 'off' : 'on',
     note: String(body.note || '').trim().slice(0, 160)
   }
@@ -492,16 +552,24 @@ async function saveMerchant(body = {}, admin) {
     : (Number(admin && admin.id) || 0)
   await q(
     `INSERT INTO wx_coupon_merchant
-       (sub_mchid, name, stall_name, contact, phone, organization_id, organization_name, status, note, created_by, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?)
+       (sub_mchid, name, stall_name, contact, phone, organization_id, organization_name,
+        entry_type, pay_mode, biz_admin_wechat, store_qr_ready, formal_open_channel,
+        status, note, created_by, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE name=VALUES(name), stall_name=VALUES(stall_name),
        contact=VALUES(contact), phone=VALUES(phone), organization_id=VALUES(organization_id),
-       organization_name=VALUES(organization_name), status=VALUES(status), note=VALUES(note),
+       organization_name=VALUES(organization_name),
+       entry_type=VALUES(entry_type), pay_mode=VALUES(pay_mode),
+       biz_admin_wechat=VALUES(biz_admin_wechat), store_qr_ready=VALUES(store_qr_ready),
+       formal_open_channel=VALUES(formal_open_channel),
+       status=VALUES(status), note=VALUES(note),
        created_by=IF(created_by=0, VALUES(created_by), created_by),
        updated_at=VALUES(updated_at)`,
     [
       input.mchid, input.name, input.stallName, input.contact, input.phone,
-      org.id, org.name, input.status, input.note, createdBy, now
+      org.id, org.name,
+      input.entryType, input.payMode, input.bizAdminWechat, input.storeQrReady, input.formalOpenChannel,
+      input.status, input.note, createdBy, now
     ]
   )
   const rows = await q('SELECT * FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [input.mchid])
@@ -548,6 +616,10 @@ async function saveMerchantsBulk(body = {}, admin) {
         phone: parts[4],
         note: parts[5] || '',
         organizationId: body.organizationId,
+        entryType: body.entryType || body.entry_type || 'formal_mch',
+        payMode: body.payMode || body.pay_mode || '',
+        storeQrReady: body.storeQrReady === true || body.store_qr_ready === true || body.storeQrReady === 1 || body.storeQrReady === '1',
+        formalOpenChannel: body.formalOpenChannel || body.formal_open_channel || 'merchant_assistant',
         confirmMerchantReady: true
       }, admin)
       saved += 1
@@ -2423,6 +2495,9 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
   if (!rows[0]) throw fail('请先登记该核销商户', 404)
   const merchant = mapMerchant(rows[0])
   if (merchant.status === 'off') throw fail('该商户已停用，请先启用')
+  if (!merchant.canMakeLeduoPayQr) {
+    throw fail('该档口核销方式为「官方门店码」，请顾客扫商业版/商家助手门店码；如需乐多多付款海报请将核销方式改为「乐多多付款码」或「双码并行」')
+  }
 
   const payMchid = wxpay.status().mchId
   const scene = `m=${mchid}`.slice(0, 32)
@@ -2432,7 +2507,8 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     .toLowerCase()
   const envVersion = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'trial'
   const envLabel = envVersion === 'release' ? '正式版' : envVersion === 'trial' ? '体验版' : '开发版'
-  const storeName = String(merchant.stallName || merchant.name || '店铺收款').trim() || '店铺收款'
+  // 海报店名 / 付款页「付款给」：优先后台商户名称
+  const storeName = String(merchant.name || merchant.stallName || '店铺收款').trim() || '店铺收款'
   let qrPath = ''
   let warning = ''
   try {
@@ -2480,13 +2556,18 @@ async function publicStallPayInfo(mchid) {
   if (!rows[0] || rows[0].status === 'off') throw fail('档口未登记或已停用', 404)
   const merchant = mapMerchant(rows[0])
   const pay = wxpay.status()
+  const payeeName = String(merchant.name || merchant.stallName || '商家').trim() || '商家'
   return {
     stallMchid: merchant.subMchid,
     name: merchant.name,
     stallName: merchant.stallName,
+    payeeName,
+    regionText: merchant.note && /[\u4e00-\u9fa5]{2,}.*区/.test(merchant.note)
+      ? String(merchant.note).trim().slice(0, 40)
+      : '',
     payMchid: pay.mchId,
     payReady: !!pay.apiReady,
-    hint: '请向档口确认金额后输入，支付成功款项进入市场收款账户；已领代金券且满足门槛时将自动抵扣。'
+    hint: '请向档口确认金额后输入；已领代金券且满足门槛时将自动抵扣。'
   }
 }
 

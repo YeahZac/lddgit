@@ -1,28 +1,88 @@
-<view class="page stall-pay">
-  <view class="card hero">
-    <text class="brand">乐多多收款</text>
-    <text class="stall">{{displayName || '档口收款'}}</text>
-    <text class="hint" wx:if="{{stallMchid}}">档口商户号 {{stallMchid}}</text>
+<view class="pay-page">
+  <view wx:if="{{loadError}}" class="err-box">
+    <text class="err-text">{{loadError}}</text>
   </view>
 
-  <view class="card" wx:if="{{loadError}}">
-    <text class="warn">{{loadError}}</text>
-  </view>
+  <block wx:else>
+    <view class="payee-row">
+      <view class="payee-main">
+        <text class="payee-title">付款给 {{payeeName}}</text>
+        <view class="payee-sub" wx:if="{{regionText}}">
+          <view class="loc-pin"></view>
+          <text class="payee-region">{{regionText}}</text>
+        </view>
+        <view class="payee-sub" wx:elif="{{stallName}}">
+          <text class="payee-region">{{stallName}}</text>
+        </view>
+      </view>
+      <view class="payee-avatar">
+        <view class="avatar-check"><text class="check-mark">✓</text></view>
+      </view>
+    </view>
 
-  <view class="card" wx:else>
-    <text class="label">应付金额（元）</text>
-    <input
-      class="amount"
-      type="digit"
-      placeholder="请输入金额"
-      value="{{amount}}"
-      bindinput="onAmountInput"
-      focus="{{focusAmount}}"
-    />
-    <text class="tip">{{hint || '向档口确认金额后输入；已领代金券满足门槛时支付自动抵扣。'}}</text>
-    <button class="pay-btn" loading="{{busy}}" disabled="{{busy || !canPay}}" bindtap="onPay">
-      微信支付
-    </button>
-    <text class="muted">钱进入市场收款账户 {{payMchid || ''}}</text>
-  </view>
+    <view class="amount-card">
+      <text class="amount-label">付款金额</text>
+      <view class="amount-line">
+        <text class="yen">¥</text>
+        <text class="amount-value">{{amount}}</text>
+        <view class="caret {{caretOn ? 'on' : ''}}"></view>
+      </view>
+      <view class="amount-underline"></view>
+      <view class="note-row" bindtap="onToggleNote">
+        <text class="note-link" wx:if="{{!note}}">添加备注</text>
+        <text class="note-value" wx:else>{{note}}</text>
+      </view>
+      <input
+        wx:if="{{noteEditing}}"
+        class="note-input"
+        maxlength="40"
+        focus="{{noteEditing}}"
+        value="{{note}}"
+        placeholder="添加备注"
+        bindinput="onNoteInput"
+        bindblur="onNoteBlur"
+      />
+    </view>
+
+    <view class="settings-bar" bindtap="onSettingsTap">
+      <view class="settings-left">
+        <view class="gear"><text class="gear-icon">⚙</text></view>
+        <text class="settings-title">收款设置</text>
+      </view>
+      <view class="settings-right">
+        <text class="settings-desc">支付收款与信息收集项</text>
+        <text class="chev">›</text>
+      </view>
+    </view>
+
+    <view class="keyboard">
+      <view class="kb-main">
+        <view class="kb-row">
+          <view class="key" data-key="1" bindtap="onKey">1</view>
+          <view class="key" data-key="2" bindtap="onKey">2</view>
+          <view class="key" data-key="3" bindtap="onKey">3</view>
+        </view>
+        <view class="kb-row">
+          <view class="key" data-key="4" bindtap="onKey">4</view>
+          <view class="key" data-key="5" bindtap="onKey">5</view>
+          <view class="key" data-key="6" bindtap="onKey">6</view>
+        </view>
+        <view class="kb-row">
+          <view class="key" data-key="7" bindtap="onKey">7</view>
+          <view class="key" data-key="8" bindtap="onKey">8</view>
+          <view class="key" data-key="9" bindtap="onKey">9</view>
+        </view>
+        <view class="kb-row">
+          <view class="key key-wide" data-key="0" bindtap="onKey">0</view>
+          <view class="key" data-key="." bindtap="onKey">.</view>
+        </view>
+      </view>
+      <view class="kb-side">
+        <view class="key key-side" catchtap="onDelete"><text class="del-icon">⌫</text></view>
+        <view class="key key-pay {{canPay && !busy ? 'ready' : ''}}" catchtap="onPay">
+          <text class="pay-label">{{busy ? '…' : '付款'}}</text>
+        </view>
+      </view>
+    </view>
+  </block>
 </view>

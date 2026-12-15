@@ -28,11 +28,6 @@
       <text class="entry-name">{{copy.checkinEntry}}</text>
       <text class="entry-desc">{{checked ? '今日已领' : '今日 +' + gain}}</text>
     </view>
-    <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/exchange/exchange" bindtap="open">
-      <image class="entry-img" src="/assets/home/icon-exchange.png" mode="aspectFit" />
-      <text class="entry-name">{{copy.exchangeEntry}}</text>
-      <text class="entry-desc">{{clock}}</text>
-    </view>
     <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open">
       <image class="entry-img" src="/assets/home/icon-lottery.png" mode="aspectFit" />
       <text class="entry-name">{{copy.lotteryEntry}}</text>
@@ -89,28 +84,7 @@
     <view class="check-pill">{{!phoneAuthed ? '去登录' : (checked ? '已签到' : '去签到')}}</view>
   </view>
 
-  <view class="sale-head">
-    <view>
-      <text class="h1">{{copy.saleTitle}}</text>
-      <text class="sale-clock">{{clock}}</text>
-    </view>
-    <text class="more tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/exchange/exchange" bindtap="open">更多</text>
-  </view>
-  <view class="grid">
-    <view class="product tap" hover-class="tap-card-hover" hover-stay-time="80" wx:for="{{goods}}" wx:key="id" data-url="/pages/goods/goods?id={{item.id}}" bindtap="open">
-      <view class="cover">
-        <image wx:if="{{item.image}}" class="cover-img" src="{{item.image}}" mode="aspectFill" />
-        <view wx:else class="sku sku-{{item.cover}}"><view class="sku-sheet"></view><view class="sku-sheet s2"></view></view>
-        <text class="left-tag">剩 {{item.left}}</text>
-      </view>
-      <text class="pname">{{item.name}}</text>
-      <text class="pspec">{{item.spec}}</text>
-      <view class="price-line">
-        <text class="price">{{item.points}} {{copy.pointsName}}</text>
-        <text class="origin">{{item.listPoints}}</text>
-      </view>
-    </view>
-  </view>
+  <!-- 现实兑换入口与限时兑换货架已隐藏 -->
 
   <!-- 微信运动等隐私接口触发时：设置里才会出现「微信运动」开关；勿用 wx:if 销毁同意按钮 -->
   <view class="privacy-mask" hidden="{{!showPrivacyPopup}}" catchtouchmove="noop">

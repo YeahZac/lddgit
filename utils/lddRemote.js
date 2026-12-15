@@ -57,4 +57,15 @@ async function draw(clientId, actionId) {
   }
 }
 
-module.exports = { pull, draw, status }
+async function lotteryRules(clientId) {
+  try {
+    const q = clientId ? `?clientId=${encodeURIComponent(clientId)}` : ''
+    const res = await remote.invoke(`/api/lottery/rules${q}`, 'GET')
+    if (!res.ok) return null
+    return res.data || res
+  } catch (_) {
+    return null
+  }
+}
+
+module.exports = { pull, draw, lotteryRules, status }

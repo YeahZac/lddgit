@@ -1,4 +1,7 @@
 {
-  "navigationBarTitleText": "扫码付款",
+  "navigationBarTitleText": "付款",
+  "navigationBarBackgroundColor": "#ffffff",
+  "navigationBarTextStyle": "black",
+  "backgroundColor": "#f7f7f7",
   "usingComponents": {}
 }

@@ -52,18 +52,6 @@
         "selectedIconPath": "assets/tab/memo-on.png"
       },
       {
-        "pagePath": "pages/bless/bless",
-        "text": "祝福",
-        "iconPath": "assets/tab/bless.png",
-        "selectedIconPath": "assets/tab/bless-on.png"
-      },
-      {
-        "pagePath": "pages/mood/mood",
-        "text": "心情",
-        "iconPath": "assets/tab/mood.png",
-        "selectedIconPath": "assets/tab/mood-on.png"
-      },
-      {
         "pagePath": "pages/mine/mine",
         "text": "我的",
         "iconPath": "assets/tab/mine.png",

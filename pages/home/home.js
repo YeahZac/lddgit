@@ -179,15 +179,19 @@ Page({
     const day = calendar.today()
     const next = store.nearestCountdown()
     const copy = catalog.homeCopy()
+    const banners = (catalog.bannerList() || []).filter((item) => {
+      const url = String((item && (item.url || (item.link && item.link.url))) || '')
+      return !/exchange|goods\/goods|限时兑换/.test(url + String((item && item.title) || ''))
+    })
     this.setData({
       copy,
-      banners: catalog.bannerList(),
+      banners,
       todayText: `${day.month}月${day.day}日 ${day.lunarText}`,
       nextText: next ? `${next.title} ${next.label} ${next.abs} 天` : '记一个重要的日子',
       checked: checkin.checked,
       gain: checkin.gain,
       points: data.points,
-      goods: store.goodsView(''),
+      goods: [],
       phoneAuthed: authSession.isPhoneAuthed()
     })
     if (authSession.isPhoneAuthed()) this.paintSteps()

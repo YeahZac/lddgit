@@ -840,8 +840,14 @@
         <div><label>每次消耗乐豆</label><input id="lotteryCost" type="number" value="${lottery.cost}" /></div>
         <div><label>每日次数</label><input id="lotteryLimit" type="number" value="${lottery.dailyLimit}" /></div>
         <div><label>标题</label><input id="lotteryTitle" value="${field(lottery.title)}" /></div>
+        <div><label>谢谢参与基础占比 %</label><input id="lotteryEmptyRate" type="number" value="${lottery.emptyRatePercent != null ? lottery.emptyRatePercent : 70}" /></div>
+        <div><label>日中奖人数峰顶</label><input id="lotteryWinUserCap" type="number" value="${lottery.dailyWinUserCap != null ? lottery.dailyWinUserCap : 200}" /></div>
+        <div><label>每人每日真中奖上限</label><input id="lotteryUserWinCap" type="number" value="${lottery.maxWinsPerUserPerDay != null ? lottery.maxWinsPerUserPerDay : 3}" /></div>
+        <div><label>软保底（连续未中次数）</label><input id="lotterySoftMiss" type="number" value="${lottery.softMiss != null ? lottery.softMiss : 20}" /></div>
       </div>
-      <p class="hint">实物奖建议绑定物料中心 SKU。</p>
+      <label>对外规则文案（一行一条，留空用默认）</label>
+      <textarea id="lotteryCustomRules" class="field" rows="4" placeholder="每次抽奖消耗 xx 乐豆">${field((lottery.customRules || []).join('\n'))}</textarea>
+      <p class="hint">控制逻辑对齐全民优享：先按「谢谢参与占比」再进真奖池权重；empty 奖权重可不填。对外文案勿写概率/峰顶等运营参数。</p>
       <table><thead><tr><th>图片</th><th>名称</th><th>类型</th><th>面值</th><th>商品编号</th><th>物料</th><th>权重</th><th>库存</th><th>状态</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addPrize">加一个奖</button></div>`
   }
@@ -1235,18 +1241,19 @@
         <td>${field(item.name)}<div class="hint">${field(item.organizationName)}</div></td>
         <td>${field(item.stallName)}</td>
         <td class="mono">${field(item.subMchid)}</td>
+        <td>${field(item.entryTypeLabel || '-')}<div class="hint">${field(item.payModeLabel || '')}</div></td>
         <td>${field(item.contact)}<div class="hint">${field(item.phone)}</div></td>
         <td>${item.status === 'off' ? '停用' : '启用'}</td>
         <td>
-          <button class="ghost" type="button" data-mch-pay-qr="${field(item.subMchid)}">付款码</button>
+          ${item.canMakeLeduoPayQr === false ? '' : `<button class="ghost" type="button" data-mch-pay-qr="${field(item.subMchid)}">付款码</button>`}
           <button class="ghost" type="button" data-mch-edit="${field(item.subMchid)}">编辑</button>
           <button class="danger" type="button" data-mch-del="${field(item.subMchid)}">删除</button>
         </td>
       </tr>`).join('')
     host().innerHTML = `
       <div class="panel" style="margin-bottom:12px">
-        <div class="hint"><strong>核销商户说明：</strong>必须登记微信支付<strong>商户号</strong>（数字）。「经营收款码 / 经营账户」不能核销本系统代金券；「微信收款商业版」已暂停新增。请档口用微信搜「微信支付商家助手」或登录 pay.weixin.qq.com 开通正式商户号，再用该号下的商家静态收款码收款，并把商户号登记到本页。个人码无效；本后台不代开户。</div>
-        <div class="hint" style="margin-top:8px"><strong>付款码：</strong>生成<strong>固定小程序码</strong>，顾客用微信「扫一扫」打开收款页<strong>自行输入金额</strong>后 JSAPI 支付（适合菜市场不定额）。钱进市场/制券号；测券请把该号写入批次可用商户。</div>
+        <div class="hint"><strong>两种登记方式：</strong>① <strong>存量商业版</strong>（已开通、停新不影响存量）— 填商户号，顾客扫官方门店码核销券；② <strong>新开正式商户</strong>（商家助手/商户平台）— 可生成乐多多付款海报，或自用商家助手门店码。个人码/经营收款码无效。</div>
+        <div class="hint" style="margin-top:8px"><strong>付款码按钮：</strong>仅「乐多多付款码 / 双码并行」显示；钱进市场制券号。官方门店码请档口在商业版/商家助手自行下载张贴。</div>
       </div>
       <div class="tools">
         <button class="primary" type="button" id="openBendMch">登记核销商户</button>
@@ -1255,8 +1262,8 @@
       <div class="table-card">
         <div class="table-head"><h2>核销商户</h2></div>
         <table>
-          <thead><tr><th>商户名称</th><th>档口</th><th>商户号</th><th>联系人</th><th>状态</th><th></th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6">还没有核销商户。请档口开通微信支付商户号后，再点「登记核销商户」。</td></tr>'}</tbody>
+          <thead><tr><th>商户名称</th><th>档口</th><th>商户号</th><th>入驻/核销</th><th>联系人</th><th>状态</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7">还没有核销商户。请按商业版存量或新开正式商户登记。</td></tr>'}</tbody>
         </table>
       </div>
       <template id="bendMchOrgs">${orgOptions}</template>`
@@ -1505,6 +1512,22 @@
       doc.lottery.cost = Number(cost.value)
       doc.lottery.dailyLimit = Number(document.getElementById('lotteryLimit').value)
       doc.lottery.title = document.getElementById('lotteryTitle').value
+      const emptyRate = document.getElementById('lotteryEmptyRate')
+      if (emptyRate) doc.lottery.emptyRatePercent = Number(emptyRate.value)
+      const winCap = document.getElementById('lotteryWinUserCap')
+      if (winCap) doc.lottery.dailyWinUserCap = Number(winCap.value)
+      const userWin = document.getElementById('lotteryUserWinCap')
+      if (userWin) doc.lottery.maxWinsPerUserPerDay = Number(userWin.value)
+      const softMiss = document.getElementById('lotterySoftMiss')
+      if (softMiss) doc.lottery.softMiss = Number(softMiss.value)
+      const rulesEl = document.getElementById('lotteryCustomRules')
+      if (rulesEl) {
+        doc.lottery.customRules = String(rulesEl.value || '')
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .slice(0, 12)
+      }
     }
     document.querySelectorAll('[data-p][data-k]').forEach((input) => {
       doc.lottery.prizes[Number(input.dataset.p)][input.dataset.k] = input.value
@@ -2784,22 +2807,61 @@
       const orgSelect = (meAdmin.isSuper || meAdmin.isOpsOrg)
         ? `<label>所属公司</label><select id="bmOrg" class="field">${(orgTpl && orgTpl.innerHTML) || '<option value="">先开通公司</option>'}</select>`
         : ''
+      const entryType = cur.entryType || 'formal_mch'
+      const payMode = cur.payMode || (entryType === 'biz_version' ? 'official_qr' : 'leduo_jsapi')
       openModal(`<div class="modal"><header><h2>${cur.subMchid ? '编辑核销商户' : '登记核销商户'}</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
-          <p class="hint">登记后，用户扫该档口微信支付收款码付款时，才可用贵司发放的微信优惠券抵扣。手机微信搜「微信支付商家助手」开通商户号后填到下面。个人收款码不行，本后台不代开户。</p>
+          <p class="hint">按档口实际情况选择入驻方式。两种都可核销代金券，关键是商户号正确且在批次可用名单中。</p>
           ${orgSelect}
+          <label>入驻方式 <em>*</em></label>
+          <select id="bmEntryType" class="field">
+            <option value="biz_version" ${entryType === 'biz_version' ? 'selected' : ''}>存量商业版（已开通，用官方门店码）</option>
+            <option value="formal_mch" ${entryType !== 'biz_version' ? 'selected' : ''}>新开正式商户（商家助手/商户平台）</option>
+          </select>
           <label>商户名称 <em>*</em></label><input id="bmName" class="field" value="${field(cur.name)}" />
-          <label>档口名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="选填，如：海鲜区 12 号" />
-          <label>微信支付商户号 <em>*</em></label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="商户平台「商户信息」里的商户号" ${cur.subMchid ? 'readonly' : ''} />
+          <label>档口名称</label><input id="bmStall" class="field" value="${field(cur.stallName)}" placeholder="选填，如：海鲜区 12 号；付款海报优先显示此名" />
+          <label>微信支付商户号 <em>*</em></label><input id="bmMch" class="field" value="${field(cur.subMchid)}" placeholder="商业版「商家信息」或商家助手里的商户号" ${cur.subMchid ? 'readonly' : ''} />
+          <label>现场核销方式 <em>*</em></label>
+          <select id="bmPayMode" class="field">
+            <option value="official_qr" ${payMode === 'official_qr' ? 'selected' : ''}>官方门店码（商业版/商家助手下载）</option>
+            <option value="leduo_jsapi" ${payMode === 'leduo_jsapi' ? 'selected' : ''}>乐多多付款码（后台生成海报）</option>
+            <option value="both" ${payMode === 'both' ? 'selected' : ''}>双码并行</option>
+          </select>
+          <div id="bmBizFields" style="${entryType === 'biz_version' ? '' : 'display:none'}">
+            <label>商业版管理员微信</label><input id="bmBizWechat" class="field" value="${field(cur.bizAdminWechat)}" placeholder="选填，便于联系下载门店码" />
+            <label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmStoreQrReady" type="checkbox" ${cur.storeQrReady ? 'checked' : ''} /><span>已确认该档口已保存并张贴商业版/官方门店收款码</span></label>
+          </div>
+          <div id="bmFormalFields" style="${entryType === 'biz_version' ? 'display:none' : ''}">
+            <label>开户渠道</label>
+            <select id="bmFormalChannel" class="field">
+              <option value="merchant_assistant" ${(cur.formalOpenChannel || 'merchant_assistant') === 'merchant_assistant' ? 'selected' : ''}>微信支付商家助手</option>
+              <option value="pay_platform" ${cur.formalOpenChannel === 'pay_platform' ? 'selected' : ''}>商户平台 pay.weixin.qq.com</option>
+              <option value="other" ${cur.formalOpenChannel === 'other' ? 'selected' : ''}>其他</option>
+            </select>
+          </div>
           <label>联系人</label><input id="bmContact" class="field" value="${field(cur.contact)}" placeholder="选填" />
           <label>手机号</label><input id="bmPhone" class="field" value="${field(cur.phone)}" placeholder="选填，填则须11位" />
           <label>状态</label><select id="bmStatus" class="field"><option value="on" ${cur.status==='off'?'':'selected'}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select>
           <label>备注</label><input id="bmNote" class="field" value="${field(cur.note)}" />
-          ${cur.subMchid ? '' : `<label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmConfirmMch" type="checkbox" /><span>已确认该档口已开通微信支付商户号（非个人收款码），可作为优惠券核销商户</span></label>`}
+          ${cur.subMchid ? '' : `<label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmConfirmMch" type="checkbox" /><span>已确认该档口已开通微信支付商户号（非个人收款码 / 非经营码），可作为优惠券核销商户</span></label>`}
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBendMch">保存</button></footer></div>`)
       const org = document.getElementById('bmOrg')
       if (org && cur.organizationId) org.value = String(cur.organizationId)
+      const entryEl = document.getElementById('bmEntryType')
+      const syncEntryFields = () => {
+        const v = (entryEl && entryEl.value) || 'formal_mch'
+        const biz = document.getElementById('bmBizFields')
+        const formal = document.getElementById('bmFormalFields')
+        if (biz) biz.style.display = v === 'biz_version' ? '' : 'none'
+        if (formal) formal.style.display = v === 'biz_version' ? 'none' : ''
+        const payEl = document.getElementById('bmPayMode')
+        if (payEl && !cur.subMchid) {
+          payEl.value = v === 'biz_version' ? 'official_qr' : 'leduo_jsapi'
+        }
+      }
+      if (entryEl) entryEl.addEventListener('change', syncEntryFields)
+      syncEntryFields()
       return
     }
     if (t.id === 'submitBendMch' || (t.closest && t.closest('#submitBendMch'))) {
@@ -2810,7 +2872,9 @@
       const contactEl = document.getElementById('bmContact')
       const phoneEl = document.getElementById('bmPhone')
       const org = document.getElementById('bmOrg')
-      ;[nameEl, stallEl, mchEl, contactEl, phoneEl, org].forEach((el) => markInvalid(el, false))
+      const entryEl = document.getElementById('bmEntryType')
+      const payEl = document.getElementById('bmPayMode')
+      ;[nameEl, stallEl, mchEl, contactEl, phoneEl, org, entryEl, payEl].forEach((el) => markInvalid(el, false))
       if (confirmBox && !confirmBox.checked) {
         setFormErr('请先勾选确认：该商家已开通微信支付商户号（非个人收款码）')
         return
@@ -2837,6 +2901,14 @@
         setFormErr('手机号须为11位，或不填')
         return
       }
+      const entryType = (entryEl && entryEl.value) || 'formal_mch'
+      const payMode = (payEl && payEl.value) || 'leduo_jsapi'
+      const storeQrReady = !!(document.getElementById('bmStoreQrReady') || {}).checked
+      const isEdit = !!(mchEl && mchEl.readOnly)
+      if (entryType === 'biz_version' && (payMode === 'official_qr' || payMode === 'both') && !storeQrReady && !isEdit) {
+        setFormErr('商业版请勾选：已确认已保存并张贴官方门店收款码')
+        return
+      }
       setFormErr('')
       const submitBtn = document.getElementById('submitBendMch')
       if (submitBtn) submitBtn.disabled = true
@@ -2847,6 +2919,11 @@
         mchid,
         contact: contactEl.value,
         phone,
+        entryType,
+        payMode,
+        bizAdminWechat: ((document.getElementById('bmBizWechat') || {}).value || ''),
+        storeQrReady,
+        formalOpenChannel: ((document.getElementById('bmFormalChannel') || {}).value || 'merchant_assistant'),
         status: (document.getElementById('bmStatus') || {}).value || 'on',
         note: (document.getElementById('bmNote') || {}).value || '',
         confirmMerchantReady: true
@@ -2865,11 +2942,31 @@
       openModal(`<div class="modal"><header><h2>批量登记市场经营商户</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           ${orgSelect}
-          <p class="hint">一行一个。商户号,商户名称,档口名称,联系人,手机。商户号必须是已开通的微信支付商户号，个人收款码不可用。</p>
+          <label>本批默认入驻方式</label>
+          <select id="bmBulkEntryType" class="field">
+            <option value="formal_mch" selected>新开正式商户</option>
+            <option value="biz_version">存量商业版</option>
+          </select>
+          <label>本批默认核销方式</label>
+          <select id="bmBulkPayMode" class="field">
+            <option value="leduo_jsapi" selected>乐多多付款码</option>
+            <option value="official_qr">官方门店码</option>
+            <option value="both">双码并行</option>
+          </select>
+          <p class="hint">一行一个。商户号,商户名称,档口名称,联系人,手机。商户号必须是已开通的微信支付商户号，个人收款码不可用。后续可逐户编辑入驻/核销字段。</p>
           <textarea id="bmBulk" class="field" rows="12" placeholder="1900000101,鲜活海鲜,海鲜区12号,张三,13800000000"></textarea>
           <label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="bmBulkConfirm" type="checkbox" /><span>已确认名单内商家均已开通微信支付商户号，可作为发券活动可用商户</span></label>
+          <label class="check" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input id="bmBulkStoreQr" type="checkbox" /><span>若本批含商业版/官方门店码，已确认档口已张贴门店码</span></label>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitBendMchBulk">创建</button></footer></div>`)
+      const bulkEntry = document.getElementById('bmBulkEntryType')
+      const bulkPay = document.getElementById('bmBulkPayMode')
+      if (bulkEntry && bulkPay) {
+        bulkEntry.addEventListener('change', () => {
+          if (bulkEntry.value === 'biz_version') bulkPay.value = 'official_qr'
+          else bulkPay.value = 'leduo_jsapi'
+        })
+      }
       return
     }
     if (t.id === 'submitBendMchBulk') {
@@ -2879,9 +2976,19 @@
         return
       }
       const org = document.getElementById('bmBulkOrg')
+      const entryType = ((document.getElementById('bmBulkEntryType') || {}).value || 'formal_mch')
+      const payMode = ((document.getElementById('bmBulkPayMode') || {}).value || 'leduo_jsapi')
+      const storeQrReady = !!(document.getElementById('bmBulkStoreQr') || {}).checked
+      if (entryType === 'biz_version' && (payMode === 'official_qr' || payMode === 'both') && !storeQrReady) {
+        setFormErr('商业版批次请勾选：已确认档口已张贴门店码')
+        return
+      }
       api('/api/admin/bend-merchants/bulk', 'POST', {
         organizationId: org ? Number(org.value) : 0,
         text: document.getElementById('bmBulk').value,
+        entryType,
+        payMode,
+        storeQrReady,
         confirmMerchantReady: true
       }).then((data) => {
         closeModal()

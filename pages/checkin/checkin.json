@@ -1,1 +1,7 @@
-{ "navigationBarTitleText": "每日签到" }
+{
+  "navigationBarTitleText": "连续签到",
+  "navigationBarBackgroundColor": "#F7E9E8",
+  "navigationBarTextStyle": "black",
+  "backgroundColor": "#F7E9E8",
+  "usingComponents": {}
+}
