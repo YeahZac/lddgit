@@ -213,7 +213,19 @@ h1{font-size:22px;font-weight:600}p{opacity:.9;line-height:1.6}.btn{display:inli
     return true
   }
   if (req.method === 'POST' && url === '/api/lottery/draw') {
-    const result = await content.draw(await readBody(req))
+    const body = await readBody(req)
+    let openid = String(body.openid || '').trim()
+    if (!openid) {
+      try {
+        const identity = await auth.resolveOpenid(req)
+        if (identity && identity.openid) openid = identity.openid
+      } catch (_) {}
+    }
+    const result = await content.draw({
+      clientId: body.clientId || body.client_id,
+      actionId: body.actionId || body.action_id,
+      openid
+    })
     if (!result.ok) send(res, 400, { code: 400, msg: result.msg || '抽奖失败' })
     else send(res, 200, { code: 0, data: result })
     return true

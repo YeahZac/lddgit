@@ -27,7 +27,7 @@
     home: '改完点右上角保存。',
     banners: '支持跳转本小程序、文章、网页或其它小程序。',
     articles: '轮播与入口可链到这里。',
-    materials: '兑换与抽奖共用货品。',
+    materials: '物料主数据（对齐全民优享商品库），可供兑换与抽奖选用。',
     mine: '「我的」页入口名与空状态。',
     blessings: '模板使用与分享次数记在本行。',
     moods: '心情页标签与颜色。',
@@ -35,7 +35,7 @@
     checkin: '连续签到领礼品：按天配置乐豆或实物，断签一天从第 1 天重算。',
     steps: '微信步数换乐豆档位。',
     goods: '乐豆限时兑换商品。',
-    lottery: '消耗、每日次数与奖品。',
+    lottery: '谢谢参与概率、真奖权重、选用物料；逻辑对齐全民优享。',
     draws: '已抽出的记录。',
     users: '点开一行可看备忘、心情与订单。',
     bendUsers: '维护合作公司资料与登录账号；公司名建议与短信报备一致。',
@@ -818,7 +818,22 @@
   }
   function renderLottery() {
     const lottery = doc.lottery
-    const rows = lottery.prizes.map((item, index) => `
+    const emptyRate = lottery.emptyRatePercent != null ? Number(lottery.emptyRatePercent) : 70
+    const winRate = Math.max(0, 100 - emptyRate)
+    const realWeights = (lottery.prizes || [])
+      .filter((p) => p.status !== 'off' && p.type !== 'empty' && Number(p.weight) > 0 && Number(p.stock) !== 0)
+      .reduce((s, p) => s + Math.max(0, Number(p.weight) || 0), 0)
+    const rows = lottery.prizes.map((item, index) => {
+      const w = Math.max(0, Number(item.weight) || 0)
+      const share =
+        item.type === 'empty'
+          ? `${emptyRate}%（空奖段）`
+          : item.status === 'off' || w <= 0 || Number(item.stock) === 0
+            ? '—'
+            : realWeights > 0
+              ? `真奖池约 ${((w / realWeights) * winRate).toFixed(1)}%`
+              : '—'
+      return `
       <tr>
         <td>${imgCell(item.image, `data-p="${index}"`)}</td>
         <td><input data-p="${index}" data-k="name" value="${field(item.name)}" /></td>
@@ -830,25 +845,28 @@
         <td><input data-p="${index}" data-k="value" type="number" value="${item.value}" /></td>
         <td><input data-p="${index}" data-k="goodsId" value="${field(item.goodsId||'')}" /></td>
         <td><input data-p="${index}" data-k="materialId" value="${field(item.materialId||'')}" placeholder="物料ID" />
-          <button class="ghost" type="button" data-pick-prize-material="${index}">选用</button></td>
-        <td><input data-p="${index}" data-k="weight" type="number" value="${item.weight}" /></td>
-        <td><input data-p="${index}" data-k="stock" type="number" value="${item.stock}" /></td>
+          <button class="ghost" type="button" data-pick-prize-material="${index}">选用物料</button></td>
+        <td><input data-p="${index}" data-k="weight" type="number" min="0" value="${item.weight}" title="真奖池相对概率权重" />
+          <div class="hint">${share}</div></td>
+        <td><input data-p="${index}" data-k="stock" type="number" value="${item.stock}" title="-1 不限" /></td>
         <td><select data-p="${index}" data-k="status"><option value="on" ${item.status!=='off'?'selected':''}>上架</option><option value="off" ${item.status==='off'?'selected':''}>下架</option></select></td>
         <td><button class="danger" type="button" data-del-p="${index}">删除</button></td>
-      </tr>`).join('')
+      </tr>`
+    }).join('')
     host().innerHTML = `<div class="grid-2">
         <div><label>每次消耗乐豆</label><input id="lotteryCost" type="number" value="${lottery.cost}" /></div>
         <div><label>每日次数</label><input id="lotteryLimit" type="number" value="${lottery.dailyLimit}" /></div>
         <div><label>标题</label><input id="lotteryTitle" value="${field(lottery.title)}" /></div>
-        <div><label>谢谢参与基础占比 %</label><input id="lotteryEmptyRate" type="number" value="${lottery.emptyRatePercent != null ? lottery.emptyRatePercent : 70}" /></div>
+        <div><label>谢谢参与概率 %（空奖段）</label><input id="lotteryEmptyRate" type="number" min="0" max="100" value="${emptyRate}" /></div>
         <div><label>日中奖人数峰顶</label><input id="lotteryWinUserCap" type="number" value="${lottery.dailyWinUserCap != null ? lottery.dailyWinUserCap : 200}" /></div>
         <div><label>每人每日真中奖上限</label><input id="lotteryUserWinCap" type="number" value="${lottery.maxWinsPerUserPerDay != null ? lottery.maxWinsPerUserPerDay : 3}" /></div>
         <div><label>软保底（连续未中次数）</label><input id="lotterySoftMiss" type="number" value="${lottery.softMiss != null ? lottery.softMiss : 20}" /></div>
+        <div><label>真奖池总占比</label><input class="field" value="${winRate}%" disabled /></div>
       </div>
       <label>对外规则文案（一行一条，留空用默认）</label>
       <textarea id="lotteryCustomRules" class="field" rows="4" placeholder="每次抽奖消耗 xx 乐豆">${field((lottery.customRules || []).join('\n'))}</textarea>
-      <p class="hint">控制逻辑对齐全民优享：先按「谢谢参与占比」再进真奖池权重；empty 奖权重可不填。对外文案勿写概率/峰顶等运营参数。</p>
-      <table><thead><tr><th>图片</th><th>名称</th><th>类型</th><th>面值</th><th>商品编号</th><th>物料</th><th>权重</th><th>库存</th><th>状态</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="hint">对齐全民优享：① 先掷「谢谢参与概率」；② 过峰顶/人均真中奖上限；③ 再按真奖「概率权重」抽。实物请「选用物料」，开奖会校验并扣减物料库存。对外文案勿写概率/峰顶。</p>
+      <table><thead><tr><th>图片</th><th>名称</th><th>类型</th><th>面值</th><th>商品编号</th><th>物料</th><th>概率权重</th><th>奖池库存</th><th>状态</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addPrize">加一个奖</button></div>`
   }
   async function renderDraws() {
@@ -1911,7 +1929,9 @@
           p.type = 'goods'
           p.name = name || p.name
           if (image) p.image = image
-          p.goodsId = p.goodsId || id
+          p.goodsId = id
+          if (stock > 0) p.stock = stock
+          if (!(Number(p.weight) > 0)) p.weight = 10
         }
       }
       closeModal()

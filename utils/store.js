@@ -759,11 +759,17 @@ function settleLottery(result) {
   if (!actionId || !prize) return { ok: false, message: '抽奖结果不完整' }
   if (!Array.isArray(data.lotteryApplied)) data.lotteryApplied = []
   if (data.lotteryApplied.indexOf(actionId) >= 0) return { ok: true, duplicate: true, message: '这次已经记过了' }
+  // 服务端已扣豆/发奖时，本地只同步余额与幂等标记，避免重复入账
+  const serverSettled = result.points != null
   const cost = Math.max(0, Number(result.cost) || 0)
-  if (data.points < cost) return { ok: false, message: '乐豆不够' }
-  if (cost) addLedger(data, '抽奖', -cost)
-  if (prize.type === 'points' && Number(prize.value) > 0) addLedger(data, `抽中${prize.name}`, Number(prize.value))
-  if (prize.type === 'goods') {
+  if (serverSettled) {
+    data.points = Number(result.points) || 0
+  } else {
+    if (data.points < cost) return { ok: false, message: '乐豆不够' }
+    if (cost) addLedger(data, '抽奖', -cost)
+    if (prize.type === 'points' && Number(prize.value) > 0) addLedger(data, `抽中${prize.name}`, Number(prize.value))
+  }
+  if (prize.type === 'goods' && !serverSettled) {
     const goods = catalog.findGoods(prize.goodsId)
     data.orders.unshift({
       id: uid('od'),

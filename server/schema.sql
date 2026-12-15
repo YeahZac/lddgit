@@ -121,6 +121,8 @@ CREATE TABLE IF NOT EXISTS ldd_lottery_draw (
   prize_type VARCHAR(32) NOT NULL,
   prize_value INT NOT NULL DEFAULT 0,
   goods_id VARCHAR(64) NOT NULL DEFAULT '',
+  material_id VARCHAR(64) NOT NULL DEFAULT '',
+  openid VARCHAR(64) NOT NULL DEFAULT '',
   created_at VARCHAR(40) NOT NULL,
   UNIQUE KEY uk_ldd_action (client_id, action_id),
   KEY idx_ldd_client (client_id, created_at)

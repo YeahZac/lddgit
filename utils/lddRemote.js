@@ -49,11 +49,25 @@ async function pull() {
 
 async function draw(clientId, actionId) {
   try {
-    const res = await remote.invoke('/api/lottery/draw', 'POST', { clientId, actionId })
-    if (!res.ok) return null
+    const openid = remote.getOpenid ? remote.getOpenid() : ''
+    const res = await remote.invoke('/api/lottery/draw', 'POST', {
+      clientId,
+      actionId,
+      openid: openid || undefined
+    })
+    if (res && res.ok === false) {
+      return { ok: false, msg: res.message || res.msg || '抽奖失败' }
+    }
+    if (!res || res.ok === false) {
+      return { ok: false, msg: (res && (res.message || res.msg)) || '抽奖失败' }
+    }
+    // invoke 成功时 res.ok 为 true，业务体在 res.data；失败接口也可能 HTTP 400
+    if (res.data && res.data.ok === false) {
+      return { ok: false, msg: res.data.msg || '抽奖失败' }
+    }
     return res.data || res
-  } catch (_) {
-    return null
+  } catch (err) {
+    return { ok: false, msg: (err && err.message) || '抽奖失败' }
   }
 }
 

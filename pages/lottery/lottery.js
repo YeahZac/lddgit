@@ -264,10 +264,11 @@ Page({
     this.startCruise()
 
     const actionId = `draw_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+    const drawClientId = data.openid || data.clientId
     let payload = null
     let failMsg = ''
     if (this.online) {
-      const remoteResult = await remote.draw(data.clientId, actionId)
+      const remoteResult = await remote.draw(drawClientId, actionId)
       if (remoteResult && remoteResult.ok === false) {
         failMsg = remoteResult.msg || '抽奖失败'
       } else if (remoteResult && remoteResult.prize) {
@@ -277,7 +278,8 @@ Page({
           prize: remoteResult.prize,
           todayLeft: remoteResult.todayLeft,
           todayUsed: remoteResult.todayUsed,
-          dailyLimit: remoteResult.dailyLimit
+          dailyLimit: remoteResult.dailyLimit,
+          points: remoteResult.points
         }
       } else {
         failMsg = '开奖失败，请稍后重试'

@@ -434,12 +434,24 @@ function emptyPrizeFallback(prizes) {
   return { id: 'empty', name: '谢谢参与', type: 'empty', value: 0, goodsId: '', weight: 0, stock: -1, status: 'on' }
 }
 
-/** 对齐全民优享：empty 占比 → 日/人真中奖上限 → 真奖池权重（empty 不进真奖池） */
+/** 对齐全民优享：empty 占比 → 日/人真中奖上限 → 真奖池权重（empty 不进真奖池；实物校验物料库存） */
 async function pickPrizeControlled(doc, client, dayStart, dayEnd) {
   const lottery = doc.lottery || {}
   const prizes = lottery.prizes || []
   const live = prizes.filter((item) => item.status === 'on' && item.stock !== 0)
-  const realPool = live.filter((item) => item.type !== 'empty' && item.weight > 0)
+  const materials = require('./materials')
+  const realCandidates = []
+  for (const item of live) {
+    if (item.type === 'empty' || !(item.weight > 0)) continue
+    if (item.type === 'goods') {
+      const mid = String(item.materialId || item.goodsId || '').trim()
+      if (mid) {
+        const ok = await materials.stockOk(mid)
+        if (!ok) continue
+      }
+    }
+    realCandidates.push(item)
+  }
   const emptyRate = Math.min(100, Math.max(0, Number(lottery.emptyRatePercent) || 70))
   const softMiss = Math.max(0, Number(lottery.softMiss) || 0)
 
@@ -455,7 +467,7 @@ async function pickPrizeControlled(doc, client, dayStart, dayEnd) {
       else break
     }
   }
-  const forceWin = softMiss > 0 && missStreak >= softMiss && realPool.length > 0
+  const forceWin = softMiss > 0 && missStreak >= softMiss && realCandidates.length > 0
 
   // 日中奖人数峰顶
   const dailyCap = Math.max(0, Number(lottery.dailyWinUserCap) || 0)
@@ -484,8 +496,8 @@ async function pickPrizeControlled(doc, client, dayStart, dayEnd) {
   }
 
   const rolledEmpty = !forceWin && Math.random() * 100 < emptyRate
-  if (rolledEmpty || !realPool.length) return emptyPrizeFallback(live)
-  return pickWeighted(realPool) || emptyPrizeFallback(live)
+  if (rolledEmpty || !realCandidates.length) return emptyPrizeFallback(live)
+  return pickWeighted(realCandidates) || emptyPrizeFallback(live)
 }
 
 function publicRuleLines(lottery) {
@@ -528,8 +540,9 @@ async function lotteryRules({ clientId } = {}) {
   }
 }
 
-async function draw({ clientId, actionId }) {
-  const client = String(clientId || '').trim()
+async function draw({ clientId, actionId, openid } = {}) {
+  const openidKey = String(openid || '').trim()
+  const client = String(openidKey || clientId || '').trim()
   const action = String(actionId || '').trim()
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(client)) return { ok: false, msg: '用户标识不正确' }
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(action)) return { ok: false, msg: '抽奖单号不正确' }
@@ -541,6 +554,28 @@ async function draw({ clientId, actionId }) {
   const doc = await readDoc()
   if (existRows && existRows[0]) {
     return { ok: true, duplicate: true, cost: doc.lottery.cost, prize: prizeView(existRows[0]) }
+  }
+  const cost = Math.max(0, Number(doc.lottery.cost) || 0)
+  // 服务端扣乐豆（对齐全民优享能量扣减）；无 users 行时仍允许 clientId 抽奖
+  let walletOpenid = openidKey
+  if (!walletOpenid) {
+    const [urows] = await query(`SELECT openid FROM users WHERE openid=? LIMIT 1`, [client])
+    if (urows && urows[0]) walletOpenid = client
+  }
+  if (walletOpenid && cost > 0) {
+    const [wrows] = await query(`SELECT points FROM users WHERE openid=? LIMIT 1`, [walletOpenid])
+    if (wrows && wrows[0]) {
+      if (Number(wrows[0].points) < cost) return { ok: false, msg: '乐豆不够' }
+      const [debited] = await query(
+        `UPDATE users SET points = points - ?, last_active_at=? WHERE openid=? AND points >= ?`,
+        [cost, Date.now(), walletOpenid, cost]
+      )
+      if (!debited || !debited.affectedRows) return { ok: false, msg: '乐豆不够' }
+      await query(
+        `INSERT INTO ledger (id, openid, title, delta, created_at) VALUES (?,?,?,?,?)`,
+        [`lg${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, walletOpenid, '抽奖', -cost, Date.now()]
+      )
+    }
   }
   const [start, end] = chinaDayRangeUtc(chinaDayKey())
   const [countRows] = await query(
@@ -555,15 +590,38 @@ async function draw({ clientId, actionId }) {
     const live = (doc.lottery.prizes || []).find((item) => item.id === prize.id)
     if (live && live.stock > 0) live.stock -= 1
   }
+  const materialId =
+    prize.type === 'goods' ? String(prize.materialId || prize.goodsId || '').trim() : ''
+  if (materialId) {
+    const materials = require('./materials')
+    const left = await materials.consumeStock(materialId, 1)
+    if (left < 0) {
+      // 物料已空：回落谢谢参与，并退回本次已扣乐豆
+      const empty = emptyPrizeFallback(doc.lottery.prizes || [])
+      Object.assign(prize, empty)
+    }
+  }
   await query(
     `UPDATE ldd_doc SET body_json=?, updated_at=? WHERE doc_key=?`,
     [JSON.stringify(doc), new Date().toISOString(), DOC_KEY]
   )
   try {
     await query(
-      `INSERT INTO ldd_lottery_draw (client_id, action_id, prize_id, prize_name, prize_type, prize_value, goods_id, created_at)
-       VALUES (?,?,?,?,?,?,?,?)`,
-      [client, action, prize.id, prize.name, prize.type, prize.value || 0, prize.goodsId || '', new Date().toISOString()]
+      `INSERT INTO ldd_lottery_draw
+         (client_id, action_id, prize_id, prize_name, prize_type, prize_value, goods_id, material_id, openid, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      [
+        client,
+        action,
+        prize.id,
+        prize.name,
+        prize.type,
+        prize.value || 0,
+        prize.goodsId || '',
+        prize.type === 'goods' ? materialId : '',
+        walletOpenid || '',
+        new Date().toISOString()
+      ]
     )
   } catch (err) {
     const [again] = await query(
@@ -573,6 +631,45 @@ async function draw({ clientId, actionId }) {
     if (again && again[0]) return { ok: true, duplicate: true, cost: doc.lottery.cost, prize: prizeView(again[0]) }
     throw err
   }
+  // 真中奖：乐豆入账 / 实物订单
+  if (walletOpenid && prize.type === 'points' && Number(prize.value) > 0) {
+    await query(`UPDATE users SET points = points + ?, last_active_at=? WHERE openid=?`, [
+      Number(prize.value),
+      Date.now(),
+      walletOpenid
+    ])
+    await query(`INSERT INTO ledger (id, openid, title, delta, created_at) VALUES (?,?,?,?,?)`, [
+      `lg${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      walletOpenid,
+      `抽中${prize.name}`,
+      Number(prize.value),
+      Date.now()
+    ])
+  }
+  if (walletOpenid && prize.type === 'goods') {
+    const orderId = `od${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+    const goods =
+      (doc.goods || []).find((g) => String(g.id) === String(prize.goodsId || materialId)) || null
+    await query(
+      `INSERT INTO orders (id, openid, goods_id, name, spec, cover, pay, off_points, address_json, status, created_at)
+       VALUES (?,?,?,?,?,?,0,0,?,'待发货',?)`,
+      [
+        orderId,
+        walletOpenid,
+        prize.goodsId || materialId || '',
+        prize.name,
+        (goods && goods.spec) || '抽奖获得',
+        (goods && goods.cover) || 'paper',
+        JSON.stringify({ awaitingAddress: true, from: 'lottery' }),
+        Date.now()
+      ]
+    )
+  }
+  let pointsLeft = null
+  if (walletOpenid) {
+    const [prows] = await query(`SELECT points FROM users WHERE openid=? LIMIT 1`, [walletOpenid])
+    if (prows && prows[0]) pointsLeft = Number(prows[0].points) || 0
+  }
   const todayLeft = Math.max(0, doc.lottery.dailyLimit - used - 1)
   return {
     ok: true,
@@ -581,12 +678,14 @@ async function draw({ clientId, actionId }) {
     todayUsed: used + 1,
     todayLeft,
     dailyLimit: doc.lottery.dailyLimit,
+    points: pointsLeft,
     prize: {
       id: prize.id,
       name: prize.name,
       type: prize.type,
       value: prize.value || 0,
       goodsId: prize.goodsId || '',
+      materialId: prize.type === 'goods' ? materialId : '',
       image: prize.image || ''
     }
   }

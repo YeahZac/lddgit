@@ -180,6 +180,31 @@ async function syncStockFromMaterial(materialId, leftCount) {
   ])
 }
 
+/** 抽奖/兑换：物料是否仍可发货（对齐全民优享 product.stock） */
+async function stockOk(materialId) {
+  const id = String(materialId || '').trim()
+  if (!id) return true
+  const rows = await q('SELECT stock, status FROM ldd_material WHERE id=? LIMIT 1', [id])
+  if (!rows[0]) return false
+  if (rows[0].status === 'off') return false
+  return Number(rows[0].stock) > 0
+}
+
+/** 扣减物料库存；成功返回剩余库存，失败返回 -1 */
+async function consumeStock(materialId, qty = 1) {
+  const id = String(materialId || '').trim()
+  const n = Math.max(1, Math.round(Number(qty) || 1))
+  if (!id) return 0
+  const result = await q(
+    "UPDATE ldd_material SET stock = stock - ?, updated_at=? WHERE id=? AND status!='off' AND stock >= ?",
+    [n, Date.now(), id, n]
+  )
+  const affected = Number(result && result.affectedRows) || 0
+  if (!affected) return -1
+  const rows = await q('SELECT stock FROM ldd_material WHERE id=? LIMIT 1', [id])
+  return Number(rows[0] && rows[0].stock) || 0
+}
+
 module.exports = {
   listMaterials,
   picker,
@@ -187,5 +212,7 @@ module.exports = {
   saveMaterial,
   removeMaterial,
   syncStockFromMaterial,
+  stockOk,
+  consumeStock,
   mapRow
 }
