@@ -15,6 +15,7 @@
     "pages/coupon/coupon",
     "pages/coupon-detail/coupon-detail",
     "pages/wx-coupon/wx-coupon",
+    "pages/stall-pay/stall-pay",
     "pages/auth-phone/auth-phone",
     "pages/privacy/privacy",
     "pages/checkin/checkin",

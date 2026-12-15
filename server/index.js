@@ -39,6 +39,10 @@ const routes = {
   'POST /api/wx-coupons/prepare': (openid, body) => wxCoupons.prepareClaim(openid, body),
   'POST /api/wx-coupons/confirm': (openid, body) => wxCoupons.confirmClaim(openid, body),
   'GET /api/wx-coupons/mine': (openid) => wxCoupons.myReceives(openid),
+  'POST /api/pay/jsapi': async (openid, body) => ({
+    code: 0,
+    data: await wxCoupons.prepareStallJsapiPay(openid, body)
+  }),
   'POST /api/steps/prepare': (openid, body) => logic.prepareStepsSession(openid, body),
   'POST /api/steps/sync': (openid, body, ctx) => logic.syncSteps(openid, body, ctx),
   'POST /api/steps/claim': (openid, body, ctx) => logic.claimSteps(openid, body, ctx)
@@ -151,6 +155,12 @@ async function handleConsole(req, res, url) {
   }
   if (req.method === 'GET' && url === '/api/public/wx-coupons') {
     send(res, 200, { code: 0, data: await wxCoupons.publicOfferList() })
+    return true
+  }
+  if (req.method === 'GET' && url.startsWith('/api/public/stall-pay')) {
+    const u = new URL(req.url, 'http://localhost')
+    const mchid = u.searchParams.get('mchid') || u.searchParams.get('m') || ''
+    send(res, 200, { code: 0, data: await wxCoupons.publicStallPayInfo(mchid) })
     return true
   }
   if (req.method === 'GET' && url === '/api/media') {
@@ -485,6 +495,14 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: await wxCoupons.removeMerchant(body.mchid || body.subMchid || body.sub_mchid, admin) })
     return true
   }
+  if (req.method === 'POST' && (url === '/api/admin/bend-merchants/pay-qrcode' || url === '/api/admin/wx-coupons/merchants/pay-qrcode')) {
+    const body = await readBody(req)
+    send(res, 200, {
+      code: 0,
+      data: await wxCoupons.makeMerchantPayQr(admin, body, requestOrigin(req))
+    })
+    return true
+  }
   if (req.method === 'POST' && url === '/api/admin/wx-coupons/reconcile') {
     send(res, 200, { code: 0, data: await wxCoupons.reconcile(await readBody(req, 4 * 1024 * 1024)) })
     return true
@@ -684,6 +702,16 @@ const server = http.createServer(async (req, res) => {
         code: 'FAIL',
         message: err.message || '处理失败'
       })
+    }
+    return
+  }
+  if (req.method === 'POST' && url === '/api/wxpay/pay-notify') {
+    try {
+      await readBody(req, 1024 * 1024)
+      send(res, 200, wxpay.acknowledgePayNotify())
+    } catch (err) {
+      console.error(err)
+      send(res, 500, { code: 'FAIL', message: err.message || '处理失败' })
     }
     return
   }

@@ -1,0 +1,28 @@
+<view class="page stall-pay">
+  <view class="card hero">
+    <text class="brand">乐多多收款</text>
+    <text class="stall">{{displayName || '档口收款'}}</text>
+    <text class="hint" wx:if="{{stallMchid}}">档口商户号 {{stallMchid}}</text>
+  </view>
+
+  <view class="card" wx:if="{{loadError}}">
+    <text class="warn">{{loadError}}</text>
+  </view>
+
+  <view class="card" wx:else>
+    <text class="label">应付金额（元）</text>
+    <input
+      class="amount"
+      type="digit"
+      placeholder="请输入金额"
+      value="{{amount}}"
+      bindinput="onAmountInput"
+      focus="{{focusAmount}}"
+    />
+    <text class="tip">{{hint || '向档口确认金额后输入；已领代金券满足门槛时支付自动抵扣。'}}</text>
+    <button class="pay-btn" loading="{{busy}}" disabled="{{busy || !canPay}}" bindtap="onPay">
+      微信支付
+    </button>
+    <text class="muted">钱进入市场收款账户 {{payMchid || ''}}</text>
+  </view>
+</view>

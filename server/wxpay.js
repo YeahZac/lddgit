@@ -1,6 +1,6 @@
 /**
- * 直连普通商户制券：发券插件 V2 签名、环境探测、营销核销通知解析。
- * 制券方 1118007658。市场经营户只是「可用商户」，不是子商户。资金由微信运营账户结算，本模块不碰资金。
+ * 直连普通商户：制券 + Native 扫码支付。
+ * 制券方/收款方默认 1118007658。市场经营户登记号只是代金券「可用商户」，不是子商户。
  */
 const crypto = require('crypto')
 const fs = require('fs')
@@ -345,8 +345,136 @@ async function queryBankTransferRecharge(outRechargeNo) {
   )
 }
 
+const PAY_NOTIFY_URL = env('WX_PAY_NOTIFY_URL') || 'https://ldd.linyio.com/api/wxpay/pay-notify'
+
+function appId() {
+  return env('WX_APPID') || env('WECHAT_APPID') || 'wx06a34299f6fe01e3'
+}
+
+function newOutTradeNo(prefix = 'LDN') {
+  const rand = crypto.randomBytes(3).toString('hex')
+  return `${prefix}${Date.now()}${rand}`.slice(0, 32)
+}
+
+function buildOrderBody({
+  description,
+  amountFen,
+  outTradeNo,
+  attach = '',
+  notifyUrl = PAY_NOTIFY_URL,
+  timeExpire,
+  openid
+}) {
+  const total = Math.round(Number(amountFen) || 0)
+  if (total < 1) {
+    const err = new Error('支付金额至少 0.01 元')
+    err.status = 400
+    throw err
+  }
+  const outNo = String(outTradeNo || newOutTradeNo()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32)
+  if (!outNo) {
+    const err = new Error('商户订单号无效')
+    err.status = 400
+    throw err
+  }
+  const body = {
+    appid: appId(),
+    mchid: makerMchId(),
+    description: String(description || '乐多多收款').slice(0, 127),
+    out_trade_no: outNo,
+    notify_url: String(notifyUrl || PAY_NOTIFY_URL).slice(0, 255),
+    amount: { total, currency: 'CNY' }
+  }
+  const att = String(attach || '').slice(0, 128)
+  if (att) body.attach = att
+  if (timeExpire) body.time_expire = String(timeExpire)
+  if (openid) body.payer = { openid: String(openid) }
+  return { body, outNo, total }
+}
+
+/**
+ * Native 下单：定额 code_url。菜市场不定额场景请用 JSAPI + 固定小程序码。
+ * @see https://pay.weixin.qq.com/doc/v3/merchant/4012791856
+ */
+async function createNativeOrder(opts = {}) {
+  const { body, outNo, total } = buildOrderBody(opts)
+  const result = await apiV3('POST', '/v3/pay/transactions/native', body)
+  return {
+    outTradeNo: outNo,
+    codeUrl: String(result.code_url || ''),
+    mchId: makerMchId(),
+    appId: body.appid,
+    amountFen: total,
+    notifyUrl: body.notify_url,
+    raw: result
+  }
+}
+
+/**
+ * 小程序 JSAPI 下单，返回调起支付参数。
+ * @see https://pay.weixin.qq.com/doc/v3/merchant/4012791897
+ */
+async function createJsapiOrder(opts = {}) {
+  const openid = String(opts.openid || '').trim()
+  if (!openid) {
+    const err = new Error('缺少用户 openid，请先登录小程序')
+    err.status = 401
+    throw err
+  }
+  const { body, outNo, total } = buildOrderBody({ ...opts, openid })
+  const result = await apiV3('POST', '/v3/pay/transactions/jsapi', body)
+  const prepayId = String(result.prepay_id || '')
+  if (!prepayId) {
+    const err = new Error('微信未返回 prepay_id，请确认已开通小程序支付')
+    err.status = 400
+    err.detail = result
+    throw err
+  }
+  const pay = buildJsapiPayParams(prepayId)
+  return {
+    outTradeNo: outNo,
+    prepayId,
+    mchId: makerMchId(),
+    appId: body.appid,
+    amountFen: total,
+    notifyUrl: body.notify_url,
+    payment: pay,
+    raw: result
+  }
+}
+
+/** 小程序 wx.requestPayment 所需签名（APIv3 RSA） */
+function buildJsapiPayParams(prepayId) {
+  const pem = privateKeyPem()
+  if (!pem) {
+    const err = new Error('缺少商户 API 私钥，无法签名支付参数')
+    err.status = 503
+    throw err
+  }
+  const appid = appId()
+  const timeStamp = String(Math.floor(Date.now() / 1000))
+  const nonceStr = crypto.randomBytes(16).toString('hex')
+  const pkg = `prepay_id=${prepayId}`
+  const message = `${appid}\n${timeStamp}\n${nonceStr}\n${pkg}\n`
+  const paySign = crypto.createSign('RSA-SHA256').update(message).sign(pem, 'base64')
+  return {
+    appId: appid,
+    timeStamp,
+    nonceStr,
+    package: pkg,
+    signType: 'RSA',
+    paySign
+  }
+}
+
+/** 支付结果通知：验签前先应答成功；业务侧可再查单。当前仅 ACK，避免微信重试。 */
+function acknowledgePayNotify() {
+  return { code: 'SUCCESS', message: '成功' }
+}
+
 module.exports = {
   MAKER_MCH_ID,
+  PAY_NOTIFY_URL,
   status,
   signSendCouponParams,
   sendCouponMerchant,
@@ -355,6 +483,12 @@ module.exports = {
   apiV3,
   applyBankTransferRecharge,
   queryBankTransferRecharge,
+  createNativeOrder,
+  createJsapiOrder,
+  buildJsapiPayParams,
+  acknowledgePayNotify,
+  newOutTradeNo,
+  appId,
   yuanToFen,
   fenToYuan,
   env

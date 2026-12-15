@@ -1238,6 +1238,7 @@
         <td>${field(item.contact)}<div class="hint">${field(item.phone)}</div></td>
         <td>${item.status === 'off' ? '停用' : '启用'}</td>
         <td>
+          <button class="ghost" type="button" data-mch-pay-qr="${field(item.subMchid)}">付款码</button>
           <button class="ghost" type="button" data-mch-edit="${field(item.subMchid)}">编辑</button>
           <button class="danger" type="button" data-mch-del="${field(item.subMchid)}">删除</button>
         </td>
@@ -1245,6 +1246,7 @@
     host().innerHTML = `
       <div class="panel" style="margin-bottom:12px">
         <div class="hint"><strong>核销商户说明：</strong>必须登记微信支付<strong>商户号</strong>（数字）。「经营收款码 / 经营账户」不能核销本系统代金券；「微信收款商业版」已暂停新增。请档口用微信搜「微信支付商家助手」或登录 pay.weixin.qq.com 开通正式商户号，再用该号下的商家静态收款码收款，并把商户号登记到本页。个人码无效；本后台不代开户。</div>
+        <div class="hint" style="margin-top:8px"><strong>付款码：</strong>生成<strong>固定小程序码</strong>，顾客用微信「扫一扫」打开收款页<strong>自行输入金额</strong>后 JSAPI 支付（适合菜市场不定额）。钱进市场/制券号；测券请把该号写入批次可用商户。</div>
       </div>
       <div class="tools">
         <button class="primary" type="button" id="openBendMch">登记核销商户</button>
@@ -2886,6 +2888,37 @@
         setFormErr('已创建 ' + ((data && data.saved) || 0) + ' 家')
         return renderBendMerchants()
       }).catch((e)=>{setFormErr(e.message)})
+      return
+    }
+    if (t.dataset.mchPayQr) {
+      const mchid = t.dataset.mchPayQr
+      const cur = bendMerchantCache.find((item) => item.subMchid === mchid) || {}
+      const btn = t
+      btn.disabled = true
+      api('/api/admin/bend-merchants/pay-qrcode', 'POST', { mchid })
+        .then((data) => {
+          btn.disabled = false
+          const img = data.qrPath
+            ? `<img class="thumb wide" style="width:240px;height:240px;background:#fff" src="${field(displayImage(data.qrPath))}" />`
+            : ''
+          const dl = data.qrPath
+            ? `<p style="margin-top:12px"><a class="primary" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#fff;text-decoration:none" href="${field(displayImage(data.qrPath))}" download="档口付款码-${field(data.registeredMchid)}.png" target="_blank" rel="noopener">下载二维码</a></p>`
+            : ''
+          openDrawer(`<div class="drawer"><header><h2>档口付款码</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+            <div class="body">
+              ${img}
+              ${dl}
+              <p><strong>${field(cur.name || data.merchantName)}</strong>　<span class="mono">${field(data.registeredMchid)}</span></p>
+              <p><strong>收款商户号</strong> <span class="mono">${field(data.payMchid)}</span>（市场/制券号）</p>
+              <p class="hint">页面 ${field(data.page)}　scene ${field(data.scene)}</p>
+              <p class="hint">${field(data.tip)}</p>
+              ${data.warning ? `<div class="err">${field(data.warning)}</div>` : ''}
+            </div></div>`)
+        })
+        .catch((e) => {
+          btn.disabled = false
+          setFormErr(e.message || '生成失败')
+        })
       return
     }
     if (t.dataset.mchDel) {

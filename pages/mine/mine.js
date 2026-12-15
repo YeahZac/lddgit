@@ -3,6 +3,7 @@ const catalog = require('../../utils/catalog')
 const remote = require('../../utils/lddRemote')
 const api = require('../../utils/remote')
 const authSession = require('../../utils/authSession')
+const scanPayUtil = require('../../utils/scanPay')
 
 Page({
   data: {
@@ -53,5 +54,13 @@ Page({
       if (!ok) return
     }
     wx.navigateTo({ url })
+  },
+
+  async scanPay() {
+    try {
+      await scanPayUtil.scanStallPay()
+    } catch (err) {
+      wx.showToast({ title: (err && err.message) || '扫码失败', icon: 'none' })
+    }
   }
 })

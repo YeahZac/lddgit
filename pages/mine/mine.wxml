@@ -16,6 +16,7 @@
     <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/orders/orders" bindtap="open"><text>{{orderCount}}</text><text>兑换单</text></view>
   </view>
   <view class="card menu">
+    <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="scanPay">扫码付款<text>扫档口收款码</text></view>
     <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/checkin/checkin" bindtap="open">{{copy.checkinTitle}}<text>去领取</text></view>
     <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/exchange/exchange" bindtap="open">{{copy.exchangeEntry}}<text>{{copy.exchangeMenu}}</text></view>
     <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/orders/orders" bindtap="open">兑换订单<text>{{orderCount}} 笔</text></view>

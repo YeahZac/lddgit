@@ -2403,7 +2403,113 @@ module.exports = {
   createStock,
   createStocks,
   activateActivity,
-  makeActivityQr
+  makeActivityQr,
+  makeMerchantPayQr,
+  publicStallPayInfo,
+  prepareStallJsapiPay
+}
+
+/**
+ * 后台生成「固定付款小程序码」：微信扫一扫 → 打开收款页填金额 → JSAPI 支付。
+ * 适合菜市场不定额；钱进市场/制券号（默认 1118007658）。
+ */
+async function makeMerchantPayQr(admin, body = {}, origin = '') {
+  const cos = require('./cos')
+  const wxcode = require('./wxcode')
+  const mchid = String(body.mchid || body.subMchid || body.sub_mchid || '').trim()
+  if (!/^\d{8,20}$/.test(mchid)) throw fail('缺少商户号')
+  await assertMerchantAccess(admin, mchid)
+  const rows = await q('SELECT * FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [mchid])
+  if (!rows[0]) throw fail('请先登记该核销商户', 404)
+  const merchant = mapMerchant(rows[0])
+  if (merchant.status === 'off') throw fail('该商户已停用，请先启用')
+
+  const payMchid = wxpay.status().mchId
+  const scene = `m=${mchid}`.slice(0, 32)
+  const page = 'pages/stall-pay/stall-pay'
+  let qrPath = ''
+  let warning = ''
+  try {
+    const buf = await wxcode.getWxaCodeUnlimited({ scene, page })
+    const put = await cos.putObject({
+      key: `qrcodes/stall_pay_${mchid}.png`,
+      buffer: buf,
+      mime: 'image/png',
+      originalName: `stall-pay-${mchid}.png`
+    })
+    qrPath = put.path
+  } catch (err) {
+    warning = (err && err.message) || '小程序码生成失败'
+  }
+
+  return {
+    registeredMchid: mchid,
+    payMchid,
+    merchantName: merchant.name,
+    stallName: merchant.stallName,
+    scene,
+    page,
+    path: `${page}?scene=${encodeURIComponent(scene)}`,
+    qrPath: qrPath ? cos.resolveDisplayUrl(qrPath, origin) : '',
+    warning,
+    scanMode: 'wechat_scan_miniprogram_jsapi',
+    tip:
+      '打印此码贴在档口：顾客用微信「扫一扫」打开乐多多收款页，自己输入金额后支付。' +
+      '钱进入市场收款商户号 ' +
+      payMchid +
+      '。测代金券请确认批次可用商户含该号。无需先打开小程序再扫；也不是 Native 一单一码。'
+  }
+}
+
+/** 小程序收款页：按登记商户号取展示信息（公开只读） */
+async function publicStallPayInfo(mchid) {
+  const id = String(mchid || '').trim()
+  if (!/^\d{8,20}$/.test(id)) throw fail('商户号无效')
+  const rows = await q('SELECT * FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [id])
+  if (!rows[0] || rows[0].status === 'off') throw fail('档口未登记或已停用', 404)
+  const merchant = mapMerchant(rows[0])
+  const pay = wxpay.status()
+  return {
+    stallMchid: merchant.subMchid,
+    name: merchant.name,
+    stallName: merchant.stallName,
+    payMchid: pay.mchId,
+    payReady: !!pay.apiReady,
+    hint: '请向档口确认金额后输入，支付成功款项进入市场收款账户；已领代金券且满足门槛时将自动抵扣。'
+  }
+}
+
+/** 小程序 JSAPI 下单：金额由用户填写，钱进市场制券商户号 */
+async function prepareStallJsapiPay(openid, body = {}) {
+  const stallMchid = String(body.stallMchid || body.mchid || body.subMchid || '').trim()
+  if (!/^\d{8,20}$/.test(stallMchid)) throw fail('缺少档口商户号')
+  const rows = await q('SELECT * FROM wx_coupon_merchant WHERE sub_mchid=? LIMIT 1', [stallMchid])
+  if (!rows[0] || rows[0].status === 'off') throw fail('档口未登记或已停用', 404)
+  const merchant = mapMerchant(rows[0])
+  const amountYuan = Number(body.amountYuan != null ? body.amountYuan : body.amount)
+  if (!Number.isFinite(amountYuan) || amountYuan < 0.01) throw fail('请输入支付金额，至少 0.01 元')
+  if (amountYuan > 5000) throw fail('单笔金额请不超过 5000 元')
+  const amountFen = wxpay.yuanToFen(amountYuan)
+  const label = merchant.stallName
+    ? `${merchant.name}-${merchant.stallName}`
+    : merchant.name || '乐多多收款'
+  const order = await wxpay.createJsapiOrder({
+    openid: String(openid || '').trim(),
+    description: `档口收款 ${label}`.slice(0, 127),
+    amountFen,
+    attach: `stall=${stallMchid}`.slice(0, 128)
+  })
+  return {
+    stallMchid,
+    payMchid: order.mchId,
+    merchantName: merchant.name,
+    stallName: merchant.stallName,
+    amountYuan: amountFen / 100,
+    amountFen,
+    outTradeNo: order.outTradeNo,
+    payment: order.payment,
+    tip: '调起微信支付后，已领且满足门槛的代金券会自动抵扣'
+  }
 }
 
 /**

@@ -1,0 +1,93 @@
+.stall-pay {
+  min-height: 100vh;
+  padding: 24rpx 0 48rpx;
+  box-sizing: border-box;
+  background: #f4f5f7;
+}
+
+.card {
+  margin: 16rpx 24rpx 0;
+  padding: 28rpx;
+  background: #fff;
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.hero {
+  background: linear-gradient(135deg, #ff6b4a 0%, #e23b32 100%);
+  color: #fff;
+}
+
+.brand {
+  display: block;
+  font-size: 26rpx;
+  opacity: 0.9;
+}
+
+.stall {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 40rpx;
+  font-weight: 600;
+}
+
+.hint {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  opacity: 0.85;
+}
+
+.label {
+  display: block;
+  font-size: 28rpx;
+  color: #333;
+  margin-bottom: 12rpx;
+}
+
+.amount {
+  height: 96rpx;
+  padding: 0 24rpx;
+  border-radius: 16rpx;
+  background: #f7f8fa;
+  font-size: 48rpx;
+  font-weight: 600;
+  color: #111;
+}
+
+.tip {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: #888;
+  line-height: 1.5;
+}
+
+.pay-btn {
+  margin-top: 32rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 44rpx;
+  background: #07c160;
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.pay-btn[disabled] {
+  opacity: 0.5;
+}
+
+.muted {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: #999;
+  word-break: break-all;
+}
+
+.warn {
+  color: #c0392b;
+  font-size: 28rpx;
+  line-height: 1.5;
+}

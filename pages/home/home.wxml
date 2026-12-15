@@ -18,6 +18,11 @@
       <text class="entry-name">今日券</text>
       <text class="entry-desc">{{wxCouponCount ? ('可领 ' + wxCouponCount + ' 张') : '扫码结账抵现'}}</text>
     </view>
+    <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" bindtap="scanPay">
+      <image class="entry-img" src="/assets/home/icon-coupon.png" mode="aspectFit" />
+      <text class="entry-name">扫码付</text>
+      <text class="entry-desc">扫档口收款码</text>
+    </view>
     <view class="entry tap" hover-class="tap-hover" hover-stay-time="80" data-url="/pages/checkin/checkin" bindtap="open">
       <image class="entry-img" src="/assets/home/icon-checkin.png" mode="aspectFit" />
       <text class="entry-name">{{copy.checkinEntry}}</text>
