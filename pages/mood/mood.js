@@ -29,10 +29,10 @@ Page({
     const posts = store.read().posts
       .filter((item) => mood === 'all' || item.mood === mood)
       .map((item) => {
-        const nick = String(item.nickName || '乐')
+        const avatar = String(item.avatar || '').trim()
         return Object.assign({}, item, {
           timeText: formatTime(item.time),
-          nickLetter: nick.slice(0, 1) || '乐'
+          avatarUrl: avatar || '/assets/ui/avatar-default.png'
         })
       })
     this.setData({ posts })

@@ -1,14 +1,13 @@
 <view class="page">
   <view class="head tap" hover-class="tap-card-hover" hover-stay-time="80" data-url="/pages/profile/profile" bindtap="open">
     <view class="avatar">
-      <image wx:if="{{profile.avatar}}" src="{{profile.avatar}}" mode="aspectFill" />
-      <text wx:else>{{avatarLetter}}</text>
+      <image src="{{avatarUrl}}" mode="aspectFill" />
     </view>
     <view class="who">
       <text class="name">{{profile.nickName || '乐多多用户'}}</text>
-      <text class="sign">{{profile.phone ? ('手机 ' + profile.phone) : (profile.signature || '完善头像、昵称与手机号')}}</text>
+      <text class="sign">{{profile.signature || (phoneAuthed ? '已登录' : '点击完善头像与昵称')}}</text>
     </view>
-    <text class="edit">{{profile.phone ? '编辑' : '去完善'}}</text>
+    <text class="edit">编辑</text>
   </view>
   <view class="stats">
     <view class="tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/ledger/ledger" bindtap="open"><text>{{points}}</text><text>{{copy.pointsName}}</text></view>

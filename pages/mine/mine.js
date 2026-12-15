@@ -5,6 +5,8 @@ const api = require('../../utils/remote')
 const authSession = require('../../utils/authSession')
 const scanPayUtil = require('../../utils/scanPay')
 
+const DEFAULT_AVATAR = '/assets/ui/avatar-default.png'
+
 Page({
   data: {
     profile: {},
@@ -16,7 +18,7 @@ Page({
     copy: catalog.homeCopy(),
     loggedIn: false,
     phoneAuthed: false,
-    avatarLetter: '乐'
+    avatarUrl: DEFAULT_AVATAR
   },
 
   async onShow() {
@@ -29,11 +31,11 @@ Page({
     const data = store.read()
     const copy = catalog.homeCopy()
     const profile = data.profile || {}
-    const nick = String(profile.nickName || '乐多多用户')
+    const avatar = String(profile.avatar || '').trim()
     this.setData({
       copy,
       profile,
-      avatarLetter: nick.slice(0, 1) || '乐',
+      avatarUrl: avatar || DEFAULT_AVATAR,
       points: data.points,
       couponCount: (data.coupons || []).filter((item) => !item.used).length,
       orderCount: (data.orders || []).length,

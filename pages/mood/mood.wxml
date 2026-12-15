@@ -20,8 +20,7 @@
     </view>
     <view class="side">
       <view class="avatar">
-        <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="aspectFill" />
-        <text wx:else>{{item.nickLetter}}</text>
+        <image src="{{item.avatarUrl}}" mode="aspectFill" />
       </view>
       <text class="nick">{{item.nickName}}</text>
       <view class="like tap {{item.liked ? 'on' : ''}}" hover-class="tap-hover" hover-stay-time="80" data-id="{{item.id}}" catchtap="like">{{item.likes}}</view>

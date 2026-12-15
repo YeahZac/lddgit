@@ -2,8 +2,7 @@
   <view class="card center">
     <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
       <view class="avatar">
-        <image wx:if="{{avatar}}" src="{{avatar}}" mode="aspectFill" />
-        <text wx:else>头像</text>
+        <image src="{{avatarUrl}}" mode="aspectFill" />
       </view>
     </button>
     <text class="muted">点头像更换（微信头像或相册）</text>
@@ -15,10 +14,10 @@
     </view>
     <text class="label">一句话</text>
     <view class="field"><input data-key="signature" value="{{signature}}" bindinput="onInput" /></view>
-    <text class="label">手机号</text>
+    <text class="label">登录状态</text>
     <view class="phone-row">
       <view class="field flex1">
-        <input value="{{phone}}" disabled placeholder="一键授权后自动填写" />
+        <input value="{{phoneBound ? '已绑定（不展示号码）' : '未绑定'}}" disabled />
       </view>
       <button
         id="profile-phone-btn"
@@ -27,10 +26,10 @@
         bindgetphonenumber="onGetPhoneNumber"
         phone-number-no-quota-toast="{{true}}"
       >
-        {{phone ? '换绑' : '一键授权'}}
+        {{phoneBound ? '重新授权' : '一键授权'}}
       </button>
     </view>
-    <text class="hint">默认昵称「乐多多用户」，可随时修改；手机号用于兑换收货与账号识别。</text>
+    <text class="hint">只展示头像与昵称；手机号仅用于登录识别，不会在界面显示。</text>
   </view>
   <view class="pad"><view class="btn btn-red tap" hover-class="tap-hover" hover-stay-time="80" bindtap="save">保存</view></view>
   <view class="pad logout-pad">

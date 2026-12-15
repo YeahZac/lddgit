@@ -3,8 +3,19 @@ const media = require('../../utils/media')
 const remote = require('../../utils/remote')
 const authSession = require('../../utils/authSession')
 
+const DEFAULT_AVATAR = '/assets/ui/avatar-default.png'
+
 Page({
-  data: { nickName: '乐多多用户', signature: '', phone: '', avatar: '', saving: false, ready: false },
+  data: {
+    nickName: '乐多多用户',
+    signature: '',
+    phone: '',
+    phoneBound: false,
+    avatar: '',
+    avatarUrl: DEFAULT_AVATAR,
+    saving: false,
+    ready: false
+  },
 
   async onShow() {
     const ok = await authSession.guardPage(this, {
@@ -17,12 +28,16 @@ Page({
     }
     await store.ready()
     const profile = store.read().profile || {}
+    const avatar = String(profile.avatar || '').trim()
+    const phone = String(profile.phone || '').trim()
     this.setData({
       ready: true,
       nickName: profile.nickName || '乐多多用户',
       signature: profile.signature || '',
-      phone: profile.phone || '',
-      avatar: profile.avatar || ''
+      phone,
+      phoneBound: !!(authSession.isPhoneAuthed() || /^1\d{10}$/.test(phone)),
+      avatar,
+      avatarUrl: avatar || DEFAULT_AVATAR
     })
   },
 
@@ -36,7 +51,7 @@ Page({
     wx.showLoading({ title: '上传中', mask: true })
     try {
       const avatar = await media.uploadLocalPath(temp, 'avatars')
-      this.setData({ avatar })
+      this.setData({ avatar, avatarUrl: avatar || DEFAULT_AVATAR })
     } catch (err) {
       wx.showToast({ title: (err && err.message) || '头像上传失败', icon: 'none' })
     } finally {
@@ -69,10 +84,11 @@ Page({
       await remote.ensureLogin(false)
       const res = await remote.bindPhone(code)
       if (!res.ok) throw new Error(res.message || '绑定失败')
-      this.setData({ phone: res.phone || '' })
+      // 号码仅后台保存，前端不展示明文
+      this.setData({ phone: res.phone || this.data.phone || '', phoneBound: true })
       authSession.syncFromProfile({ phone: res.phone, hasPhone: true })
       await store.ready()
-      wx.showToast({ title: '手机号已绑定', icon: 'none' })
+      wx.showToast({ title: '已绑定', icon: 'none' })
     } catch (err) {
       wx.showToast({ title: (err && err.message) || '绑定失败', icon: 'none' })
     } finally {
