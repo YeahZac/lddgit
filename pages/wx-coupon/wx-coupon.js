@@ -71,6 +71,8 @@ Page({
     outRequestNo: '',
     closedReason: '',
     mine: [],
+    mineClaimed: [],
+    mineClosed: [],
     busy: false,
     loggedIn: false,
     needLogin: false,
@@ -250,13 +252,21 @@ Page({
 
       const offer = take(await remote.invoke('/api/wx-coupons/today', 'GET'))
       let mine = []
+      let mineClaimed = []
+      let mineClosed = []
       try {
         const mineBody = take(await remote.invoke('/api/wx-coupons/mine', 'GET'))
-        mine = (mineBody.list || []).map((item) =>
-          Object.assign({}, item, {
+        mine = (mineBody.list || []).map((item) => {
+          const status = item.status || item.useStatus || 'claimed'
+          const statusText =
+            item.statusText ||
+            (status === 'used' ? '已使用' : status === 'expired' ? '已过期' : '已领取')
+          return Object.assign({}, item, {
+            status,
+            statusText,
             receiveText: item.receiveText || formatReceiveTime(item.receiveTime) || ''
           })
-        )
+        })
       } catch (_) {}
 
       const activityId = this._activityId || ''
@@ -266,6 +276,13 @@ Page({
         focusTier = tiers.find((t) => t.id === activityId) || null
         if (focusTier) tiers = [focusTier]
       }
+      // 从单张券入口进入时，已领列表只展示该批次，避免与上方票券数量观感不一致
+      const focusStock = focusTier && focusTier.stockId ? String(focusTier.stockId) : ''
+      const mineScoped = focusStock
+        ? mine.filter((item) => String(item.stockId || '') === focusStock)
+        : mine
+      mineClaimed = mineScoped.filter((item) => item.status === 'claimed')
+      mineClosed = mineScoped.filter((item) => item.status === 'used' || item.status === 'expired')
 
       const drawable = tiers.filter((t) => t.canDraw)
       const closedReason =
@@ -296,7 +313,9 @@ Page({
         pickedId: '',
         outRequestNo: '',
         closedReason,
-        mine,
+        mine: mineScoped,
+        mineClaimed,
+        mineClosed,
         claimStep: 'idle',
         activityId
       })
@@ -493,7 +512,7 @@ Page({
       const updated = conf && (conf.updated != null ? conf.updated : conf.data && conf.data.updated)
       if (updated != null) serverOk = Number(updated) > 0 || pluginOk
     } catch (err) {
-      serverMsg = (err && err.message) || '领取确认失败，请稍后在「我领到的」中查看'
+      serverMsg = (err && err.message) || '领取确认失败，请稍后在下方已领取列表中查看'
     }
     const ok = pluginOk && (serverOk || !serverMsg)
     if (ok) {

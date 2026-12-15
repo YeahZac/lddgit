@@ -92,15 +92,27 @@
       <view class="claim-btn ghost" bindtap="reload">刷新试试</view>
     </view>
 
-    <view class="card" wx:if="{{mine.length}}">
-      <text class="h1">我领到的</text>
-      <view class="mine-row" wx:for="{{mine}}" wx:key="id">
-        <view>
-          <text class="mine-name">{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
-          <text class="muted" style="display:block;margin-top:4rpx">{{item.redeemTip || ('满 ' + item.thresholdYuan + ' 元自动抵扣')}}</text>
+    <view class="card mine-card" wx:if="{{mineClaimed.length || mineClosed.length}}">
+      <block wx:if="{{mineClaimed.length}}">
+        <view class="mine-sec-title">已领取</view>
+        <view class="mine-row" wx:for="{{mineClaimed}}" wx:key="id">
+          <view class="mine-main">
+            <text class="mine-name">{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
+            <text class="muted mine-sub">{{item.redeemTip || ('满 ' + item.thresholdYuan + ' 元自动抵扣')}}</text>
+          </view>
+          <text class="mine-status claimed">已领取</text>
         </view>
-        <text class="muted mine-time" wx:if="{{item.receiveText}}">{{item.receiveText}}</text>
-      </view>
+      </block>
+      <block wx:if="{{mineClosed.length}}">
+        <view class="mine-sec-title {{mineClaimed.length ? 'mine-sec-gap' : ''}}">已使用 / 已过期</view>
+        <view class="mine-row mine-row-dim" wx:for="{{mineClosed}}" wx:key="id">
+          <view class="mine-main">
+            <text class="mine-name">{{item.name || '代金券'}} · {{item.faceYuan}}元</text>
+            <text class="muted mine-sub">{{item.receiveText || ''}}</text>
+          </view>
+          <text class="mine-status {{item.status === 'used' ? 'used' : 'expired'}}">{{item.statusText || (item.status === 'used' ? '已使用' : '已过期')}}</text>
+        </view>
+      </block>
     </view>
 
     <view class="card how">

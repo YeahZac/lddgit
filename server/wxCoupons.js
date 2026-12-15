@@ -998,7 +998,10 @@ async function publicOfferList() {
   }
 }
 
-/** 小程序领券页：优先本公司批次；无归属公司时展示全部在运营现金券（领取时按活动绑定） */
+/**
+ * 小程序领券页可领列表：与首页 /api/public/wx-coupons 同一批活动（启用 + 微信运营态、未整批过期）。
+ * 登录后额外叠加每人限领 / 熔断，导致 canDraw 差异，但条数应对齐首页与后台启用中批次。
+ */
 async function todayOffer(openid) {
   const pay = wxpay.status()
   const organizationId = await userOrganizationId(openid)
@@ -1006,13 +1009,10 @@ async function todayOffer(openid) {
     const st = String(item.wxStatus || '').toLowerCase()
     return st === 'running' || st === 'paused' || st === 'stoped' || st === 'stopped'
   }
-  let acts = (await listActivities({ status: 'on', organizationId: organizationId || undefined })).list.filter(
-    aliveWx
+  // 与 publicOfferList 一致：不按用户公司收窄，避免首页数量 ≠ 详情数量
+  const acts = (await listActivities({ status: 'on' })).list.filter(
+    (item) => aliveWx(item) && item.window !== 'ended'
   )
-  // 无公司归属时仍展示全部运营中批次，便于首页/今日券统一入口
-  if (!organizationId || !acts.length) {
-    acts = (await listActivities({ status: 'on' })).list.filter(aliveWx)
-  }
   const now = Date.now()
   const fuseLines = acts.map((a) => a.budgetFuseCent).filter((n) => n > 0)
   const fuse = fuseLines.length ? Math.min(...fuseLines) : 0
@@ -1028,8 +1028,6 @@ async function todayOffer(openid) {
     const claimNotStarted = act.claimWindow === 'not_started'
     const claimEnded = act.claimWindow === 'ended'
     const useEnded = act.useWindow === 'ended'
-    // 支付可用已结束超过 2 天不再占领券页
-    if (useEnded && useEnd > 0 && now - useEnd > 2 * 24 * 60 * 60 * 1000) continue
     const got = openid ? await userReceivedStock(openid, act.stockId) : 0
     const perUser = Math.max(1, Number(act.perUserLimit) || 1)
     const hitLimit = got >= perUser
@@ -1057,6 +1055,7 @@ async function todayOffer(openid) {
       displayTitle: act.displayTitle || act.name,
       displayHint: act.displayHint,
       probabilityWeight: 100,
+      claimedByMe: got,
       claimedToday: got,
       claimedTotal,
       maxCoupons: Number(act.maxCoupons) || 0,
@@ -1090,6 +1089,7 @@ async function todayOffer(openid) {
     fuseYuan: fuse / 100,
     open: drawable.length > 0,
     tiers,
+    count: tiers.length,
     organizationId: organizationId || 0,
     ymd: todayYmd()
   }
@@ -1346,23 +1346,109 @@ async function confirmClaim(openid, body = {}) {
 }
 
 async function myReceives(openid) {
+  const now = Date.now()
   const rows = await q(
-    `SELECT r.*, a.name AS activity_name, a.display_title, a.threshold, a.stall_mchids
+    `SELECT r.*, a.name AS activity_name, a.display_title, a.threshold, a.stall_mchids,
+            a.available_end_time AS activity_end_time
      FROM wx_coupon_receive r
      LEFT JOIN wx_coupon_activity a ON a.id=r.activity_id
      WHERE r.openid=? AND r.send_result='SUCCESS'
-     ORDER BY r.receive_time DESC LIMIT 50`,
+     ORDER BY r.receive_time DESC LIMIT 80`,
     [openid]
   )
-  // 同一批次只展示最近一次成功领取，避免历史重复记录刷屏
-  const seenStock = new Set()
-  const deduped = []
+  // activity_id 缺失时按 stock 补活动截止时间
+  const needStock = [
+    ...new Set(
+      rows
+        .filter((r) => !(Number(r.activity_end_time) || Number(r.expire_time)) && r.stock_id)
+        .map((r) => String(r.stock_id))
+    )
+  ]
+  const endByStock = {}
+  const nameByStock = {}
+  const thByStock = {}
+  if (needStock.length) {
+    const ph = needStock.map(() => '?').join(',')
+    try {
+      const acts = await q(
+        `SELECT stock_id, name, display_title, threshold, available_end_time
+         FROM wx_coupon_activity WHERE stock_id IN (${ph}) ORDER BY updated_at DESC`,
+        needStock
+      )
+      for (const act of acts) {
+        const sid = String(act.stock_id || '')
+        if (!sid || endByStock[sid] != null) continue
+        endByStock[sid] = Number(act.available_end_time) || 0
+        nameByStock[sid] = act.display_title || act.name || ''
+        thByStock[sid] = Number(act.threshold) || 0
+      }
+    } catch (_) {}
+  }
+
+  // 若核销表有记录但 receive.use_status 未写上，补成已使用
+  const couponIds = rows.map((r) => String(r.coupon_id || '').trim()).filter(Boolean)
+  const usedSet = new Set()
+  if (couponIds.length) {
+    const ph = couponIds.map(() => '?').join(',')
+    try {
+      const redeemed = await q(
+        `SELECT DISTINCT coupon_id FROM wx_coupon_redeem WHERE coupon_id IN (${ph})`,
+        couponIds
+      )
+      for (const item of redeemed) {
+        if (item && item.coupon_id) usedSet.add(String(item.coupon_id))
+      }
+    } catch (_) {}
+  }
+
+  const list = []
   for (const row of rows) {
     const sid = String(row.stock_id || '')
-    if (sid && seenStock.has(sid)) continue
-    if (sid) seenStock.add(sid)
-    deduped.push(row)
+    const couponId = String(row.coupon_id || '').trim()
+    const expireTime =
+      Number(row.expire_time) || Number(row.activity_end_time) || Number(endByStock[sid]) || 0
+    const rawUse = String(row.use_status || '').toLowerCase()
+    let status = 'claimed'
+    let statusText = '已领取'
+    if (rawUse === 'used' || (couponId && usedSet.has(couponId))) {
+      status = 'used'
+      statusText = '已使用'
+    } else if (rawUse === 'expired' || (expireTime > 0 && now > expireTime)) {
+      status = 'expired'
+      statusText = '已过期'
+      if (rawUse !== 'expired' && rawUse !== 'used') {
+        try {
+          await q(`UPDATE wx_coupon_receive SET use_status='expired' WHERE id=? AND IFNULL(use_status,'')=''`, [
+            row.id
+          ])
+        } catch (_) {}
+      }
+    }
+    const thresholdYuan = (Number(row.threshold) || Number(thByStock[sid]) || 0) / 100
+    list.push({
+      id: row.id,
+      activityId: row.activity_id || '',
+      couponId,
+      stockId: row.stock_id,
+      faceYuan: (Number(row.face_amount) || 0) / 100,
+      thresholdYuan,
+      name: row.display_title || row.activity_name || nameByStock[sid] || '',
+      receiveTime: Number(row.receive_time) || 0,
+      receiveText: formatShanghaiTime(row.receive_time),
+      effectiveTime: Number(row.effective_time) || 0,
+      expireTime,
+      expireText: formatShanghaiTime(expireTime),
+      scene: row.scene || '',
+      useStatus: status,
+      status,
+      statusText,
+      redeemTip: `满 ${thresholdYuan} 元，扫档口商家收款码自动抵扣`
+    })
   }
+
+  const claimed = list.filter((item) => item.status === 'claimed')
+  const used = list.filter((item) => item.status === 'used')
+  const expired = list.filter((item) => item.status === 'expired')
   return {
     // 官方：商户不能主动核销；付款码被扫时系统自动选最优券抵扣
     redeemGuide: {
@@ -1374,20 +1460,14 @@ async function myReceives(openid) {
         '须用领券的同一微信账号付款；每笔仅用 1 张'
       ]
     },
-    list: deduped.map((row) => ({
-      id: row.id,
-      couponId: row.coupon_id,
-      stockId: row.stock_id,
-      faceYuan: (Number(row.face_amount) || 0) / 100,
-      thresholdYuan: (Number(row.threshold) || 0) / 100,
-      name: row.display_title || row.activity_name || '',
-      receiveTime: Number(row.receive_time) || 0,
-      receiveText: formatShanghaiTime(row.receive_time),
-      effectiveTime: Number(row.effective_time) || 0,
-      expireTime: Number(row.expire_time) || 0,
-      scene: row.scene || '',
-      redeemTip: `满 ${(Number(row.threshold) || 0) / 100} 元，扫档口商家收款码自动抵扣`
-    }))
+    list,
+    claimed,
+    used,
+    expired,
+    count: list.length,
+    claimedCount: claimed.length,
+    usedCount: used.length,
+    expiredCount: expired.length
   }
 }
 
