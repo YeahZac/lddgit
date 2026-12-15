@@ -3292,18 +3292,18 @@
     if (t.dataset.mchPayQr) {
       const mchid = t.dataset.mchPayQr
       const cur = bendMerchantCache.find((item) => item.subMchid === mchid) || {}
-      openModal(`<div class="modal"><header><h2>生成档口付款码</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+      openModal(`<div class="modal"><header><h2>生成档口付款方码</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
-          <p class="hint">商户 ${field(cur.name)} / ${field(mchid)}。未正式发布时请选<strong>体验版</strong>或<strong>开发版</strong>；扫码微信号须在微信公众平台「成员管理」对应名单中。</p>
-          <label>小程序码版本</label>
+          <p class="hint">商户 ${field(cur.name)} / ${field(mchid)}。<strong>生成的是方形收款码</strong>（标准 QR + 店名/经营标），不是圆形小程序码。未正式发布请选体验版/开发版；扫码微信号须在成员名单中。</p>
+          <label>打开小程序版本</label>
           <select id="mchPayEnv" class="field">
             <option value="trial" selected>体验版（测试推荐）</option>
             <option value="develop">开发版</option>
             <option value="release">正式版（已发布后）</option>
           </select>
         </div>
-        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitMchPayQr" data-mchid="${field(mchid)}">生成并下载</button></footer></div>`)
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitMchPayQr" data-mchid="${field(mchid)}">生成方码海报</button></footer></div>`)
       return
     }
     if (t.id === 'submitMchPayQr') {
@@ -3322,13 +3322,14 @@
           const dl = data.qrPath
             ? `<p style="margin-top:12px;text-align:center"><a class="primary" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#fff;text-decoration:none" href="${field(displayImage(data.qrPath))}" download="档口付款码-${field(data.storeName || data.registeredMchid)}-${field(data.envVersion)}.png" target="_blank" rel="noopener">下载收款海报</a></p>`
             : ''
-          openDrawer(`<div class="drawer"><header><h2>档口收款海报（${field(data.envLabel || data.envVersion)}）</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+          openDrawer(`<div class="drawer"><header><h2>档口方码收款海报（${field(data.envLabel || data.envVersion)}）</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
             <div class="body">
-              ${img}
+              ${img || '<p class="err">海报未生成，请看下方警告</p>'}
               ${dl}
               <p><strong>店名</strong> ${field(data.storeName || data.merchantName)}　<span class="mono">${field(data.registeredMchid)}</span></p>
               <p><strong>收款商户号</strong> <span class="mono">${field(data.payMchid)}</span>（市场/制券号）</p>
-              <p class="hint">版本 ${field(data.envLabel)}　页面 ${field(data.page)}　scene ${field(data.scene)}</p>
+              <p class="hint">码制：方码（标准 QR）　版本 ${field(data.envLabel)}　页面 ${field(data.page)}</p>
+              ${data.scanUrl ? `<p class="hint" style="word-break:break-all">扫码链接 ${field(data.scanUrl)}</p>` : ''}
               <p class="hint">${field(data.tip)}</p>
               ${data.warning ? `<div class="err">${field(data.warning)}</div>` : ''}
             </div></div>`)

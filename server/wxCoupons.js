@@ -2545,8 +2545,9 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     }
     const codeBuf = await wxpayPoster.makeSquarePayQr(scanUrl, logoBuf)
     const posterBuf = await wxpayPoster.composeWxpayPoster(codeBuf, storeName, logoBuf)
+    const stamp = Date.now().toString(36)
     const put = await cos.putObject({
-      key: `qrcodes/stall_pay_poster_${mchid}_${envVersion}.png`,
+      key: `qrcodes/stall_pay_poster_${mchid}_${envVersion}_${stamp}.png`,
       buffer: posterBuf,
       mime: 'image/png',
       originalName: `stall-pay-poster-${mchid}-${envVersion}.png`
@@ -2573,10 +2574,8 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     warning,
     scanMode: 'wechat_scan_square_qr_urllink',
     tip:
-      `已生成方形收款海报，店名为「${storeName}」，中心为商户 LOGO（未上传则用默认灰图）。当前为小程序${envLabel}。` +
-      '钱进市场收款商户号 ' +
-      payMchid +
-      '。'
+      `已生成【方码】收款海报（标准 QR，非圆形小程序码），店名「${storeName}」，码心为商户 LOGO。` +
+      `扫码打开小程序${envLabel}付款页。钱进市场收款商户号 ${payMchid}。`
   }
 }
 
