@@ -2427,15 +2427,20 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
   const payMchid = wxpay.status().mchId
   const scene = `m=${mchid}`.slice(0, 32)
   const page = 'pages/stall-pay/stall-pay'
+  const rawEnv = String(body.envVersion || body.env_version || process.env.WX_QR_ENV_VERSION || 'trial')
+    .trim()
+    .toLowerCase()
+  const envVersion = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'trial'
+  const envLabel = envVersion === 'release' ? '正式版' : envVersion === 'trial' ? '体验版' : '开发版'
   let qrPath = ''
   let warning = ''
   try {
-    const buf = await wxcode.getWxaCodeUnlimited({ scene, page })
+    const buf = await wxcode.getWxaCodeUnlimited({ scene, page, envVersion })
     const put = await cos.putObject({
-      key: `qrcodes/stall_pay_${mchid}.png`,
+      key: `qrcodes/stall_pay_${mchid}_${envVersion}.png`,
       buffer: buf,
       mime: 'image/png',
-      originalName: `stall-pay-${mchid}.png`
+      originalName: `stall-pay-${mchid}-${envVersion}.png`
     })
     qrPath = put.path
   } catch (err) {
@@ -2449,15 +2454,17 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     stallName: merchant.stallName,
     scene,
     page,
+    envVersion,
+    envLabel,
     path: `${page}?scene=${encodeURIComponent(scene)}`,
     qrPath: qrPath ? cos.resolveDisplayUrl(qrPath, origin) : '',
     warning,
     scanMode: 'wechat_scan_miniprogram_jsapi',
     tip:
-      '打印此码贴在档口：顾客用微信「扫一扫」打开乐多多收款页，自己输入金额后支付。' +
-      '钱进入市场收款商户号 ' +
+      `当前生成的是小程序${envLabel}码。未正式发布时请选体验版/开发版，且扫码微信号须在「成员管理」对应名单中。` +
+      '顾客微信扫一扫后进入收款页输入金额支付；钱进市场收款商户号 ' +
       payMchid +
-      '。测代金券请确认批次可用商户含该号。无需先打开小程序再扫；也不是 Native 一单一码。'
+      '。正式上线后再生成正式版码用于打印。'
   }
 }
 

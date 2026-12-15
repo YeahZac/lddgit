@@ -2893,31 +2893,50 @@
     if (t.dataset.mchPayQr) {
       const mchid = t.dataset.mchPayQr
       const cur = bendMerchantCache.find((item) => item.subMchid === mchid) || {}
-      const btn = t
-      btn.disabled = true
-      api('/api/admin/bend-merchants/pay-qrcode', 'POST', { mchid })
+      openModal(`<div class="modal"><header><h2>生成档口付款码</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
+        <div class="body">
+          <div class="err" id="modalErr"></div>
+          <p class="hint">商户 ${field(cur.name)} / ${field(mchid)}。未正式发布时请选<strong>体验版</strong>或<strong>开发版</strong>；扫码微信号须在微信公众平台「成员管理」对应名单中。</p>
+          <label>小程序码版本</label>
+          <select id="mchPayEnv" class="field">
+            <option value="trial" selected>体验版（测试推荐）</option>
+            <option value="develop">开发版</option>
+            <option value="release">正式版（已发布后）</option>
+          </select>
+        </div>
+        <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitMchPayQr" data-mchid="${field(mchid)}">生成并下载</button></footer></div>`)
+      return
+    }
+    if (t.id === 'submitMchPayQr') {
+      const mchid = t.dataset.mchid || ''
+      const envVersion = ((document.getElementById('mchPayEnv') || {}).value || 'trial')
+      const errBox = document.getElementById('modalErr')
+      const btn = document.getElementById('submitMchPayQr')
+      if (btn) btn.disabled = true
+      if (errBox) errBox.textContent = ''
+      api('/api/admin/bend-merchants/pay-qrcode', 'POST', { mchid, envVersion })
         .then((data) => {
-          btn.disabled = false
+          closeModal()
           const img = data.qrPath
             ? `<img class="thumb wide" style="width:240px;height:240px;background:#fff" src="${field(displayImage(data.qrPath))}" />`
             : ''
           const dl = data.qrPath
-            ? `<p style="margin-top:12px"><a class="primary" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#fff;text-decoration:none" href="${field(displayImage(data.qrPath))}" download="档口付款码-${field(data.registeredMchid)}.png" target="_blank" rel="noopener">下载二维码</a></p>`
+            ? `<p style="margin-top:12px"><a class="primary" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#fff;text-decoration:none" href="${field(displayImage(data.qrPath))}" download="档口付款码-${field(data.registeredMchid)}-${field(data.envVersion)}.png" target="_blank" rel="noopener">下载二维码</a></p>`
             : ''
-          openDrawer(`<div class="drawer"><header><h2>档口付款码</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
+          openDrawer(`<div class="drawer"><header><h2>档口付款码（${field(data.envLabel || data.envVersion)}）</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
             <div class="body">
               ${img}
               ${dl}
-              <p><strong>${field(cur.name || data.merchantName)}</strong>　<span class="mono">${field(data.registeredMchid)}</span></p>
+              <p><strong>${field(data.merchantName)}</strong>　<span class="mono">${field(data.registeredMchid)}</span></p>
               <p><strong>收款商户号</strong> <span class="mono">${field(data.payMchid)}</span>（市场/制券号）</p>
-              <p class="hint">页面 ${field(data.page)}　scene ${field(data.scene)}</p>
+              <p class="hint">版本 ${field(data.envLabel)}　页面 ${field(data.page)}　scene ${field(data.scene)}</p>
               <p class="hint">${field(data.tip)}</p>
               ${data.warning ? `<div class="err">${field(data.warning)}</div>` : ''}
             </div></div>`)
         })
         .catch((e) => {
-          btn.disabled = false
-          setFormErr(e.message || '生成失败')
+          if (errBox) errBox.textContent = e.message || '生成失败'
+          if (btn) btn.disabled = false
         })
       return
     }
