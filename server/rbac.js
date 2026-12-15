@@ -875,8 +875,8 @@ function guard(method, url, admin) {
   }
   if (url === '/api/admin/catalog' && method === 'GET' && !isOpsAdmin(admin)) throw fail('无权限访问该模块', 403)
   if (url === '/api/admin/catalog' && method === 'PUT') {
+    // 全站内容仅运营组织可改；不再要求角色勾选全部 CONTENT_KEYS（否则只开「抽奖」时点保存会 403，表现为没反应）
     if (!isOpsAdmin(admin)) throw fail('公司账号不能修改全站内容', 403)
-    CONTENT_KEYS.forEach((key) => assertModule(admin, key))
   }
 }
 

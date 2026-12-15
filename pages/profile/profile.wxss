@@ -64,3 +64,14 @@
 }
 .pad { margin: 20rpx 24rpx; }
 .pad .btn { width: 100%; }
+.logout-pad { margin-top: 8rpx; margin-bottom: 40rpx; }
+.logout-btn {
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #8a8a8a;
+  background: #fff;
+  border-radius: 20rpx;
+  box-shadow: var(--ldd-shadow);
+}

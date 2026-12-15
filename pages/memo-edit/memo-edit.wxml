@@ -4,12 +4,15 @@
     <view class="row-line" wx:for="{{items}}" wx:key="id">
       <text class="box {{item.done ? 'on' : ''}}" data-id="{{item.id}}" catchtap="toggle">{{item.done ? '✓' : ''}}</text>
       <view class="item-main">
-        <textarea class="item-text" value="{{item.text}}" data-id="{{item.id}}" placeholder="写一件事，可以换行" auto-height maxlength="300" bindinput="onItem" />
-        <text class="item-time" wx:if="{{item.remindAt}}">{{item.remindAt}}</text>
+        <textarea class="item-text" value="{{item.text}}" data-id="{{item.id}}" placeholder="写一件具体的事" auto-height maxlength="300" bindinput="onItem" />
+        <text class="item-time" wx:if="{{item.remindAt}}">提醒 {{item.remindAt}}</text>
       </view>
-      <text class="bell" data-id="{{item.id}}" catchtap="openRemind">闹钟</text>
+      <view class="row-actions">
+        <text class="bell" data-id="{{item.id}}" catchtap="openRemind">提醒</text>
+        <text class="item-del" data-id="{{item.id}}" catchtap="removeItem">删</text>
+      </view>
     </view>
-    <view class="add" bindtap="addItem">加一条</view>
+    <view class="add" bindtap="addItem">＋ 加一条事项</view>
   </view>
 
   <view class="mask" wx:if="{{showRemind}}" bindtap="closeRemind">

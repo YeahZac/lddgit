@@ -53,8 +53,30 @@
   text-align: center;
   font-weight: 700;
   font-size: 28rpx;
+  margin-bottom: 4rpx;
+}
+.sticky-meta {
+  display: block;
+  text-align: center;
+  font-size: 20rpx;
+  color: #a89870;
   margin-bottom: 10rpx;
 }
+.empty-items {
+  display: block;
+  text-align: center;
+  color: #a89870;
+  font-size: 22rpx;
+  padding: 12rpx 0;
+}
+.more-items {
+  display: block;
+  text-align: center;
+  color: #a89870;
+  font-size: 20rpx;
+  margin-top: 4rpx;
+}
+.muted-tip { color: #8a8f99; font-size: 22rpx; }
 .todo {
   display: flex;
   align-items: flex-start;

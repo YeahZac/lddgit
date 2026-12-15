@@ -27,6 +27,64 @@ function rows(result) {
   return result[0]
 }
 
+/** 备忘事项：前端 checklist ↔ 库表 content + items_json */
+function packNoteItems(input = {}) {
+  let items = []
+  if (Array.isArray(input.items) && input.items.length) {
+    items = input.items
+      .map((row, index) => ({
+        id: String((row && row.id) || `ti_${index}`).slice(0, 40),
+        text: String((row && row.text) || '').replace(/^\s+|\s+$/g, ''),
+        done: !!(row && row.done),
+        countOff: !!(row && row.countOff),
+        remindAt: String((row && row.remindAt) || '').trim().slice(0, 32)
+      }))
+      .filter((row) => row.text)
+  } else {
+    const lines = String(input.content || '')
+      .split('\n')
+      .map((text) => text.trim())
+      .filter(Boolean)
+    const fallbackRemind = String(input.remind || input.remindDate || '').trim()
+    const remindAt = fallbackRemind
+      ? (fallbackRemind.length <= 10 ? `${fallbackRemind} 09:00` : fallbackRemind)
+      : ''
+    items = lines.map((text, index) => ({
+      id: `ti_${index}`,
+      text,
+      done: false,
+      countOff: false,
+      remindAt
+    }))
+  }
+  const firstRemind = items.map((row) => row.remindAt).filter(Boolean).sort()[0] || ''
+  return {
+    items,
+    content: items.map((row) => row.text).join('\n'),
+    itemsJson: JSON.stringify(items),
+    remind: firstRemind.slice(0, 10)
+  }
+}
+
+function unpackNoteRow(row) {
+  let items = []
+  const raw = row && row.items_json
+  if (raw) {
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+      if (Array.isArray(parsed)) items = parsed
+    } catch (_) {
+      items = []
+    }
+  }
+  const packed = packNoteItems({
+    items,
+    content: (row && row.content) || '',
+    remind: (row && row.remind) || ''
+  })
+  return packed
+}
+
 async function ensureUser(conn, openid) {
   const now = Date.now()
   const created = await conn.query(
@@ -114,14 +172,20 @@ async function loadState(conn, openid, origin = '') {
       time: Number(item.created_at)
     })),
     address: addressRow ? { name: addressRow.name, phone: addressRow.phone, detail: addressRow.detail } : null,
-    notes: notes.map((item) => ({
-      id: item.id,
-      title: item.title,
-      content: item.content,
-      image: cos.resolveDisplayUrl(item.image, origin),
-      remind: item.remind,
-      updatedAt: Number(item.updated_at)
-    })),
+    notes: notes.map((item) => {
+      const packed = unpackNoteRow(item)
+      return {
+        id: item.id,
+        title: item.title,
+        content: packed.content || item.content || '',
+        items: packed.items,
+        image: cos.resolveDisplayUrl(item.image, origin),
+        remind: packed.remind || item.remind || '',
+        remindDate: packed.remind || item.remind || '',
+        updatedAt: Number(item.updated_at),
+        createdAt: Number(item.updated_at)
+      }
+    }),
     countdowns: countdowns.map((item) => ({
       id: item.id,
       title: item.title,
@@ -544,18 +608,26 @@ async function saveAddress(openid, address) {
 
 async function saveNote(openid, input) {
   return run(openid, async (conn) => {
+    const packed = packNoteItems(input || {})
+    if (!(input.title || '').trim() && !packed.items.length) {
+      return { ok: false, message: '写一个标题，或加一条待办' }
+    }
     const item = {
       id: input.id || uid('nt'),
-      title: (input.title || '').trim() || '未命名便签',
-      content: (input.content || '').trim(),
+      title: (input.title || '').trim() || '未命名备忘',
+      content: packed.content,
+      items: packed.items,
       image: input.image || '',
-      remind: input.remind || ''
+      remind: packed.remind || input.remind || '',
+      remindDate: packed.remind || '',
+      updatedAt: Date.now()
     }
     await conn.query(
-      `INSERT INTO notes (id, openid, title, content, image, remind, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE title = VALUES(title), content = VALUES(content), image = VALUES(image), remind = VALUES(remind), updated_at = VALUES(updated_at)`,
-      [item.id, openid, item.title, item.content, item.image, item.remind, Date.now()]
+      `INSERT INTO notes (id, openid, title, content, items_json, image, remind, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE title = VALUES(title), content = VALUES(content), items_json = VALUES(items_json),
+         image = VALUES(image), remind = VALUES(remind), updated_at = VALUES(updated_at)`,
+      [item.id, openid, item.title, item.content, packed.itemsJson, item.image, item.remind, item.updatedAt]
     )
     return { ok: true, message: '已保存', item }
   })
@@ -563,7 +635,11 @@ async function saveNote(openid, input) {
 
 async function removeNote(openid, id) {
   return run(openid, async (conn) => {
-    await conn.query('DELETE FROM notes WHERE id = ? AND openid = ?', [id, openid])
+    const noteId = String(id || '').trim()
+    if (!noteId) return { ok: false, message: '缺少备忘 id' }
+    const hit = rows(await conn.query('SELECT id FROM notes WHERE id = ? AND openid = ? LIMIT 1', [noteId, openid]))[0]
+    if (!hit) return { ok: false, message: '备忘不存在或已删除' }
+    await conn.query('DELETE FROM notes WHERE id = ? AND openid = ?', [noteId, openid])
     return { ok: true, message: '已删除' }
   })
 }

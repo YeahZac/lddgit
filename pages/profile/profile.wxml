@@ -33,4 +33,7 @@
     <text class="hint">默认昵称「乐多多用户」，可随时修改；手机号用于兑换收货与账号识别。</text>
   </view>
   <view class="pad"><view class="btn btn-red tap" hover-class="tap-hover" hover-stay-time="80" bindtap="save">保存</view></view>
+  <view class="pad logout-pad">
+    <view class="logout-btn tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="onLogout">退出登录</view>
+  </view>
 </view>

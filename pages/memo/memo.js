@@ -37,7 +37,7 @@ Page({
   },
 
   render() {
-    const notes = store.read().notes.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    const notes = store.read().notes.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
     const marked = {}
     notes.forEach((note) => {
       ;(note.items || []).forEach((row) => {
@@ -50,9 +50,20 @@ Page({
       hasMemo: !!marked[cell.key]
     }))
     const all = calendar.memoCountdowns(notes)
+    const cards = notes.map((note) => {
+      const items = Array.isArray(note.items) ? note.items.filter((row) => row && row.text) : []
+      const done = items.filter((row) => row.done).length
+      const previewItems = items.slice(0, 4)
+      return Object.assign({}, note, {
+        items,
+        previewItems,
+        moreCount: Math.max(0, items.length - previewItems.length),
+        progressText: items.length ? `已完成 ${done}/${items.length}` : '还没有事项'
+      })
+    })
     this.setData({
       cells,
-      notes,
+      notes: cards,
       countdowns: all.slice(0, 5),
       countdownMore: all.length > 5
     })
@@ -103,28 +114,50 @@ Page({
   async toggle(event) {
     const ok = await this.gate()
     if (!ok) return
-    store.toggleMemoItem(event.currentTarget.dataset.note, event.currentTarget.dataset.item)
+    await store.toggleMemoItem(event.currentTarget.dataset.note, event.currentTarget.dataset.item)
     this.render()
   },
 
   async finishCount(event) {
     const ok = await this.gate()
     if (!ok) return
-    store.finishMemoItem(event.detail.noteId, event.detail.itemId)
+    await store.finishMemoItem(event.detail.noteId, event.detail.itemId)
     this.render()
   },
 
   async cancelCount(event) {
     const ok = await this.gate()
     if (!ok) return
-    store.hideMemoCountdown(event.detail.noteId, event.detail.itemId)
+    await store.hideMemoCountdown(event.detail.noteId, event.detail.itemId)
     this.render()
   },
 
   async removeCount(event) {
     const ok = await this.gate()
     if (!ok) return
-    store.removeMemoItem(event.detail.noteId, event.detail.itemId)
+    await store.removeMemoItem(event.detail.noteId, event.detail.itemId)
     this.render()
+  },
+
+  async removeNote(event) {
+    const id = event.currentTarget.dataset.id
+    if (!id) return
+    const ok = await this.gate('授权手机号后删除备忘')
+    if (!ok) return
+    wx.showModal({
+      title: '删除这条备忘？',
+      content: '删除后不可恢复。',
+      confirmColor: '#e23b32',
+      success: async (res) => {
+        if (!res.confirm) return
+        const result = await store.removeNote(id)
+        if (!result || result.ok === false) {
+          wx.showToast({ title: (result && result.message) || '删除失败', icon: 'none' })
+          return
+        }
+        wx.showToast({ title: '已删除', icon: 'none' })
+        this.render()
+      }
+    })
   }
 })

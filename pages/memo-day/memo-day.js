@@ -38,7 +38,7 @@ Page({
   async toggle(event) {
     const ok = await authSession.ensureAuthed({ tip: '授权手机号后管理备忘' })
     if (!ok) return
-    store.toggleMemoItem(event.currentTarget.dataset.note, event.currentTarget.dataset.item)
+    await store.toggleMemoItem(event.currentTarget.dataset.note, event.currentTarget.dataset.item)
     this.paint()
   },
 

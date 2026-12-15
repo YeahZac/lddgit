@@ -108,5 +108,29 @@ Page({
     } finally {
       this.setData({ saving: false })
     }
+  },
+
+  onLogout() {
+    wx.showModal({
+      title: '退出登录',
+      content: '退出后需重新授权手机号。乐豆、订单仍保留在本微信账号下。',
+      confirmText: '退出',
+      confirmColor: '#d4332a',
+      success: async (res) => {
+        if (!res.confirm) return
+        wx.showLoading({ title: '退出中', mask: true })
+        try {
+          await authSession.logout()
+          wx.showToast({ title: '已退出', icon: 'none' })
+          setTimeout(() => {
+            wx.switchTab({ url: '/pages/mine/mine' })
+          }, 400)
+        } catch (err) {
+          wx.showToast({ title: (err && err.message) || '退出失败', icon: 'none' })
+        } finally {
+          wx.hideLoading()
+        }
+      }
+    })
   }
 })

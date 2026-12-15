@@ -80,6 +80,7 @@
             <text class="ticket-title">{{item.displayTitle || item.name || '现金立减券'}}</text>
             <text class="ticket-sub">满 {{item.thresholdYuan}} 元可用 · 每笔仅用 1 张</text>
             <text class="ticket-tip" wx:if="{{item.reason && !item.canDraw}}">{{item.reason}}</text>
+            <text class="ticket-tip" wx:elif="{{item.canDraw && item.useNotStarted}}">可先领，到可用时间后支付抵扣</text>
             <text class="ticket-tip" wx:elif="{{item.canDraw}}">扫档口收款码付款可抵扣</text>
           </view>
         </view>

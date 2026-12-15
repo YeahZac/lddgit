@@ -150,7 +150,8 @@ async function ensureColumns(target) {
     ['wx_coupon_merchant', 'formal_open_channel', "VARCHAR(32) NOT NULL DEFAULT 'merchant_assistant'"],
     ['wx_coupon_merchant', 'logo', "VARCHAR(512) NOT NULL DEFAULT ''"],
     ['ldd_lottery_draw', 'material_id', "VARCHAR(64) NOT NULL DEFAULT ''"],
-    ['ldd_lottery_draw', 'openid', "VARCHAR(64) NOT NULL DEFAULT ''"]
+    ['ldd_lottery_draw', 'openid', "VARCHAR(64) NOT NULL DEFAULT ''"],
+    ['notes', 'items_json', 'MEDIUMTEXT NULL']
   ]
   for (const [table, column, definition] of alters) {
     try {

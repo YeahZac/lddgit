@@ -318,14 +318,33 @@ async function userDetail(admin, openid, origin = '') {
   } catch (_) {}
   return {
     user: mapUser(row, origin),
-    notes: notes.map((item) => ({
-      id: item.id,
-      title: item.title,
-      content: item.content,
-      image: cos.resolveDisplayUrl(item.image, origin),
-      remind: item.remind || '',
-      updatedAt: Number(item.updated_at) || 0
-    })),
+    notes: notes.map((item) => {
+      let items = []
+      if (item.items_json) {
+        try {
+          const parsed = typeof item.items_json === 'string' ? JSON.parse(item.items_json) : item.items_json
+          if (Array.isArray(parsed)) items = parsed
+        } catch (_) {
+          items = []
+        }
+      }
+      if (!items.length && item.content) {
+        items = String(item.content)
+          .split('\n')
+          .map((text) => text.trim())
+          .filter(Boolean)
+          .map((text, index) => ({ id: `${item.id}_${index}`, text, done: false }))
+      }
+      return {
+        id: item.id,
+        title: item.title,
+        content: item.content,
+        items,
+        image: cos.resolveDisplayUrl(item.image, origin),
+        remind: item.remind || '',
+        updatedAt: Number(item.updated_at) || 0
+      }
+    }),
     countdowns: countdowns.map((item) => ({
       id: item.id,
       title: item.title,

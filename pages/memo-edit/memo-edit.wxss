@@ -16,7 +16,9 @@
 .item-main { flex: 1; min-width: 0; }
 .item-text { width: 100%; font-size: 30rpx; line-height: 1.45; min-height: 44rpx; }
 .item-time { display: block; color: #c9862a; font-size: 22rpx; margin-top: 4rpx; }
-.bell { color: #1c1d1f; font-size: 22rpx; padding: 8rpx 0 8rpx 12rpx; }
+.row-actions { display: flex; flex-direction: column; gap: 10rpx; align-items: flex-end; flex-shrink: 0; padding-top: 4rpx; }
+.bell { color: #1c1d1f; font-size: 22rpx; padding: 4rpx 0; }
+.item-del { color: #b91c1c; font-size: 22rpx; padding: 4rpx 0; }
 .wheels { height: 220px; margin-top: 8rpx; }
 .wheels view { line-height: 44px; text-align: center; }
 .clear { text-align: center; color: #8a8f99; padding: 12rpx 0 4rpx; }

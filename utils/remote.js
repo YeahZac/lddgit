@@ -47,7 +47,12 @@ function getOpenid() {
 function setOpenid(openid) {
   try {
     if (openid) wx.setStorageSync(OPENID_KEY, String(openid))
+    else wx.removeStorageSync(OPENID_KEY)
   } catch (_) {}
+}
+
+function clearOpenid() {
+  setOpenid('')
 }
 
 function clientOpenid() {
@@ -258,6 +263,7 @@ async function loginWithPhone(phoneCode) {
     if (openid) setOpenid(openid)
     try {
       const authSession = require('./authSession')
+      if (authSession.clearPhoneReauth) authSession.clearPhoneReauth()
       authSession.syncFromProfile(
         (payloadBody && payloadBody.profile) || { phone: payloadBody && payloadBody.phone, hasPhone: true }
       )
@@ -266,6 +272,19 @@ async function loginWithPhone(phoneCode) {
   } catch (err) {
     return { ok: false, message: (err && err.message) || '手机号登录失败' }
   }
+}
+
+/** 退出登录：作废当前 Bearer；本地会话由 authSession.logout 清理 */
+async function logout() {
+  const token = getToken()
+  if (token && enabled()) {
+    try {
+      await invoke('/api/auth/logout', 'POST', {})
+    } catch (_) {}
+  }
+  setToken('')
+  clearOpenid()
+  return { ok: true }
 }
 
 async function uploadImageBase64({ data, filename, mime, folder }) {
@@ -288,8 +307,10 @@ module.exports = {
   setToken,
   getOpenid,
   setOpenid,
+  clearOpenid,
   ensureLogin,
   bindPhone,
   loginWithPhone,
+  logout,
   uploadImageBase64
 }

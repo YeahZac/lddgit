@@ -25,4 +25,7 @@
     <text>备忘 {{noteCount}} 条</text>
     <text class="muted">{{phoneAuthed ? '已登录，领券 / 签到 / 抽奖可直接使用。' : '登录后可领取优惠券、签到与抽奖。'}}</text>
   </view>
+  <view wx:if="{{phoneAuthed || loggedIn}}" class="logout-wrap">
+    <view class="logout-btn tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="onLogout">退出登录</view>
+  </view>
 </view>

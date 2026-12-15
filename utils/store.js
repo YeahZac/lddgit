@@ -100,15 +100,28 @@ function normalizeNote(item) {
   })
 }
 
-function write(data) {
-  wx.setStorageSync(KEY, data)
-  cache = data
+function hydrateState(raw) {
+  const data = raw && typeof raw === 'object' ? raw : blank()
+  if (!data.profile) data.profile = blank().profile
+  if (!Array.isArray(data.notes)) data.notes = []
+  data.notes = data.notes.map(normalizeNote)
+  if (!Array.isArray(data.countdowns)) data.countdowns = []
+  if (!Array.isArray(data.bendCoupons)) data.bendCoupons = []
+  if (!data.channel) data.channel = { code: '', organizationId: 0, organizationName: '' }
+  if (!data.clientId) data.clientId = uid('u')
   return data
+}
+
+function write(data) {
+  const next = hydrateState(data)
+  wx.setStorageSync(KEY, next)
+  cache = next
+  return next
 }
 
 function read() {
   if (remote.enabled()) {
-    if (!cache) cache = blank()
+    if (!cache) cache = hydrateState(blank())
     return cache
   }
   if (!cache) cache = readStored()
@@ -118,7 +131,7 @@ function read() {
 async function commit(path, body) {
   try {
     const res = await remote.invoke(path, 'POST', body || {})
-    if (res && res.data) cache = res.data
+    if (res && res.data) cache = hydrateState(res.data)
     return res || { ok: false, message: '请求失败' }
   } catch (err) {
     return { ok: false, message: (err && err.message) || '网络不好，请稍后再试' }
@@ -151,8 +164,7 @@ async function ready() {
       await remote.ensureLogin(true)
       const retry = await remote.invoke('/api/state', 'GET')
       if (retry && retry.ok && retry.data) {
-        cache = retry.data
-        if (!cache.clientId) cache.clientId = uid('u')
+        cache = hydrateState(retry.data)
         if (login && login.openid) cache.openid = login.openid
         try {
           wx.setStorageSync(KEY, cache)
@@ -161,17 +173,13 @@ async function ready() {
       }
     }
     if (res && res.ok && res.data) {
-      cache = res.data
-      if (!cache.clientId) cache.clientId = uid('u')
+      cache = hydrateState(res.data)
       if (login && login.openid) cache.openid = login.openid
       try {
         const authSession = require('./authSession')
         if (cache.profile) authSession.syncFromProfile(cache.profile)
         else if (login && login.profile) authSession.syncFromProfile(login.profile)
       } catch (_) {}
-      if (cache.steps) {
-        // 远端步数覆盖本地展示
-      }
       try {
         wx.setStorageSync(KEY, cache)
       } catch (_) {}
@@ -494,9 +502,7 @@ async function removeCountdown(id) {
 }
 
 async function saveNote(input) {
-  if (remote.enabled()) return commit('/api/notes/save', input)
-  const data = read()
-  const previous = data.notes.find((row) => row.id === input.id)
+  const previous = read().notes.find((row) => row.id === input.id)
   const items = (input.items || [])
     .map((row) => ({
       id: row.id || uid('ti'),
@@ -507,7 +513,7 @@ async function saveNote(input) {
     }))
     .filter((row) => row.text)
   const firstRemind = items.map((row) => row.remindAt).filter(Boolean).sort()[0] || ''
-  const item = {
+  const payload = {
     id: input.id || uid('nt'),
     title: (input.title || '').trim() || '未命名备忘',
     content: items.map((row) => row.text).join('\n'),
@@ -515,11 +521,21 @@ async function saveNote(input) {
     image: input.image || '',
     remind: firstRemind.slice(0, 10),
     remindDate: firstRemind.slice(0, 10),
-    remindTime: firstRemind.slice(11, 16),
+    remindTime: firstRemind.slice(11, 16)
+  }
+  if (!(input.title || '').trim() && !items.length) {
+    return { ok: false, message: '写一个标题，或加一条待办' }
+  }
+  if (remote.enabled()) {
+    const res = await commit('/api/notes/save', payload)
+    if (res && res.ok === false) return res
+    return { ok: true, message: (res && res.message) || '已保存', item: (res && res.item) || payload, data: res && res.data }
+  }
+  const data = read()
+  const item = Object.assign({}, payload, {
     createdAt: previous ? previous.createdAt : Date.now(),
     updatedAt: Date.now()
-  }
-  if (!item.title && !items.length) return { ok: false, message: '写一个标题，或加一条待办' }
+  })
   const index = data.notes.findIndex((row) => row.id === item.id)
   if (index >= 0) data.notes.splice(index, 1, item)
   else data.notes.unshift(item)
@@ -545,38 +561,77 @@ function syncNoteRemind(note) {
   note.updatedAt = Date.now()
 }
 
-function toggleMemoItem(noteId, itemId) {
+async function toggleMemoItem(noteId, itemId) {
   const found = findMemoItem(noteId, itemId)
-  if (!found) return
+  if (!found) return { ok: false }
   found.row.done = !found.row.done
   syncNoteRemind(found.note)
   write(found.data)
+  if (remote.enabled()) {
+    return saveNote({
+      id: found.note.id,
+      title: found.note.title,
+      items: found.note.items,
+      image: found.note.image || ''
+    })
+  }
+  return { ok: true }
 }
 
-function finishMemoItem(noteId, itemId) {
+async function finishMemoItem(noteId, itemId) {
   const found = findMemoItem(noteId, itemId)
-  if (!found) return
+  if (!found) return { ok: false }
   found.row.done = true
   syncNoteRemind(found.note)
   write(found.data)
+  if (remote.enabled()) {
+    return saveNote({
+      id: found.note.id,
+      title: found.note.title,
+      items: found.note.items,
+      image: found.note.image || ''
+    })
+  }
+  return { ok: true }
 }
 
-function hideMemoCountdown(noteId, itemId) {
+async function hideMemoCountdown(noteId, itemId) {
   const found = findMemoItem(noteId, itemId)
-  if (!found) return
+  if (!found) return { ok: false }
   found.row.countOff = true
   syncNoteRemind(found.note)
   write(found.data)
+  if (remote.enabled()) {
+    return saveNote({
+      id: found.note.id,
+      title: found.note.title,
+      items: found.note.items,
+      image: found.note.image || ''
+    })
+  }
+  return { ok: true }
 }
 
-function removeMemoItem(noteId, itemId) {
+async function removeMemoItem(noteId, itemId) {
   const data = read()
   const note = (data.notes || []).find((row) => row.id === noteId)
-  if (!note) return
+  if (!note) return { ok: false }
   note.items = (note.items || []).filter((item) => item.id !== itemId)
-  if (!note.items.length) data.notes = data.notes.filter((row) => row.id !== noteId)
-  else syncNoteRemind(note)
+  if (!note.items.length) {
+    write(data)
+    return removeNote(noteId)
+  }
+  syncNoteRemind(note)
   write(data)
+  if (remote.enabled()) {
+    return saveNote({
+      id: note.id,
+      title: note.title,
+      items: note.items,
+      image: note.image || ''
+    })
+  }
+  return { ok: true }
 }
 
 function stepTiers() {
@@ -684,10 +739,24 @@ async function claimSteps() {
 }
 
 async function removeNote(id) {
-  if (remote.enabled()) return commit('/api/notes/remove', { id })
+  const noteId = String(id || '').trim()
+  if (!noteId) return { ok: false, message: '缺少备忘 id' }
+  if (remote.enabled()) {
+    const res = await commit('/api/notes/remove', { id: noteId })
+    if (res && res.ok === false) return res
+    // 兜底：即使回包未带全量 state，也本地移除
+    if (cache && Array.isArray(cache.notes)) {
+      cache.notes = cache.notes.filter((item) => item.id !== noteId)
+      try {
+        wx.setStorageSync(KEY, cache)
+      } catch (_) {}
+    }
+    return { ok: true, message: (res && res.message) || '已删除' }
+  }
   const data = read()
-  data.notes = data.notes.filter((item) => item.id !== id)
+  data.notes = data.notes.filter((item) => item.id !== noteId)
   write(data)
+  return { ok: true, message: '已删除' }
 }
 
 async function savePost(input) {

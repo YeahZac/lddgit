@@ -104,3 +104,17 @@
 
 .hint text { display: block; }
 .hint .muted { margin-top: 6rpx; line-height: 1.5; }
+
+.logout-wrap {
+  margin: 20rpx 24rpx 48rpx;
+}
+.logout-btn {
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #8a8a8a;
+  background: #fff;
+  border-radius: 20rpx;
+  box-shadow: var(--ldd-shadow);
+}

@@ -430,14 +430,19 @@
   /** 弹窗打开时错误写进 #modalErr，否则写 appErr（避免被遮罩挡住像“没反应”） */
   function setFormErr(msg) {
     const text = String(msg || '')
+    const ok = text === '已保存' || text.indexOf('已保存') === 0
     const modalErr = document.getElementById('modalErr')
     if (modalErr && document.getElementById('modalHost') && !document.getElementById('modalHost').hidden) {
       modalErr.textContent = text
+      modalErr.style.color = ok ? '#15803d' : ''
       try { modalErr.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } catch (_) {}
       return
     }
     const appErr = document.getElementById('appErr')
-    if (appErr) appErr.textContent = text
+    if (appErr) {
+      appErr.textContent = text
+      appErr.style.color = ok ? '#15803d' : ''
+    }
   }
   function markInvalid(el, on) {
     if (!el) return
@@ -882,9 +887,72 @@
       </div>
       <template id="checkinGoodsOpts">${goodsOpts}</template>`
   }
-  function renderLottery() {
-    const lottery = doc.lottery || {}
+  async function loadMaterialPicker(force) {
+    if (!force && Array.isArray(window.__materialPickerCache)) return window.__materialPickerCache
+    try {
+      const data = await api('/api/admin/materials/picker')
+      window.__materialPickerCache = data.list || []
+    } catch (_) {
+      window.__materialPickerCache = window.__materialPickerCache || []
+    }
+    return window.__materialPickerCache
+  }
+
+  function materialSelectHtml(selectedId, prizeIndex) {
+    const list = window.__materialPickerCache || []
+    const selected = String(selectedId || '')
+    const hit = list.find((m) => String(m.id) === selected)
+    const thumb = hit && hit.image
+      ? `<img class="thumb" src="${field(displayImage(hit.image))}" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:6px" />`
+      : `<div class="img-empty" style="width:36px;height:36px;font-size:11px">无图</div>`
+    const opts = [
+      `<option value="">请选择物料</option>`,
+      ...list.map((m) => {
+        const id = String(m.id || '')
+        const label = `${m.name || '未命名'} · ${id} · 库存${m.stock != null ? m.stock : '—'}`
+        return `<option value="${field(id)}" ${id === selected ? 'selected' : ''}>${field(label)}</option>`
+      })
+    ]
+    if (selected && !hit) {
+      opts.splice(1, 0, `<option value="${field(selected)}" selected>${field(selected)}（未在启用列表）</option>`)
+    }
+    return `<div class="material-pick" style="display:flex;gap:8px;align-items:center;min-width:220px">
+      ${thumb}
+      <select class="field" data-p="${prizeIndex}" data-k="materialId" data-material-select="${prizeIndex}" style="min-width:160px;flex:1">
+        ${opts.join('')}
+      </select>
+    </div>`
+  }
+
+  function applyMaterialToPrize(prizeIndex, materialId) {
+    if (!doc.lottery) doc.lottery = { prizes: [] }
+    if (!Array.isArray(doc.lottery.prizes)) doc.lottery.prizes = []
+    const prize = doc.lottery.prizes[Number(prizeIndex)]
+    if (!prize) return
+    const id = String(materialId || '').trim()
+    if (!id) {
+      prize.materialId = ''
+      prize.goodsId = ''
+      return
+    }
+    const list = window.__materialPickerCache || []
+    const m = list.find((item) => String(item.id) === id)
+    prize.type = 'goods'
+    prize.materialId = id
+    prize.goodsId = id
+    if (m) {
+      prize.name = m.name || prize.name
+      if (m.image) prize.image = toStoragePath(m.image) || m.image
+      if (Number(m.stock) > 0) prize.stock = Number(m.stock)
+      if (!(Number(prize.weight) > 0)) prize.weight = 10
+    }
+  }
+
+  async function renderLottery() {
+    if (!doc.lottery || typeof doc.lottery !== 'object') doc.lottery = { prizes: [] }
+    const lottery = doc.lottery
     if (!Array.isArray(lottery.prizes)) lottery.prizes = []
+    await loadMaterialPicker(false)
     const emptyRate = lottery.emptyRatePercent != null ? Number(lottery.emptyRatePercent) : 70
     const winRate = Math.max(0, 100 - emptyRate)
     const realWeights = lottery.prizes
@@ -918,8 +986,7 @@
         </select></td>
         <td>
           ${item.type === 'goods'
-            ? `<input data-p="${index}" data-k="materialId" value="${field(sku)}" placeholder="物料SKU" style="min-width:90px" />
-               <button class="ghost" type="button" data-pick-prize-material="${index}">选物料</button>`
+            ? materialSelectHtml(sku, index)
             : '<span class="hint">—</span>'}
         </td>
         <td>
@@ -964,9 +1031,10 @@
       </div>
 
       <h3 style="margin:18px 0 8px;font-size:15px">③ 奖池选项（中奖后二次分配）</h3>
-      <p class="hint">实物请「选物料」：自动回填名称/图片，SKU 关联系统物品中心库存。池内占比由权重归一化；绝对中奖率只读。</p>
+      <p class="hint">实物请在「SKU」下拉里单选物料（展示图片预览、名称、ID、库存），会自动回填名称/图片。池内占比由权重归一化；绝对中奖率只读。</p>
+      <div style="margin:0 0 8px"><button class="ghost" type="button" id="refreshMaterialPicker">刷新物料列表</button></div>
       <table><thead><tr>
-        <th>图</th><th>ID</th><th>名称</th><th>类型</th><th>面值</th><th>稀有</th><th>SKU</th><th>池内权重%</th><th>绝对中奖率</th><th>库存</th><th>状态</th><th></th>
+        <th>图</th><th>ID</th><th>名称</th><th>类型</th><th>面值</th><th>稀有</th><th>物料（图/名称/ID）</th><th>池内权重%</th><th>绝对中奖率</th><th>库存</th><th>状态</th><th></th>
       </tr></thead><tbody>${rows || '<tr><td colspan="12">还没有奖品</td></tr>'}</tbody></table>
       <div class="tools"><button class="ghost" type="button" id="addPrize">加一个奖</button></div>`
   }
@@ -1082,13 +1150,18 @@
         !expired && (wxSt === 'unactivated' || wxSt === 'created' || wxSt === 'activating')
       const beginAt = Number(item.availableBeginTime) || 0
       const endAt = Number(item.availableEndTime) || 0
+      const claimBeginAt = Number(item.claimBeginTime) || beginAt
+      const claimEndAt = Number(item.claimEndTime) || endAt
       return `
       <tr>
         <td>${field(item.displayTitle || item.name)}<div class="hint mono">${field(item.stockId)}</div></td>
         <td>${item.faceYuan} 元<div class="hint">满 ${item.thresholdYuan}</div></td>
         <td>${shelfStatusHtml(item)}</td>
         <td>${wxStatusHtml(item)}</td>
-        <td>${availCell(beginAt, endAt)}</td>
+        <td>
+          <div class="hint"><strong>领取</strong></div>${availCell(claimBeginAt, claimEndAt)}
+          <div class="hint" style="margin-top:6px"><strong>支付可用</strong></div>${availCell(beginAt, endAt)}
+        </td>
         <td><div class="hint">${fmtTime(item.createdAt)}</div></td>
         <td>
           ¥ ${((item.frozenCent || 0) / 100).toFixed(2)} / ¥ ${(((item.boundConsumedCent != null ? item.boundConsumedCent : item.consumedCent) || 0) / 100).toFixed(2)}
@@ -1182,7 +1255,7 @@
         <div class="table-card">
           <div class="table-head"><h2>优惠券活动</h2></div>
           <table>
-            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>可用时间</th><th>创建时间</th><th>预留 / 已核销（本档口）</th><th></th></tr></thead>
+            <thead><tr><th>活动</th><th>面额/门槛</th><th>状态</th><th>微信状态</th><th>领取 / 支付可用</th><th>创建时间</th><th>预留 / 已核销（本档口）</th><th></th></tr></thead>
             <tbody>${actRows || '<tr><td colspan="8">还没有活动。请先补充发券预算、登记核销商户，再点「创建优惠券活动」。</td></tr>'}</tbody>
           </table>
         </div>
@@ -1637,11 +1710,13 @@
       const gains = document.getElementById('checkinGains')
       if (gains) doc.checkinGains = gains.value.split(',').map((s) => Number(s.trim())).filter((n) => n > 0)
     }
+    if (!doc.lottery || typeof doc.lottery !== 'object') doc.lottery = { prizes: [] }
+    if (!Array.isArray(doc.lottery.prizes)) doc.lottery.prizes = []
     const cost = document.getElementById('lotteryCost')
     if (cost) {
       doc.lottery.cost = Number(cost.value)
-      doc.lottery.dailyLimit = Number(document.getElementById('lotteryLimit').value)
-      doc.lottery.title = document.getElementById('lotteryTitle').value
+      doc.lottery.dailyLimit = Number((document.getElementById('lotteryLimit') || {}).value)
+      doc.lottery.title = (document.getElementById('lotteryTitle') || {}).value || doc.lottery.title
       const emptyRate = document.getElementById('lotteryEmptyRate')
       if (emptyRate) doc.lottery.emptyRatePercent = Number(emptyRate.value)
       const winCap = document.getElementById('lotteryWinUserCap')
@@ -1717,7 +1792,7 @@
       else if (view === 'wxWallet') await renderWxWallet()
       else if (view === 'walletApprove') await renderWalletApprove()
       else if (view === 'checkin') renderCheckin()
-      else if (view === 'lottery') renderLottery()
+      else if (view === 'lottery') await renderLottery()
       else if (view === 'draws') await renderDraws()
       else if (view === 'users') await renderUsers()
       else if (view === 'bendMerchants') await renderBendMerchants()
@@ -2047,7 +2122,11 @@
         purchaseUrl: document.getElementById('matPurchase').value,
         gallery: galleryRaw,
         detailHtml: document.getElementById('matDetail').value
-      }).then(() => { closeModal(); return renderMaterials() }).catch((e) => { setFormErr(e.message)})
+      }).then(() => {
+        window.__materialPickerCache = null
+        closeModal()
+        return renderMaterials()
+      }).catch((e) => { setFormErr(e.message)})
       return
     }
     if (t.dataset.sortMaterial) {
@@ -2114,15 +2193,23 @@
         .then(() => renderBlessings()).catch((e) => { setFormErr(e.message)})
       return
     }
-    if (t.dataset.pickMaterial != null || t.dataset.pickPrizeMaterial != null) {
-      const goodsIndex = t.dataset.pickMaterial
-      const prizeIndex = t.dataset.pickPrizeMaterial
+    if (t.id === 'refreshMaterialPicker' || (t.closest && t.closest('#refreshMaterialPicker'))) {
+      readTable()
+      loadMaterialPicker(true)
+        .then(() => renderLottery())
+        .catch((e) => setFormErr(e.message))
+      return
+    }
+    const pickMatBtn = t.closest && t.closest('[data-pick-material]')
+    if (pickMatBtn) {
+      const goodsIndex = pickMatBtn.dataset.pickMaterial
       api('/api/admin/materials/picker').then((data) => {
+        window.__materialPickerCache = data.list || []
         const list = (data.list || []).map((m) => `
           <button class="shortcut" type="button" data-apply-material="${field(m.id)}"
             data-m-name="${field(m.name)}" data-m-image="${field(m.image)}" data-m-spec="${field(m.spec)}"
             data-m-stock="${m.stock}" data-m-points="${m.points}"
-            data-target-goods="${goodsIndex != null ? goodsIndex : ''}" data-target-prize="${prizeIndex != null ? prizeIndex : ''}">
+            data-target-goods="${goodsIndex != null ? goodsIndex : ''}" data-target-prize="">
             <strong>${field(m.name)}</strong><div class="hint">${field(m.id)} · ${m.points}乐豆 · 库存${m.stock}</div>
           </button>`).join('')
         openModal(`<div class="modal"><header><h2>选用物料</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
@@ -2130,16 +2217,17 @@
       }).catch((e) => { setFormErr(e.message)})
       return
     }
-    if (t.dataset.applyMaterial) {
+    const applyMatBtn = t.closest && t.closest('[data-apply-material]')
+    if (applyMatBtn) {
       readTable()
-      const id = t.dataset.applyMaterial
-      const name = t.dataset.mName || ''
-      const image = toStoragePath(t.dataset.mImage || '')
-      const spec = t.dataset.mSpec || ''
-      const stock = Number(t.dataset.mStock || 0)
-      const points = Number(t.dataset.mPoints || 0)
-      if (t.dataset.targetGoods !== '') {
-        const g = doc.goods[Number(t.dataset.targetGoods)]
+      const id = applyMatBtn.dataset.applyMaterial
+      const name = applyMatBtn.dataset.mName || ''
+      const image = toStoragePath(applyMatBtn.dataset.mImage || '')
+      const spec = applyMatBtn.dataset.mSpec || ''
+      const stock = Number(applyMatBtn.dataset.mStock || 0)
+      const points = Number(applyMatBtn.dataset.mPoints || 0)
+      if (applyMatBtn.dataset.targetGoods !== '') {
+        const g = doc.goods[Number(applyMatBtn.dataset.targetGoods)]
         if (g) {
           g.materialId = id
           g.name = name || g.name
@@ -2147,18 +2235,6 @@
           if (spec) g.spec = spec
           g.stock = stock
           if (points > 0) g.points = points
-        }
-      }
-      if (t.dataset.targetPrize !== '') {
-        const p = doc.lottery.prizes[Number(t.dataset.targetPrize)]
-        if (p) {
-          p.materialId = id
-          p.type = 'goods'
-          p.name = name || p.name
-          if (image) p.image = image
-          p.goodsId = id
-          if (stock > 0) p.stock = stock
-          if (!(Number(p.weight) > 0)) p.weight = 10
         }
       }
       closeModal()
@@ -2197,7 +2273,12 @@
         api('/api/admin/users/detail?openid=' + encodeURIComponent(item.openid)).then((data) => {
           const u = data.user || item
           const actionLabel = { use:'使用', share_friend:'分享好友', share_group:'分享群', share_btn:'分享按钮', save:'保存图片' }
-          const notes = (data.notes || []).map((n) => `<div class="todo-row"><span>${field(n.title || '备忘')}</span><span class="hint">${new Date(n.updatedAt||0).toLocaleString('zh-CN')}</span></div>`).join('') || '<p class="hint">暂无备忘</p>'
+          const notes = (data.notes || []).map((n) => {
+            const lines = (Array.isArray(n.items) && n.items.length)
+              ? n.items.map((row) => `${row.done ? '✓ ' : '· '}${field(row.text || '')}`).join('<br>')
+              : field((n.content || '').slice(0, 120) || '（无事项）')
+            return `<div class="todo-row" style="align-items:flex-start"><div><strong>${field(n.title || '备忘')}</strong><div class="hint" style="margin-top:4px;white-space:normal">${lines}</div></div><span class="hint">${new Date(n.updatedAt||0).toLocaleString('zh-CN')}</span></div>`
+          }).join('') || '<p class="hint">暂无备忘</p>'
           const posts = (data.posts || []).map((p) => `<div class="todo-row"><span>${field(p.moodName)} · ${field((p.body||'').slice(0,40))}</span><span class="hint">${new Date(p.createdAt||0).toLocaleString('zh-CN')}</span></div>`).join('') || '<p class="hint">暂无心情发表</p>'
           const bless = (data.blessEvents || []).map((e) => `<div class="todo-row"><span>${field(e.tplTitle)} · ${field(actionLabel[e.action]||e.action)}</span><span class="hint">${new Date(e.createdAt||0).toLocaleString('zh-CN')}</span></div>`).join('') || '<p class="hint">暂无祝福行为</p>'
           const orders = (data.orders || []).map((o) => `<div class="todo-row"><span>${field(o.name)} · ${o.pay}乐豆</span><span class="hint">${field(o.status)}</span></div>`).join('') || '<p class="hint">暂无订单</p>'
@@ -2416,9 +2497,16 @@
                 <span class="hint">（活动预留中 ¥ <span id="csFrozenText">${frozen.toFixed(2)}</span>）</span></div>
             </div>
             ${isOps ? `<label>所属公司 <em>*</em></label><select id="csOrg" class="field">${orgOpts || '<option value="">请选择公司</option>'}</select>` : ''}
-            <div class="grid-2" style="margin-top:12px">
-              <div><label>可用开始 <em>*</em></label><input id="csBegin" class="field" type="datetime-local" value="${local(begin)}" /></div>
-              <div><label>可用结束 <em>*</em></label><input id="csEnd" class="field" type="datetime-local" value="${local(end)}" /></div>
+            <p class="hint" style="margin-top:12px">两套时间：<strong>领取时间</strong>控制小程序列表何时可领并进卡包；<strong>支付可用</strong>写入微信批次，到点后扫档口码才能抵扣（可早领晚用）。</p>
+            <div class="grid-2" style="margin-top:8px">
+              <div><label>领取开始 <em>*</em></label><input id="csClaimBegin" class="field" type="datetime-local" value="${local(new Date(Date.now() + 2 * 60 * 1000))}" />
+                <span class="hint">到点后显示在领券页，可提前进卡包</span></div>
+              <div><label>领取结束 <em>*</em></label><input id="csClaimEnd" class="field" type="datetime-local" value="${local(end)}" />
+                <span class="hint">过期后不可再领；勿晚于支付可用结束</span></div>
+              <div><label>支付可用开始 <em>*</em></label><input id="csBegin" class="field" type="datetime-local" value="${local(begin)}" />
+                <span class="hint">微信 available_begin；未到点已领券也不可核销</span></div>
+              <div><label>支付可用结束 <em>*</em></label><input id="csEnd" class="field" type="datetime-local" value="${local(end)}" />
+                <span class="hint">微信 available_end；过期不可用（最长 90 天）</span></div>
               <div><label>每人可领 <em>*</em></label><input id="csPer" class="field" type="number" value="1" min="1" max="60" /></div>
               <div><label>发放状态 <em>*</em></label>
                 <select id="csStatus" class="field">
@@ -2557,6 +2645,8 @@
     }
     if (t.id === 'submitCreateStock' || (t.closest && t.closest('#submitCreateStock'))) {
       const mchids = Array.from(document.querySelectorAll('.cs-mch:checked')).map((el) => el.value)
+      const claimBeginEl = document.getElementById('csClaimBegin')
+      const claimEndEl = document.getElementById('csClaimEnd')
       const beginEl = document.getElementById('csBegin')
       const endEl = document.getElementById('csEnd')
       const perEl = document.getElementById('csPer')
@@ -2564,16 +2654,22 @@
       const statusEl = document.getElementById('csStatus')
       const csOrg = document.getElementById('csOrg')
       const budgetBox = document.getElementById('csBudgetBox')
-      ;[beginEl, endEl, descEl, csOrg].forEach((el) => markInvalid(el, false))
+      ;[claimBeginEl, claimEndEl, beginEl, endEl, descEl, csOrg].forEach((el) => markInvalid(el, false))
       if (csOrg && !Number(csOrg.value)) {
         markInvalid(csOrg, true)
         setFormErr('请选择所属公司')
         return
       }
+      if (!(claimBeginEl && claimBeginEl.value) || !(claimEndEl && claimEndEl.value)) {
+        markInvalid(claimBeginEl, true)
+        markInvalid(claimEndEl, true)
+        setFormErr('请填写领取开始与结束时间')
+        return
+      }
       if (!(beginEl && beginEl.value) || !(endEl && endEl.value)) {
         markInvalid(beginEl, true)
         markInvalid(endEl, true)
-        setFormErr('请填写可用开始与结束时间')
+        setFormErr('请填写支付可用开始与结束时间')
         return
       }
       if (!(descEl && String(descEl.value || '').trim())) {
@@ -2675,6 +2771,8 @@
           }
           return api('/api/admin/wx-coupons/create-stocks', 'POST', {
             organizationId: orgId,
+            claimBegin: claimBeginEl.value,
+            claimEnd: claimEndEl.value,
             availableBegin: beginEl.value,
             availableEnd: endEl.value,
             perUserLimit: Number((perEl && perEl.value) || 1),
@@ -2956,7 +3054,7 @@
       openModal(`<div class="modal wide"><header><h2>编辑优惠券活动</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
-          <p class="hint">面额 / 门槛 / 张数 / 微信批次有效期在建批后不可改。可改小程序展示文案、发放状态与核销商户；本地「展示用有效期」仅影响领券页是否可点，需与微信一致时请先点「同步微信状态」。</p>
+          <p class="hint">面额 / 门槛 / 张数 / <strong>支付可用时间</strong>（微信批次）建批后不可改。可改领取时间、展示文案、发放状态与核销商户。</p>
           <input type="hidden" id="waId" value="${field(cur.id)}" />
           <input type="hidden" id="waStock" value="${field(cur.stockId)}" />
           <input type="hidden" id="waFace" value="${field(cur.faceYuan)}" />
@@ -2965,11 +3063,13 @@
           <input type="hidden" id="waFuse" value="${field(cur.budgetFuseCent || 0)}" />
           <input type="hidden" id="waOpenBegin" value="${field(cur.openBeginHm || '00:00')}" />
           <input type="hidden" id="waOpenEnd" value="${field(cur.openEndHm || '23:59')}" />
+          <input type="hidden" id="waBeginAt" value="${toLocal(cur.availableBeginTime)}" />
+          <input type="hidden" id="waEndAt" value="${toLocal(cur.availableEndTime)}" />
           <div class="panel" style="margin-bottom:12px">
             <div><strong>${field(cur.displayTitle || cur.name)}</strong></div>
             <div class="hint mono">stock_id：${field(cur.stockId || '—')}</div>
             <div class="hint">面额 ${field(cur.faceYuan)} 元 · 满 ${field(cur.thresholdYuan)} 元 · 微信状态 ${field(cur.wxStatus || '—')}</div>
-            <div class="hint">可用 ${toLocal(cur.availableBeginTime) || '—'} ~ ${toLocal(cur.availableEndTime) || '—'}</div>
+            <div class="hint">支付可用（微信） ${toLocal(cur.availableBeginTime) || '—'} ~ ${toLocal(cur.availableEndTime) || '—'}</div>
             <div class="hint">创建 ${fmtTime(cur.createdAt)}</div>
           </div>
           <label>活动名</label><input id="waName" class="field" value="${field(cur.name)}" />
@@ -2978,8 +3078,10 @@
           <div class="grid-2" style="margin-top:12px">
             <div><label>每人可领</label><input id="waLimit" class="field" type="number" min="1" max="60" value="${field(cur.perUserLimit || 1)}" /></div>
             <div><label>发放状态</label><select id="waStatus" class="field"><option value="on" ${cur.status!=='off'?'selected':''}>启用</option><option value="off" ${cur.status==='off'?'selected':''}>停用</option></select></div>
-            <div><label>展示用开始</label><input id="waBeginAt" class="field" type="datetime-local" value="${toLocal(cur.availableBeginTime)}" /></div>
-            <div><label>展示用结束</label><input id="waEndAt" class="field" type="datetime-local" value="${toLocal(cur.availableEndTime)}" /></div>
+            <div><label>领取开始</label><input id="waClaimBegin" class="field" type="datetime-local" value="${toLocal(cur.claimBeginTime || cur.availableBeginTime)}" />
+              <span class="hint">到点可领进卡包；可早于支付可用</span></div>
+            <div><label>领取结束</label><input id="waClaimEnd" class="field" type="datetime-local" value="${toLocal(cur.claimEndTime || cur.availableEndTime)}" />
+              <span class="hint">勿晚于支付可用结束</span></div>
           </div>
           <label>可核销商户号（逗号分隔）</label><textarea id="waStalls" class="field" rows="2">${field(cur.stallMchids)}</textarea>
         </div>
@@ -2997,6 +3099,8 @@
       if ((meAdmin.isSuper || meAdmin.isOpsOrg) && wxOrgFilter) curOrg = Number(wxOrgFilter)
       const beginVal = (document.getElementById('waBeginAt') || {}).value || ''
       const endVal = (document.getElementById('waEndAt') || {}).value || ''
+      const claimBeginVal = (document.getElementById('waClaimBegin') || {}).value || ''
+      const claimEndVal = (document.getElementById('waClaimEnd') || {}).value || ''
       const parseLocalMs = (raw) => {
         const s = String(raw || '').trim()
         if (!s) return undefined
@@ -3023,10 +3127,23 @@
         stallMchids: document.getElementById('waStalls').value,
         wxStatus: hit.wxStatus
       }
+      // 支付可用时间建批后不可改：仍回传原值，避免被清空
       const beginMs = parseLocalMs(beginVal)
       const endMs = parseLocalMs(endVal)
       if (beginMs != null) payload.availableBeginTime = beginMs
       if (endMs != null) payload.availableEndTime = endMs
+      const claimBeginMs = parseLocalMs(claimBeginVal)
+      const claimEndMs = parseLocalMs(claimEndVal)
+      if (claimBeginMs != null) payload.claimBeginTime = claimBeginMs
+      if (claimEndMs != null) payload.claimEndTime = claimEndMs
+      if (claimBeginMs != null && claimEndMs != null && claimEndMs <= claimBeginMs) {
+        setFormErr('领取结束必须晚于领取开始')
+        return
+      }
+      if (claimEndMs != null && endMs != null && claimEndMs > endMs) {
+        setFormErr('领取结束不能晚于支付可用结束')
+        return
+      }
       api('/api/admin/wx-coupons/activities', 'POST', payload)
         .then(() => { closeModal(); wxCouponTab = 'acts'; return renderWxCoupons() })
         .catch((e)=>{setFormErr(e.message)})
@@ -3035,8 +3152,9 @@
     if (t.dataset.wxActDel) {
       if (
         !confirm(
-          '删除本地活动？将自动退回未用预留预算，并尽量暂停微信侧发放。\n' +
-            '说明：API 创建的代金券通常不会出现在商户平台「管理代金券」列表，属正常现象。'
+          '删除本地活动？将退回未用预留并尽量暂停微信发放。\n' +
+            '若仍有已领取未核销的券，须先「释放未用预留」或等核销/过期后再删。\n' +
+            '说明：API 券通常不在商户平台「管理代金券」列表，属正常现象。'
         )
       ) {
         return
@@ -3720,14 +3838,21 @@
   })
 
   document.body.addEventListener('change', (event) => {
-    const cg = event.target && event.target.closest && event.target.closest('[data-cg][data-k="type"]')
-    if (cg && view === 'checkin') {
+    const matSel = event.target && event.target.closest && event.target.closest('[data-material-select]')
+    if (matSel && view === 'lottery') {
       readTable()
-      render()
+      applyMaterialToPrize(matSel.dataset.materialSelect, matSel.value)
+      renderLottery().catch((e) => setFormErr(e.message))
       return
     }
     const prizeType = event.target && event.target.closest && event.target.closest('[data-p][data-k="type"]')
     if (prizeType && view === 'lottery') {
+      readTable()
+      renderLottery().catch((e) => setFormErr(e.message))
+      return
+    }
+    const cg = event.target && event.target.closest && event.target.closest('[data-cg][data-k="type"]')
+    if (cg && view === 'checkin') {
       readTable()
       render()
       return
@@ -3815,15 +3940,37 @@
   })
 
   document.getElementById('saveBtn').addEventListener('click', async () => {
-    readTable()
+    const btn = document.getElementById('saveBtn')
+    if (btn && btn.disabled) return
     setFormErr('')
     try {
+      if (!doc || typeof doc !== 'object') throw new Error('内容未加载，请刷新后重试')
+      if (!doc.lottery || typeof doc.lottery !== 'object') doc.lottery = { prizes: [] }
+      if (!Array.isArray(doc.lottery.prizes)) doc.lottery.prizes = []
+      readTable()
+      if (btn) {
+        btn.disabled = true
+        btn.textContent = '保存中…'
+      }
       const data = await api('/api/admin/catalog', 'PUT', doc)
-      doc = data.doc
+      doc = (data && data.doc) || doc
       setFormErr('已保存')
-      render()
+      try {
+        const appErr = document.getElementById('appErr')
+        if (appErr) appErr.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      } catch (_) {}
+      await render()
     } catch (err) {
-      setFormErr(err.message)
+      setFormErr((err && err.message) || '保存失败')
+      try {
+        const appErr = document.getElementById('appErr')
+        if (appErr) appErr.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      } catch (_) {}
+    } finally {
+      if (btn) {
+        btn.disabled = false
+        btn.textContent = '保存'
+      }
     }
   })
 

@@ -31,7 +31,8 @@ Page({
     days: [],
     hours: [],
     minutes: [],
-    pickerValue: [0, 0, 0, 9, 0]
+    pickerValue: [0, 0, 0, 9, 0],
+    saving: false
   },
 
   onLoad(query) {
@@ -50,21 +51,38 @@ Page({
       redirect
     })
     if (!ok) return
-    if (this._memoLoaded) return
-    this._memoLoaded = true
     await store.ready()
+    this.loadForm(query)
+  },
+
+  loadForm(query) {
     wx.setNavigationBarTitle({ title: query.id ? '编辑备忘' : '新建备忘' })
     const found = query.id ? store.read().notes.find((item) => item.id === query.id) : null
     const preset = query.date ? `${query.date} 09:00` : ''
-    const items = found && found.items.length
-      ? found.items.map((row) => Object.assign({}, row))
-      : [blankItem(preset), blankItem(preset), blankItem(preset)]
+    let items = []
+    if (found) {
+      const list = Array.isArray(found.items) ? found.items : []
+      items = list.length
+        ? list.map((row) => Object.assign({}, row))
+        : String(found.content || '')
+            .split('\n')
+            .map((text) => text.trim())
+            .filter(Boolean)
+            .map((text, index) => ({
+              id: `${found.id}_${index}`,
+              text,
+              done: false,
+              remindAt: found.remindDate ? `${found.remindDate} ${found.remindTime || '09:00'}` : ''
+            }))
+    }
+    if (!items.length) items = [blankItem(preset), blankItem(preset), blankItem(preset)]
     this.fromDay = !!query.date
     this.defaultDate = query.date || calendar.ymd(new Date())
     this.setData({
       id: found ? found.id : '',
       title: found ? found.title : '今日待办',
-      items
+      items,
+      saving: false
     })
   },
 
@@ -93,11 +111,19 @@ Page({
     this.setData({ items: this.data.items.concat(blankItem(preset)) })
   },
 
+  removeItem(event) {
+    const id = event.currentTarget.dataset.id
+    const items = this.data.items.filter((row) => row.id !== id)
+    this.setData({ items: items.length ? items : [blankItem('')] })
+  },
+
   openRemind(event) {
     const id = event.currentTarget.dataset.id
     const row = this.data.items.find((item) => item.id === id)
     const now = new Date()
-    const source = row && row.remindAt ? new Date(row.remindAt.replace(/-/g, '/')) : new Date(`${this.defaultDate.replace(/-/g, '/')} 09:00`)
+    const source = row && row.remindAt
+      ? new Date(row.remindAt.replace(/-/g, '/'))
+      : new Date(`${this.defaultDate.replace(/-/g, '/')} 09:00`)
     const year = source.getFullYear()
     const month = source.getMonth() + 1
     const startYear = now.getFullYear()
@@ -160,18 +186,22 @@ Page({
   },
 
   async save() {
+    if (this.data.saving) return
     const ok = await authSession.ensureAuthed({ tip: '授权手机号后保存备忘' })
     if (!ok) return
+    this.setData({ saving: true })
     const result = await store.saveNote({
       id: this.data.id,
       title: this.data.title,
       items: this.data.items
     })
-    if (!result.ok) {
-      wx.showToast({ title: result.message, icon: 'none' })
+    this.setData({ saving: false })
+    if (!result || result.ok === false) {
+      wx.showToast({ title: (result && result.message) || '保存失败', icon: 'none' })
       return
     }
-    wx.navigateBack()
+    wx.showToast({ title: '已保存', icon: 'success' })
+    setTimeout(() => wx.navigateBack(), 400)
   },
 
   async remove() {
@@ -183,10 +213,17 @@ Page({
     if (!ok) return
     wx.showModal({
       title: '删除这条备忘？',
+      content: '删除后不可恢复，其中的待办事项也会一并删除。',
+      confirmColor: '#e23b32',
       success: async (res) => {
         if (!res.confirm) return
-        await store.removeNote(this.data.id)
-        wx.navigateBack()
+        const result = await store.removeNote(this.data.id)
+        if (!result || result.ok === false) {
+          wx.showToast({ title: (result && result.message) || '删除失败', icon: 'none' })
+          return
+        }
+        wx.showToast({ title: '已删除', icon: 'none' })
+        setTimeout(() => wx.navigateBack(), 300)
       }
     })
   }

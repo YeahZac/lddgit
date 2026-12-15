@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS notes (
   openid VARCHAR(64) NOT NULL,
   title VARCHAR(80) NOT NULL,
   content TEXT NOT NULL,
+  items_json MEDIUMTEXT NULL,
   image VARCHAR(512) NOT NULL DEFAULT '',
   remind CHAR(10) NOT NULL DEFAULT '',
   updated_at BIGINT NOT NULL,

@@ -62,5 +62,31 @@ Page({
     } catch (err) {
       wx.showToast({ title: (err && err.message) || '扫码失败', icon: 'none' })
     }
+  },
+
+  onLogout() {
+    wx.showModal({
+      title: '退出登录',
+      content: '退出后需重新授权手机号才能领券、签到与抽奖。乐豆与订单仍保留在本微信账号下。',
+      confirmText: '退出',
+      confirmColor: '#d4332a',
+      success: async (res) => {
+        if (!res.confirm) return
+        wx.showLoading({ title: '退出中', mask: true })
+        try {
+          await authSession.logout()
+          this.setData({
+            phoneAuthed: false,
+            loggedIn: false,
+            profile: Object.assign({}, this.data.profile, { phone: '' })
+          })
+          wx.showToast({ title: '已退出', icon: 'none' })
+        } catch (err) {
+          wx.showToast({ title: (err && err.message) || '退出失败', icon: 'none' })
+        } finally {
+          wx.hideLoading()
+        }
+      }
+    })
   }
 })

@@ -801,7 +801,9 @@ const server = http.createServer(async (req, res) => {
     'POST /api/steps/prepare',
     'POST /api/steps/sync',
     'POST /api/steps/claim',
-    'POST /api/bend-coupons/claim'
+    'POST /api/bend-coupons/claim',
+    'POST /api/notes/save',
+    'POST /api/notes/remove'
   ])
   try {
     const identity = await auth.resolveOpenid(req)

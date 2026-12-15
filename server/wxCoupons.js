@@ -83,32 +83,50 @@ function inOpenWindow(act, ts = Date.now()) {
 }
 
 /**
- * 统一有效态：本地上下架 / 微信批次态 / 可用时间窗。
- * 过期后展示与发券都以本函数为准（不依赖微信是否已翻成 stoped）。
+ * 双时段（对齐微信官方手册）：
+ * - 领取时间 claim*：控制小程序是否展示可领、是否允许发券（官方允许批次可用开始前发放）
+ * - 可用时间 available*：写入微信 available_begin/end，控制支付核销；未到开始卡包显示「有效期未开始」，过期不可用
+ * API 的 coupon_available_time（次日生效/领后 N 天）文档标注「暂未开放」，本系统用本地领取窗 + 微信可用窗实现。
  */
 function enrichActivity(act, now = Date.now()) {
   if (!act) return null
-  const beginAt = Number(act.availableBeginTime) || 0
-  const endAt = Number(act.availableEndTime) || 0
-  const notStarted = beginAt > 0 && now < beginAt
-  const ended = endAt > 0 && now > endAt
-  const inBatch = !notStarted && !ended
+  const useBegin = Number(act.availableBeginTime) || 0
+  const useEnd = Number(act.availableEndTime) || 0
+  const claimBegin = Number(act.claimBeginTime) || useBegin
+  const claimEnd = Number(act.claimEndTime) || useEnd
+  const useNotStarted = useBegin > 0 && now < useBegin
+  const useEnded = useEnd > 0 && now > useEnd
+  const claimNotStarted = claimBegin > 0 && now < claimBegin
+  const claimEnded = claimEnd > 0 && now > claimEnd
+  const inClaimWindow = !claimNotStarted && !claimEnded
+  const inUseWindow = !useNotStarted && !useEnded
   const wxRaw = String(act.wxStatus || '').toLowerCase()
   const shelfOn = act.status !== 'off'
   let statusEffective = shelfOn ? 'on' : 'off'
   let wxStatusEffective = wxRaw || 'unknown'
-  if (ended) {
+  if (useEnded) {
     statusEffective = 'expired'
     wxStatusEffective = 'expired'
   } else if (wxRaw === 'stoped' || wxRaw === 'stopped') {
     wxStatusEffective = 'stoped'
     if (shelfOn) statusEffective = 'off'
-  } else if (notStarted && shelfOn) {
+  } else if (claimNotStarted && shelfOn) {
     statusEffective = 'pending'
   }
-  const canIssue = shelfOn && wxRaw === 'running' && inBatch
+  // 发券：在领取窗内 + 微信运营中 + 支付可用期未整批结束
+  const canIssue = shelfOn && wxRaw === 'running' && inClaimWindow && !useEnded
   return Object.assign(act, {
-    window: ended ? 'ended' : notStarted ? 'not_started' : 'active',
+    claimBeginTime: claimBegin,
+    claimEndTime: claimEnd,
+    availableBeginTime: useBegin,
+    availableEndTime: useEnd,
+    claimWindow: claimEnded ? 'ended' : claimNotStarted ? 'not_started' : 'active',
+    useWindow: useEnded ? 'ended' : useNotStarted ? 'not_started' : 'active',
+    // window 兼容旧字段：以支付可用结束为批次总结束
+    window: useEnded ? 'ended' : claimNotStarted ? 'not_started' : 'active',
+    inClaimWindow,
+    inUseWindow,
+    useNotStarted,
     statusEffective,
     wxStatusEffective,
     canIssue
@@ -118,6 +136,8 @@ function enrichActivity(act, now = Date.now()) {
 function mapActivity(row) {
   if (!row) return null
   const meta = parseJson(row.meta_json, {})
+  const availableBeginTime = Number(row.available_begin_time) || 0
+  const availableEndTime = Number(row.available_end_time) || 0
   return enrichActivity({
     id: row.id,
     name: row.name || '',
@@ -127,8 +147,10 @@ function mapActivity(row) {
     threshold: Number(row.threshold) || 0,
     thresholdYuan: (Number(row.threshold) || 0) / 100,
     probabilityWeight: Number(row.probability_weight) || 0,
-    availableBeginTime: Number(row.available_begin_time) || 0,
-    availableEndTime: Number(row.available_end_time) || 0,
+    availableBeginTime,
+    availableEndTime,
+    claimBeginTime: Number(meta.claimBeginTime) || availableBeginTime,
+    claimEndTime: Number(meta.claimEndTime) || availableEndTime,
     openBeginHm: row.open_begin_hm || '00:00',
     openEndHm: row.open_end_hm || '23:59',
     maxCoupons: Number(row.max_coupons) || 0,
@@ -226,12 +248,19 @@ async function saveActivity(body = {}, admin = null) {
 
   const weight = Math.max(0, Math.round(Number(body.probabilityWeight != null ? body.probabilityWeight : body.probability_weight) || 0))
   const stalls = parseStallList(body.stallMchids != null ? body.stallMchids : body.stall_mchids)
-  const meta = Object.assign({}, parseJson(body.meta, {}), typeof body.meta === 'object' && body.meta ? body.meta : {})
-
-  const existing = await q(
-    'SELECT id, organization_id, frozen_cent, consumed_cent, created_by FROM wx_coupon_activity WHERE id=? LIMIT 1',
-    [id]
+  const existing = await q('SELECT * FROM wx_coupon_activity WHERE id=? LIMIT 1', [id])
+  const meta = Object.assign(
+    {},
+    parseJson(existing[0] && existing[0].meta_json, {}),
+    parseJson(body.meta, {}),
+    typeof body.meta === 'object' && body.meta ? body.meta : {}
   )
+  if (body.claimBeginTime != null || body.claim_begin_time != null) {
+    meta.claimBeginTime = Number(body.claimBeginTime != null ? body.claimBeginTime : body.claim_begin_time) || 0
+  }
+  if (body.claimEndTime != null || body.claim_end_time != null) {
+    meta.claimEndTime = Number(body.claimEndTime != null ? body.claimEndTime : body.claim_end_time) || 0
+  }
   if (existing[0]) {
     if (!admin) throw fail('未登录', 401)
     rbac.assertOwnedRow(admin, existing[0], '活动')
@@ -263,6 +292,19 @@ async function saveActivity(body = {}, admin = null) {
     if (keep[col] != null) return Number(keep[col]) || 0
     return fallback
   }
+  const availableBeginTime = pickNum('availableBeginTime', 'available_begin_time', 'available_begin_time', 0)
+  const availableEndTime = pickNum('availableEndTime', 'available_end_time', 'available_end_time', 0)
+  const claimBeginCheck = Number(meta.claimBeginTime) || availableBeginTime
+  const claimEndCheck = Number(meta.claimEndTime) || availableEndTime
+  if (claimBeginCheck && claimEndCheck && claimEndCheck <= claimBeginCheck) {
+    throw fail('领取结束时间必须晚于领取开始时间')
+  }
+  if (claimEndCheck && availableEndTime && claimEndCheck > availableEndTime) {
+    throw fail('领取结束不能晚于支付可用结束')
+  }
+  meta.claimBeginTime = claimBeginCheck
+  meta.claimEndTime = claimEndCheck
+
   const fields = [
     name,
     stockId,
@@ -270,8 +312,8 @@ async function saveActivity(body = {}, admin = null) {
     faceAmount,
     threshold,
     weight,
-    pickNum('availableBeginTime', 'available_begin_time', 'available_begin_time', 0),
-    pickNum('availableEndTime', 'available_end_time', 'available_end_time', 0),
+    availableBeginTime,
+    availableEndTime,
     String(
       body.openBeginHm != null || body.open_begin_hm != null
         ? body.openBeginHm || body.open_begin_hm
@@ -340,6 +382,16 @@ async function removeActivity(id, admin = null) {
   if (!admin) throw fail('未登录', 401)
   rbac.assertOwnedRow(admin, rows[0], '活动')
   const remain = Number(rows[0].frozen_cent) || 0
+  const outstanding = await outstandingClaimCent(rows[0].stock_id)
+  const outstandingCount = Number(outstanding.count) || 0
+  const outstandingCent = Number(outstanding.cent) || 0
+  if (outstandingCount > 0 || outstandingCent > 0) {
+    throw fail(
+      `仍有 ${outstandingCount} 张已领取未核销（占用约 ¥${(outstandingCent / 100).toFixed(
+        2
+      )}）。请先「释放未用预留」或等核销/过期后再删除，避免公司预留预算卡住无法回收。`
+    )
+  }
   let releasedYuan = 0
   if (remain > 0) {
     const orgWallet = require('./orgWallet')
@@ -897,10 +949,11 @@ async function publicOfferList() {
   })
   const list = []
   for (const act of acts) {
-    const started = act.window !== 'not_started'
+    const claimStarted = act.claimWindow !== 'not_started'
     const running = String(act.wxStatus || '').toLowerCase() === 'running'
     const claimedTotal = await stockClaimedTotal(act.stockId)
     const soldOut = stockSoldOut(act, claimedTotal)
+    const claimBegin = Number(act.claimBeginTime) || Number(act.availableBeginTime) || 0
     list.push({
       id: act.id,
       name: act.name,
@@ -910,21 +963,26 @@ async function publicOfferList() {
       displayTitle: act.displayTitle || act.name,
       displayHint: soldOut
         ? '今日已发完，明天再来'
-        : !started
+        : !claimStarted
           ? (() => {
-              const mins = Math.max(1, Math.ceil(((act.availableBeginTime || 0) - now) / 60000))
-              return mins <= 60 ? `即将开始（约 ${mins} 分钟）` : '即将开始，稍后再领'
+              const mins = Math.max(1, Math.ceil((claimBegin - now) / 60000))
+              return mins <= 60 ? `即将开始（约 ${mins} 分钟）` : '即将开始领取'
             })()
           : !running
             ? '批次暂停发放中'
-            : act.displayHint || '扫码结账抵现',
+            : act.useNotStarted
+              ? '可先领，到可用时间后支付抵扣'
+              : act.displayHint || '扫码结账抵现',
       organizationId: act.organizationId,
       canDraw: !soldOut && !!act.canIssue,
       soldOut,
       claimedTotal,
       maxCoupons: Number(act.maxCoupons) || 0,
+      claimBeginTime: claimBegin,
+      claimEndTime: Number(act.claimEndTime) || Number(act.availableEndTime) || 0,
       availableBeginTime: act.availableBeginTime || 0,
       availableEndTime: act.availableEndTime || 0,
+      useNotStarted: !!act.useNotStarted,
       statusEffective: act.statusEffective,
       wxStatusEffective: act.wxStatusEffective
     })
@@ -963,14 +1021,15 @@ async function todayOffer(openid) {
 
   const tiers = []
   for (const act of acts) {
-    // 启用即展示：不再按「小程序开放起止」时段限制；抽奖权重仅作兼容字段，领取时均视为可领
-    const beginAt = Number(act.availableBeginTime) || 0
-    const endAt = Number(act.availableEndTime) || 0
-    const notStarted = act.window === 'not_started'
-    const ended = act.window === 'ended'
-    // 已过期超过 2 天的批次不再占领券页；刚过期仍展示原因
-    if (ended && endAt > 0 && now - endAt > 2 * 24 * 60 * 60 * 1000) continue
-    // 同一 openid + stock_id 终身限领（默认 1 次）；不再按「自然日」重置
+    const useBegin = Number(act.availableBeginTime) || 0
+    const useEnd = Number(act.availableEndTime) || 0
+    const claimBegin = Number(act.claimBeginTime) || useBegin
+    const claimEnd = Number(act.claimEndTime) || useEnd
+    const claimNotStarted = act.claimWindow === 'not_started'
+    const claimEnded = act.claimWindow === 'ended'
+    const useEnded = act.useWindow === 'ended'
+    // 支付可用已结束超过 2 天不再占领券页
+    if (useEnded && useEnd > 0 && now - useEnd > 2 * 24 * 60 * 60 * 1000) continue
     const got = openid ? await userReceivedStock(openid, act.stockId) : 0
     const perUser = Math.max(1, Number(act.perUserLimit) || 1)
     const hitLimit = got >= perUser
@@ -980,13 +1039,15 @@ async function todayOffer(openid) {
     const canDraw = !soldOut && !!act.canIssue && !hitLimit
     let reason = ''
     if (soldOut) reason = '已领完'
-    else if (ended || act.statusEffective === 'expired') reason = '批次已过期'
-    else if (notStarted) {
-      const mins = Math.max(1, Math.ceil((beginAt - now) / 60000))
-      reason = mins <= 60 ? `即将开始（约 ${mins} 分钟）` : '即将开始'
-    } else if (hitLimit) reason = '已领取'
+    else if (useEnded || act.statusEffective === 'expired') reason = '批次已过期'
+    else if (claimNotStarted) {
+      const mins = Math.max(1, Math.ceil((claimBegin - now) / 60000))
+      reason = mins <= 60 ? `即将开始（约 ${mins} 分钟）` : '即将开始领取'
+    } else if (claimEnded) reason = '领取已结束'
+    else if (hitLimit) reason = '已领取'
     else if (act.status === 'off') reason = '活动已停用'
     else if (!wxRunning) reason = '批次未在运行'
+    else if (canDraw && act.useNotStarted) reason = '可先领，到可用时间后支付抵扣'
     tiers.push({
       id: act.id,
       name: act.name,
@@ -1002,8 +1063,11 @@ async function todayOffer(openid) {
       perUserLimit: act.perUserLimit,
       canDraw,
       soldOut,
-      availableBeginTime: beginAt,
-      availableEndTime: endAt,
+      claimBeginTime: claimBegin,
+      claimEndTime: claimEnd,
+      availableBeginTime: useBegin,
+      availableEndTime: useEnd,
+      useNotStarted: !!act.useNotStarted,
       statusEffective: act.statusEffective,
       wxStatusEffective: act.wxStatusEffective,
       reason
@@ -1097,7 +1161,18 @@ async function prepareClaim(openid, body = {}) {
   }
   if (act.status === 'off') return { ok: false, message: '活动已停用，暂不可领取' }
   if (!act.canIssue) {
-    return { ok: false, message: '该活动暂不可领（未启用、未到可用时间或微信未运营）', offer }
+    return {
+      ok: false,
+      message:
+        act.claimWindow === 'not_started'
+          ? '还未到领取时间'
+          : act.claimWindow === 'ended'
+            ? '领取时间已结束'
+            : act.useWindow === 'ended'
+              ? '批次已过期'
+              : '该活动暂不可领（未启用或微信未运营）',
+      offer
+    }
   }
   const already = await userReceivedStock(openid, act.stockId)
   const perUser = Math.max(1, Number(act.perUserLimit) || 1)
@@ -2391,13 +2466,31 @@ async function createStock(body = {}, admin) {
   }
   if (maxAmountByDay < 0) throw fail('单天预算不能为负')
   if (maxAmountByDay > 0 && maxAmountByDay > totalBudget) throw fail('单天预算不能大于总预算（面额×张数）')
-  let begin = parseShanghai(body.availableBegin || body.available_begin, '开始时间')
-  const end = parseShanghai(body.availableEnd || body.available_end, '结束时间')
+  // 支付可用时间 → 微信 available_begin/end（核销窗口）
+  let begin = parseShanghai(body.availableBegin || body.available_begin, '可用开始')
+  const end = parseShanghai(body.availableEnd || body.available_end, '可用结束')
   const earliest = Date.now() + 2 * 60 * 1000
   if (begin.ms < earliest) begin = { stamp: shanghaiStamp(new Date(earliest)), ms: earliest }
-  if (end.ms <= begin.ms) throw fail('结束时间必须晚于开始时间')
-  if (end.ms - begin.ms > 90 * 24 * 60 * 60 * 1000) throw fail('可用时间最长 90 天')
+  if (end.ms <= begin.ms) throw fail('可用结束时间必须晚于可用开始时间')
+  if (end.ms - begin.ms > 90 * 24 * 60 * 60 * 1000) throw fail('可用时间最长 90 天（微信规定）')
   if (begin.ms > Date.now() + 365 * 24 * 60 * 60 * 1000) throw fail('不能创建 365 天后才开始的批次')
+  // 领取时间：可早于可用开始（官方允许批次开始前发放）；不可晚于可用结束
+  let claimBeginMs = begin.ms
+  let claimEndMs = end.ms
+  if (body.claimBegin || body.claim_begin) {
+    claimBeginMs = parseShanghai(body.claimBegin || body.claim_begin, '领取开始').ms
+  }
+  if (body.claimEnd || body.claim_end) {
+    claimEndMs = parseShanghai(body.claimEnd || body.claim_end, '领取结束').ms
+  }
+  if (claimEndMs <= claimBeginMs) throw fail('领取结束时间必须晚于领取开始时间')
+  if (claimEndMs > end.ms) throw fail('领取结束不能晚于支付可用结束')
+  if (claimBeginMs > begin.ms) {
+    // 领取开始晚于可用开始：允许，只是可用开始后才开放领取
+  }
+  if (claimBeginMs < Date.now() - 60 * 1000) {
+    claimBeginMs = Date.now()
+  }
   const allowed = await activeMerchantIds(organizationId)
   const picked = parseStallList(body.mchids || body.availableMerchants || body.stallMchids)
   const merchants = picked.length ? picked.filter((id) => allowed.indexOf(id) >= 0) : allowed
@@ -2511,6 +2604,8 @@ async function createStock(body = {}, admin) {
     probabilityWeight: 100,
     availableBeginTime: begin.ms,
     availableEndTime: end.ms,
+    claimBeginTime: claimBeginMs,
+    claimEndTime: claimEndMs,
     openBeginHm: '00:00',
     openEndHm: '23:59',
     maxCoupons,
@@ -2531,6 +2626,8 @@ async function createStock(body = {}, admin) {
       merchantName,
       backgroundColor,
       jumpTarget: jumpTarget || 'PAYMENT_CODE',
+      claimBeginTime: claimBeginMs,
+      claimEndTime: claimEndMs,
       goodsTag,
       tradeType,
       availableItems,
@@ -2547,6 +2644,8 @@ async function createStock(body = {}, admin) {
     merchantCount: merchants.length,
     begin: begin.stamp,
     end: end.stamp,
+    claimBeginMs,
+    claimEndMs,
     maxAmountFen: totalBudget,
     frozenYuan: freezeCent / 100,
     autoMapped: true,

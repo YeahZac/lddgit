@@ -6,6 +6,8 @@ const remote = require('./remote')
 
 const PHONE_FLAG = 'ldd_has_phone'
 const PHONE_VALUE = 'ldd_phone_mask'
+/** 用户主动退出后：即使服务端仍绑着手机号，也要求再次「手机号授权登录」 */
+const REAUTH_KEY = 'ldd_need_phone_reauth'
 
 /** 进入即视为个人数据页，未登录直接弹登录 */
 const PERSONAL_PATHS = [
@@ -64,7 +66,32 @@ function writeHasPhone(ok, phone) {
   } catch (_) {}
 }
 
+function needsPhoneReauth() {
+  try {
+    return !!wx.getStorageSync(REAUTH_KEY)
+  } catch (_) {
+    return false
+  }
+}
+
+function clearPhoneReauth() {
+  try {
+    wx.removeStorageSync(REAUTH_KEY)
+  } catch (_) {}
+}
+
+function markPhoneReauth() {
+  try {
+    wx.setStorageSync(REAUTH_KEY, 1)
+  } catch (_) {}
+  writeHasPhone(false)
+}
+
 function syncFromProfile(profile) {
+  if (needsPhoneReauth()) {
+    writeHasPhone(false)
+    return false
+  }
   if (!profile || typeof profile !== 'object') {
     writeHasPhone(false)
     return false
@@ -76,6 +103,7 @@ function syncFromProfile(profile) {
 }
 
 function isPhoneAuthed() {
+  if (needsPhoneReauth()) return false
   return !!(remote.getToken() && readHasPhone())
 }
 
@@ -111,6 +139,10 @@ async function refreshPhoneAuth() {
   if (!remote.enabled()) {
     writeHasPhone(false)
     return { ok: false, needPhone: true, message: '未配置远端' }
+  }
+  if (needsPhoneReauth()) {
+    writeHasPhone(false)
+    return { ok: false, needPhone: true, message: '请重新授权手机号登录' }
   }
   const hadPhone = readHasPhone()
   const hadToken = !!remote.getToken()
@@ -220,6 +252,22 @@ async function guardPage(page, opts) {
   return false
 }
 
+/**
+ * 退出登录：作废 token、清本地手机号门禁；
+ * 下次业务操作需再次「手机号授权登录」（openid 账号资产保留）。
+ */
+async function logout() {
+  markPhoneReauth()
+  try {
+    await remote.logout()
+  } catch (_) {
+    remote.setToken('')
+    if (remote.clearOpenid) remote.clearOpenid()
+  }
+  writeHasPhone(false)
+  return { ok: true }
+}
+
 module.exports = {
   isPhoneAuthed,
   readHasPhone,
@@ -230,6 +278,10 @@ module.exports = {
   openPhoneLogin,
   syncFromProfile,
   writeHasPhone,
+  needsPhoneReauth,
+  clearPhoneReauth,
+  markPhoneReauth,
+  logout,
   needsAuthPath,
   tipForPath,
   PERSONAL_PATHS
