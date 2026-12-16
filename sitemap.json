@@ -1,4 +1,7 @@
 {
-  "desc": "乐多多页面均可被索引",
-  "rules": [{ "action": "allow", "page": "*" }]
+  "desc": "乐多多索引规则：未配置内容的文章页不对索引开放",
+  "rules": [
+    { "action": "disallow", "page": "pages/article/article" },
+    { "action": "allow", "page": "*" }
+  ]
 }

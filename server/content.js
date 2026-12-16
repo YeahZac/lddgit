@@ -384,12 +384,59 @@ async function publicDoc(doc, origin) {
     const fromDb = await require('./blessings').catalogBlessings(origin)
     if (fromDb && fromDb.length) blessings = fromDb
   } catch (_) {}
+
+  // 抽奖展示：仅启用且有名称的奖项；实物缺图时回落物料图
+  const cos = require('./cos')
+  const materials = require('./materials')
+  const materialImageById = {}
+  try {
+    const picker = await materials.picker({}, origin)
+    ;((picker && picker.list) || []).forEach((m) => {
+      if (!m || !m.id) return
+      const img = m.image || ''
+      if (img) materialImageById[String(m.id)] = img
+    })
+  } catch (_) {}
+
+  const prizes = view.lottery.prizes
+    .filter((item) => item && item.status === 'on' && String(item.name || '').trim())
+    .map((item) => {
+      const goodsId = item.goodsId || item.materialId || ''
+      let image = item.image || ''
+      if (!image && goodsId && materialImageById[String(goodsId)]) {
+        image = materialImageById[String(goodsId)]
+      }
+      if (!image && goodsId) {
+        const g = (view.goods || []).find((row) => String(row.id) === String(goodsId) || String(row.materialId || '') === String(goodsId))
+        if (g && g.image) image = g.image
+      }
+      return {
+        id: item.id,
+        name: item.name,
+        type: item.type,
+        value: item.value,
+        goodsId,
+        image: cos.resolveDisplayUrl(image, origin) || image || ''
+      }
+    })
+
+  // 轮播：文章未发布/无 id 的不暴露文章跳转，避免审核进空白文章页
+  const banners = (view.banners || []).map((item) => {
+    const link = item.link && typeof item.link === 'object' ? Object.assign({}, item.link) : {}
+    if (link.type === 'article' && !String(link.articleId || '').trim()) {
+      link.type = 'path'
+      link.path = link.path || '/pages/home/home'
+      link.articleId = ''
+    }
+    return Object.assign({}, item, { link })
+  })
+
   return {
     goods: view.goods,
     coupons: view.coupons,
     checkinGains: view.checkinGains,
     checkinGifts: view.checkinGifts,
-    banners: view.banners,
+    banners,
     steps: view.steps,
     blessings,
     moods: view.moods,
@@ -398,14 +445,7 @@ async function publicDoc(doc, origin) {
       title: lottery.title,
       cost: lottery.cost,
       dailyLimit: lottery.dailyLimit,
-      prizes: view.lottery.prizes.filter((item) => item.status === 'on').map((item) => ({
-        id: item.id,
-        name: item.name,
-        type: item.type,
-        value: item.value,
-        goodsId: item.goodsId || '',
-        image: item.image || ''
-      }))
+      prizes
     }
   }
 }

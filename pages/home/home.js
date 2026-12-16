@@ -407,8 +407,25 @@ Page({
       wx.navigateTo({ url: `/pages/article/article?url=${encodeURIComponent(link.htmlUrl)}` })
       return
     }
-    if (type === 'article' && link.articleId) {
-      wx.navigateTo({ url: `/pages/article/article?id=${encodeURIComponent(link.articleId)}` })
+    if (type === 'article') {
+      const articleId = String(link.articleId || '').trim()
+      if (!articleId) {
+        wx.showToast({ title: '文章未配置', icon: 'none' })
+        return
+      }
+      try {
+        const probe = await api.invoke(`/api/articles/${encodeURIComponent(articleId)}`, 'GET')
+        const article = probe && (probe.data || probe.article)
+        const hasBody = !!(article && (String(article.bodyHtml || '').trim() || String(article.externalUrl || '').trim()))
+        if (!article || article.status === 'off' || !hasBody) {
+          wx.showToast({ title: '文章未配置', icon: 'none' })
+          return
+        }
+      } catch (_) {
+        wx.showToast({ title: '文章未配置', icon: 'none' })
+        return
+      }
+      wx.navigateTo({ url: `/pages/article/article?id=${encodeURIComponent(articleId)}` })
       return
     }
     if (type === 'miniprogram' && link.appId) {

@@ -132,10 +132,11 @@
 }
 
 .feature-ico {
-  width: 48rpx;
-  height: 48rpx;
+  width: 52rpx;
+  height: 52rpx;
   border-radius: 12rpx;
   display: block;
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .feature-t {
@@ -192,10 +193,11 @@
 }
 
 .menu-ico {
-  width: 44rpx;
-  height: 44rpx;
+  width: 48rpx;
+  height: 48rpx;
   border-radius: 12rpx;
   flex-shrink: 0;
+  background: #fff7f6;
 }
 
 .menu-t {

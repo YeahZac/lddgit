@@ -36,17 +36,17 @@
 
     <view class="feature-row">
       <view class="feature tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="scanPay">
-        <image class="feature-ico" src="{{brandIcon}}" mode="aspectFill" />
+        <image class="feature-ico" src="{{icons.scan}}" mode="aspectFit" />
         <text class="feature-t">扫码付款</text>
         <text class="feature-s">扫档口收款码</text>
       </view>
       <view class="feature tap" hover-class="tap-soft-hover" hover-stay-time="80" bindtap="goHomeCheckin">
-        <image class="feature-ico" src="{{brandIcon}}" mode="aspectFill" />
+        <image class="feature-ico" src="{{icons.checkin}}" mode="aspectFit" />
         <text class="feature-t">{{copy.checkinTitle || '签到'}}</text>
         <text class="feature-s">去签到领乐豆</text>
       </view>
       <view class="feature tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/lottery/lottery" bindtap="open">
-        <image class="feature-ico" src="{{brandIcon}}" mode="aspectFill" />
+        <image class="feature-ico" src="{{icons.lottery}}" mode="aspectFit" />
         <text class="feature-t">{{copy.lotteryEntry || '抽奖'}}</text>
         <text class="feature-s">{{copy.lotteryEntryDesc || '花乐豆转一次'}}</text>
       </view>
@@ -57,28 +57,28 @@
     <view class="menu-card">
       <view class="menu-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/ledger/ledger" bindtap="open">
         <view class="menu-left">
-          <image class="menu-ico" src="{{brandIcon}}" mode="aspectFill" />
+          <image class="menu-ico" src="{{icons.ledger}}" mode="aspectFit" />
           <text class="menu-t">{{copy.pointsName || '乐豆'}}明细</text>
         </view>
         <text class="menu-arrow">›</text>
       </view>
       <view class="menu-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/coupon/coupon" bindtap="open">
         <view class="menu-left">
-          <image class="menu-ico" src="{{brandIcon}}" mode="aspectFill" />
+          <image class="menu-ico" src="{{icons.coupon}}" mode="aspectFit" />
           <text class="menu-t">我的优惠券</text>
         </view>
         <text class="menu-arrow">›</text>
       </view>
       <view class="menu-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/orders/orders" bindtap="open">
         <view class="menu-left">
-          <image class="menu-ico" src="{{brandIcon}}" mode="aspectFill" />
+          <image class="menu-ico" src="{{icons.orders}}" mode="aspectFit" />
           <text class="menu-t">我的订单</text>
         </view>
         <text class="menu-arrow">›</text>
       </view>
       <view class="menu-row tap" hover-class="tap-soft-hover" hover-stay-time="80" data-url="/pages/address/address" bindtap="open">
         <view class="menu-left">
-          <image class="menu-ico" src="{{brandIcon}}" mode="aspectFill" />
+          <image class="menu-ico" src="{{icons.address}}" mode="aspectFit" />
           <text class="menu-t">收货地址</text>
         </view>
         <text class="menu-arrow">›</text>

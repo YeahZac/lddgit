@@ -38,10 +38,17 @@
           class="slice-lab"
           wx:for="{{pool}}"
           wx:key="id"
-          style="transform: rotate({{item.mid}}deg) translateY(-196rpx) rotate(-{{item.mid}}deg);"
+          style="transform: rotate({{item.mid}}deg) translateY(-{{item.pinRadius}}rpx) rotate(-{{item.mid}}deg);"
         >
           <view class="prize-pin">
-            <image wx:if="{{item.image}}" class="prize-ico" src="{{item.image}}" mode="aspectFill" />
+            <image
+              wx:if="{{item.image}}"
+              class="prize-ico"
+              src="{{item.image}}"
+              mode="aspectFill"
+              data-id="{{item.id}}"
+              binderror="onPrizeImgError"
+            />
             <view wx:else class="prize-ico placeholder">{{item.shortType}}</view>
             <text class="prize-lab">{{item.label}}</text>
           </view>

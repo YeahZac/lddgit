@@ -2,6 +2,7 @@ const store = require('../../utils/store')
 const catalog = require('../../utils/catalog')
 const remote = require('../../utils/lddRemote')
 const authSession = require('../../utils/authSession')
+const config = require('../../utils/config')
 
 const SLICE_A = '#1e293b'
 const SLICE_B = '#334155'
@@ -19,25 +20,53 @@ function slicePalette(n) {
   return [SLICE_A, SLICE_B, SLICE_C]
 }
 
+function resolvePrizeImage(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return ''
+  if (/^https?:\/\//i.test(s) || /^\/\//.test(s) || s.indexOf('data:') === 0) return s
+  if (s.indexOf('/assets/') === 0) return s
+  const base = String(config.adminBase || '').replace(/\/$/, '')
+  if (!base) return s
+  if (s.indexOf('/api/media') === 0 || s.indexOf('/') === 0) return `${base}${s}`
+  return `${base}/${s}`
+}
+
 function buildPool(prizes) {
-  const list = (prizes || []).filter((p) => p && p.status !== 'off')
+  const seen = {}
+  const list = (prizes || []).filter((p) => {
+    if (!p || p.status === 'off') return false
+    const name = String(p.name || '').trim()
+    if (!name) return false
+    const id = String(p.id || name)
+    if (seen[id]) return false
+    seen[id] = true
+    return true
+  })
   const n = Math.max(1, list.length)
   const per = 360 / n
+  // 扇区视觉中心：略靠外缘，保证图文落在扇形正中
+  const pinRadius = n <= 4 ? 200 : n <= 6 ? 188 : 176
   return list.map((p, i) => {
     const type = p.type || p.prizeType || ''
-    const name = p.name || '奖品'
+    const name = String(p.name || '奖品').trim()
     let label = shortName(name)
     if (type === 'points' && Number(p.value) > 0) label = shortName(`乐豆×${p.value}`)
+    let image = resolvePrizeImage(p.image || '')
+    if (!image && (p.goodsId || p.materialId)) {
+      const g = catalog.findGoods(p.goodsId || p.materialId)
+      if (g && g.image) image = resolvePrizeImage(g.image)
+    }
     return {
-      id: p.id,
+      id: p.id || `p${i}`,
       name,
       type,
       value: Number(p.value) || 0,
       goodsId: p.goodsId || '',
-      image: p.image || '',
+      image,
       label,
       shortType: type === 'points' ? '豆' : type === 'goods' ? '物' : '谢',
-      mid: -90 + (i + 0.5) * per
+      mid: -90 + (i + 0.5) * per,
+      pinRadius
     }
   })
 }
@@ -99,27 +128,34 @@ Page({
     const pool = buildPool(lottery.prizes || [])
     this.lottery = lottery
     this.online = !!(doc && doc.lottery)
-    this.setData({
-      title: lottery.title || '乐豆抽奖',
-      cost: Number(lottery.cost) || 20,
-      points: store.read().points,
-      pool,
-      dailyLimit: Number(lottery.dailyLimit) || 15
-    })
+    this.setData(
+      {
+        title: lottery.title || '乐豆抽奖',
+        cost: Number(lottery.cost) || 20,
+        points: store.read().points,
+        pool,
+        discImage: '',
+        dailyLimit: Number(lottery.dailyLimit) || 15
+      },
+      () => this.drawDisc(pool.length)
+    )
     wx.setNavigationBarTitle({ title: lottery.title || '抽奖' })
-    this.drawDisc(pool.length)
     await this.loadRules()
   },
 
   drawDisc(count) {
     const n = Math.max(1, Number(count) || 1)
     const palette = slicePalette(n)
+    this._discDrawToken = (this._discDrawToken || 0) + 1
+    const token = this._discDrawToken
     const run = () => {
+      if (token !== this._discDrawToken) return
       wx.createSelectorQuery()
         .in(this)
         .select('#wheelDisc')
         .fields({ node: true, size: true })
         .exec((res) => {
+          if (token !== this._discDrawToken) return
           const info = res && res[0]
           if (!info || !info.node) return
           const canvas = info.node
@@ -174,12 +210,23 @@ Page({
             destWidth: Math.floor(width * dpr),
             destHeight: Math.floor(height * dpr),
             success: (r) => {
+              if (token !== this._discDrawToken) return
               if (r && r.tempFilePath) this.setData({ discImage: r.tempFilePath })
             }
           })
         })
     }
     setTimeout(run, 40)
+  },
+
+  onPrizeImgError(event) {
+    const id = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id
+    if (!id) return
+    const pool = (this.data.pool || []).map((row) => {
+      if (String(row.id) !== String(id)) return row
+      return Object.assign({}, row, { image: '' })
+    })
+    this.setData({ pool })
   },
 
   async loadRules() {

@@ -5,8 +5,16 @@ const api = require('../../utils/remote')
 const authSession = require('../../utils/authSession')
 const scanPayUtil = require('../../utils/scanPay')
 
-const BRAND_ICON = '/assets/ui/brand-icon.png'
 const DEFAULT_AVATAR = '/assets/ui/avatar-default.png'
+const ICONS = {
+  scan: '/assets/ui/mine/scan.png',
+  checkin: '/assets/ui/mine/checkin.png',
+  lottery: '/assets/ui/mine/lottery.png',
+  ledger: '/assets/ui/mine/ledger.png',
+  coupon: '/assets/ui/mine/coupon.png',
+  orders: '/assets/ui/mine/orders.png',
+  address: '/assets/ui/mine/address.png'
+}
 
 function shortUserCode(data) {
   const raw = String((data && (data.openid || data.clientId)) || '').trim()
@@ -26,7 +34,7 @@ Page({
     loggedIn: false,
     phoneAuthed: false,
     avatarUrl: DEFAULT_AVATAR,
-    brandIcon: BRAND_ICON,
+    icons: ICONS,
     userCode: '未登录'
   },
 
@@ -45,7 +53,7 @@ Page({
       copy,
       profile,
       avatarUrl: avatar || DEFAULT_AVATAR,
-      brandIcon: BRAND_ICON,
+      icons: ICONS,
       userCode: shortUserCode(data),
       points: data.points,
       couponCount: (data.coupons || []).filter((item) => !item.used).length,

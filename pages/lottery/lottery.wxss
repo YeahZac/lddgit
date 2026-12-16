@@ -135,36 +135,38 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 140rpx;
-  margin-left: -70rpx;
-  margin-top: -40rpx;
+  width: 168rpx;
+  margin-left: -84rpx;
+  margin-top: -72rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
 }
 .prize-ico {
-  width: 68rpx;
-  height: 68rpx;
-  border-radius: 16rpx;
-  background: rgba(255, 255, 255, 0.95);
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.96);
   overflow: hidden;
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.18);
 }
 .prize-ico.placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
+  font-size: 34rpx;
   color: #7c2d12;
   font-weight: 800;
 }
 .prize-lab {
-  width: 140rpx;
-  margin-top: 6rpx;
-  font-size: 20rpx;
+  width: 168rpx;
+  margin-top: 10rpx;
+  font-size: 22rpx;
   font-weight: 800;
   color: #fde68a;
   text-align: center;
-  line-height: 1.2;
+  line-height: 1.25;
   text-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.45);
 }
 .hub {
