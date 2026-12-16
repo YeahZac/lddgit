@@ -3418,7 +3418,7 @@
       openModal(`<div class="modal"><header><h2>生成档口付款方码</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
-          <p class="hint">商户 ${field(cur.name)} / ${field(mchid)}。<strong>生成的是方形收款码</strong>（标准 QR + 店名/经营标），不是圆形小程序码。未正式发布请选体验版/开发版；扫码微信号须在成员名单中。</p>
+          <p class="hint">商户 ${field(cur.name)} / ${field(mchid)}。<strong>生成的是方形收款码</strong>（标准 QR + 店名/优惠商户标），不是圆形小程序码。未正式发布请选体验版/开发版；扫码微信号须在成员名单中。</p>
           <label>打开小程序版本</label>
           <select id="mchPayEnv" class="field">
             <option value="trial" selected>体验版（测试推荐）</option>
