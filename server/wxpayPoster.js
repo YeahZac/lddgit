@@ -1,7 +1,7 @@
 /**
- * 微信支付门店收款码海报（纯绘）：
- * 绿底 + 「推荐使用微信支付」+ 白卡方形 QR（中心商户 LOGO）+ 店名「经营」+ 底栏微信支付。
- * 不再贴参考照片底图，避免残留字/半截标题；中文用 sharp/pango 或预渲染 PNG。
+ * 微信支付门店收款码海报（1:1 对齐官方样张）：
+ * 以真实海报底图为底板（绿底弧面 + 白卡轮廓 +「推荐使用微信支付」+ 底栏微信支付），
+ * 仅替换：二维码内容、中心 LOGO、店铺名称 +「经营」标。
  */
 const fs = require('fs')
 const path = require('path')
@@ -12,17 +12,18 @@ const W = 828
 const H = 1124
 const GREEN = '#07C160'
 const ASSETS = path.join(__dirname, 'public/admin/assets')
+const BASE = path.join(ASSETS, 'wxpay-poster-base.png')
 const BADGE = path.join(ASSETS, 'badge-jingying.png')
 const DEFAULT_LOGO = path.join(ASSETS, 'merchant-logo-default.png')
 const TITLE_BAR = path.join(ASSETS, 'poster-title-wxpay.png')
 const FOOT_TEXT = path.join(ASSETS, 'poster-foot-wxpay-text.png')
 
-const CARD = { left: 78, top: 168, width: 672, height: 760, radius: 28 }
-const QR = { left: 176, top: 248, size: 476 }
-const NAME = { left: 120, top: 748, width: 588, height: 72 }
-const LOGO_SIZE = 96
+/** 相对 828×1124 官方样张测得的槽位（对齐真实收款海报） */
+const QR = { left: 194, top: 256, size: 440 }
+const NAME = { left: 110, top: 728, width: 608, height: 78 }
+const LOGO_SIZE = 88
 
-function truncateName(name, max = 14) {
+function truncateName(name, max = 12) {
   const s = String(name || '店铺收款').trim() || '店铺收款'
   if ([...s].length <= max) return s
   return `${[...s].slice(0, max - 1).join('')}…`
@@ -38,12 +39,12 @@ function escapePango(s) {
 async function renderNamePng(storeName) {
   const title = truncateName(storeName)
   const len = [...title].length
-  const pt = len <= 4 ? 36 : len <= 8 ? 30 : len <= 12 ? 26 : 22
+  const pt = len <= 3 ? 38 : len <= 6 ? 34 : len <= 9 ? 30 : 26
   const size = Math.round(pt * 1024)
   const textBuf = await sharp({
     text: {
-      text: `<span foreground="#1a1a1a" size="${size}" weight="bold">${escapePango(title)}</span>`,
-      width: Math.max(120, NAME.width - 160),
+      text: `<span foreground="#1A1A1A" size="${size}" weight="bold">${escapePango(title)}</span>`,
+      width: Math.max(120, NAME.width - 150),
       height: NAME.height,
       rgba: true,
       align: 'centre'
@@ -69,7 +70,6 @@ async function defaultLogoBuffer() {
     .toBuffer()
 }
 
-/** 微信绿气泡 LOGO（底栏） */
 function wxPayIconSvg(size = 56) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 56 56">
   <circle cx="28" cy="28" r="28" fill="#07C160"/>
@@ -78,14 +78,14 @@ function wxPayIconSvg(size = 56) {
 }
 
 /**
- * 生成标准方形 QR（方码），中心叠圆形商户 LOGO + 绿勾角标。
+ * 标准方形 QR（方码），中心叠圆形商户 LOGO + 绿勾角标。
  */
 async function makeSquarePayQr(content, logoBuf = null) {
   const raw = await QRCode.toBuffer(String(content || ''), {
     type: 'png',
     errorCorrectionLevel: 'H',
     margin: 1,
-    width: 640,
+    width: 720,
     color: { dark: '#000000', light: '#FFFFFF' }
   })
   let logo = logoBuf && Buffer.isBuffer(logoBuf) ? logoBuf : await defaultLogoBuffer()
@@ -104,35 +104,80 @@ async function makeSquarePayQr(content, logoBuf = null) {
     .png()
     .toBuffer()
 
-  const pad = 8
+  const pad = 7
+  const ringSize = LOGO_SIZE + pad * 2
+  const ringMask = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${ringSize}" height="${ringSize}">
+      <circle cx="${ringSize / 2}" cy="${ringSize / 2}" r="${ringSize / 2}" fill="#fff"/>
+    </svg>`
+  )
   const ring = await sharp({
     create: {
-      width: LOGO_SIZE + pad * 2,
-      height: LOGO_SIZE + pad * 2,
+      width: ringSize,
+      height: ringSize,
       channels: 4,
       background: { r: 255, g: 255, b: 255, alpha: 1 }
     }
   })
-    .composite([{ input: logoCircle, left: pad, top: pad }])
+    .composite([
+      { input: logoCircle, left: pad, top: pad },
+      { input: ringMask, blend: 'dest-in' }
+    ])
     .png()
     .toBuffer()
 
-  const check = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36">
-    <circle cx="18" cy="18" r="18" fill="#07C160"/>
-    <path d="M10 19 l5 5 11-12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  const checkSize = 34
+  const check = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${checkSize}" height="${checkSize}">
+    <circle cx="${checkSize / 2}" cy="${checkSize / 2}" r="${checkSize / 2}" fill="#07C160"/>
+    <path d="M9 18 l5 5 11-12" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`)
 
   const qrMeta = await sharp(raw).metadata()
-  const side = qrMeta.width || 640
-  const left = Math.round((side - (LOGO_SIZE + pad * 2)) / 2)
+  const side = qrMeta.width || 720
+  const left = Math.round((side - ringSize) / 2)
   const top = left
   return sharp(raw)
     .composite([
       { input: ring, left, top },
       {
         input: await sharp(check).png().toBuffer(),
-        left: left + LOGO_SIZE + pad * 2 - 28,
-        top: top + LOGO_SIZE + pad * 2 - 28
+        left: left + ringSize - checkSize + 2,
+        top: top + ringSize - checkSize + 2
+      }
+    ])
+    .png()
+    .toBuffer()
+}
+
+async function ensureJingyingBadge() {
+  if (fs.existsSync(BADGE)) {
+    return sharp(BADGE).resize({ height: 38 }).png().toBuffer()
+  }
+  const label = await sharp({
+    text: {
+      text: '<span foreground="#ffffff" size="22528" weight="bold">经营</span>',
+      width: 90,
+      height: 36,
+      rgba: true,
+      align: 'centre'
+    }
+  })
+    .png()
+    .toBuffer()
+  const lm = await sharp(label).metadata()
+  const bw = Math.max(72, (lm.width || 48) + 28)
+  const bh = 38
+  const bg = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${bw}" height="${bh}">
+      <rect x="0" y="0" width="${bw}" height="${bh}" rx="8" ry="8" fill="#07C160"/>
+    </svg>`
+  )
+  return sharp(bg)
+    .composite([
+      {
+        input: label,
+        left: Math.round((bw - (lm.width || 40)) / 2),
+        top: Math.round((bh - (lm.height || 28)) / 2)
       }
     ])
     .png()
@@ -141,19 +186,13 @@ async function makeSquarePayQr(content, logoBuf = null) {
 
 async function nameRowComposite(storeName) {
   const { buf: nameBuf, width: nameW, height: nameH } = await renderNamePng(storeName)
-  const badgeBuf = fs.existsSync(BADGE)
-    ? await sharp(BADGE).resize({ height: 40 }).png().toBuffer()
-    : await sharp({
-        create: { width: 72, height: 34, channels: 3, background: '#07C160' }
-      })
-        .png()
-        .toBuffer()
+  const badgeBuf = await ensureJingyingBadge()
   const badgeMeta = await sharp(badgeBuf).metadata()
   const badgeW = badgeMeta.width || 72
-  const badgeH = badgeMeta.height || 40
-  const gap = 14
+  const badgeH = badgeMeta.height || 38
+  const gap = 12
   const groupW = nameW + gap + badgeW
-  const startX = Math.max(8, Math.round((NAME.width - groupW) / 2))
+  const startX = Math.max(0, Math.round((NAME.width - groupW) / 2))
   const nameY = Math.max(0, Math.round((NAME.height - nameH) / 2))
   const badgeY = Math.max(0, Math.round((NAME.height - badgeH) / 2))
   const canvas = await sharp({
@@ -184,7 +223,6 @@ async function roundedCard(width, height, radius, color = '#ffffff') {
   return sharp(svg).png().toBuffer()
 }
 
-/** 底部白色弧面 */
 async function bottomWave() {
   const svg = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="280">
@@ -256,20 +294,48 @@ async function footBrand() {
   }
 }
 
-/**
- * @param {Buffer} qrPng 方形码 PNG
- * @param {string} storeName 后台商户名称
- */
-async function composeWxpayPoster(qrPng, storeName, _logoBuf = null) {
-  if (!qrPng || !Buffer.isBuffer(qrPng)) throw new Error('缺少收款码图片')
-
+async function loadBaseTemplate() {
+  if (fs.existsSync(BASE)) {
+    return sharp(BASE).resize(W, H, { fit: 'fill' }).png().toBuffer()
+  }
+  // 无底图时回退纯绘（比例对齐官方样张）
   const bg = await sharp({
     create: { width: W, height: H, channels: 3, background: GREEN }
   })
     .png()
     .toBuffer()
+  const card = await roundedCard(672, 760, 28)
+  const wave = await bottomWave()
+  const title = await titleBanner()
+  const foot = await footBrand()
+  const titleMeta = await sharp(title).metadata()
+  return sharp(bg)
+    .composite([
+      { input: wave, left: 0, top: H - 280 },
+      { input: card, left: 78, top: 168 },
+      {
+        input: title,
+        left: Math.max(0, Math.round((W - (titleMeta.width || W)) / 2)),
+        top: 56
+      },
+      {
+        input: foot.buf,
+        left: Math.round((W - foot.width) / 2),
+        top: H - 118
+      }
+    ])
+    .png()
+    .toBuffer()
+}
 
-  const card = await roundedCard(CARD.width, CARD.height, CARD.radius)
+/**
+ * @param {Buffer} qrPng 方形码 PNG（已含中心 LOGO）
+ * @param {string} storeName 后台商户名称
+ */
+async function composeWxpayPoster(qrPng, storeName, _logoBuf = null) {
+  if (!qrPng || !Buffer.isBuffer(qrPng)) throw new Error('缺少收款码图片')
+
+  const base = await loadBaseTemplate()
   const qrResized = await sharp(qrPng)
     .resize(QR.size, QR.size, {
       fit: 'contain',
@@ -278,26 +344,24 @@ async function composeWxpayPoster(qrPng, storeName, _logoBuf = null) {
     .png()
     .toBuffer()
   const nameRow = await nameRowComposite(storeName)
-  const title = await titleBanner()
-  const wave = await bottomWave()
-  const foot = await footBrand()
 
-  const titleMeta = await sharp(title).metadata()
-  const titleLeft = Math.max(0, Math.round((W - (titleMeta.width || W)) / 2))
-  const titleTop = 56
+  // 白底垫在二维码下方，避免底图残留干扰
+  const qrMat = await sharp({
+    create: {
+      width: QR.size + 16,
+      height: QR.size + 16,
+      channels: 3,
+      background: '#ffffff'
+    }
+  })
+    .png()
+    .toBuffer()
 
-  return sharp(bg)
+  return sharp(base)
     .composite([
-      { input: wave, left: 0, top: H - 280 },
-      { input: card, left: CARD.left, top: CARD.top },
-      { input: title, left: titleLeft, top: titleTop },
+      { input: qrMat, left: QR.left - 8, top: QR.top - 8 },
       { input: qrResized, left: QR.left, top: QR.top },
-      { input: nameRow, left: NAME.left, top: NAME.top },
-      {
-        input: foot.buf,
-        left: Math.round((W - foot.width) / 2),
-        top: H - 118
-      }
+      { input: nameRow, left: NAME.left, top: NAME.top }
     ])
     .png()
     .toBuffer()
@@ -309,6 +373,6 @@ module.exports = {
   defaultLogoBuffer,
   W,
   H,
-  TEMPLATE: null,
+  TEMPLATE: BASE,
   DEFAULT_LOGO
 }
