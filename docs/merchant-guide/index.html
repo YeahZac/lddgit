@@ -5,324 +5,303 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>档口开通微信收款 · 一看就会</title>
   <style>
-    :root { --g:#07c160; --r:#e60012; --bg:#f2f4f6; }
+    :root {
+      --g: #07c160;
+      --asst: #067647;
+      --biz: #1d4ed8;
+      --bg: #f2f4f6;
+    }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "PingFang SC", "Heiti SC", "Microsoft YaHei", sans-serif;
       background: var(--bg);
-      color: #111;
-      line-height: 1.55;
-      font-size: 17px;
+      color: #222;
+      line-height: 1.5;
+      font-size: 15px;
     }
     .page { max-width: 680px; margin: 0 auto; padding: 14px 12px 56px; }
     .banner {
       background: var(--g);
       color: #fff;
-      border-radius: 16px;
-      padding: 18px 16px;
+      border-radius: 14px;
+      padding: 14px 16px;
       margin-bottom: 12px;
-      padding-right: 168px;
+      padding-right: 160px;
     }
-    .banner h1 { margin: 0; font-size: 24px; }
-    .banner p { margin: 8px 0 0; font-size: 16px; }
+    .banner h1 { margin: 0; font-size: 20px; }
+    .banner p { margin: 6px 0 0; font-size: 13px; opacity: .95; }
     .help-float {
       position: fixed;
       top: 12px;
       right: 12px;
       z-index: 50;
-      width: 148px;
+      width: 140px;
       background: #fff;
-      border-radius: 14px;
+      border-radius: 12px;
       box-shadow: 0 6px 24px rgba(0,0,0,.14);
-      padding: 10px 10px 12px;
+      padding: 8px 8px 10px;
       text-align: center;
       border: 1px solid #e5e7eb;
     }
     .help-float-hd {
       background: var(--g);
       color: #fff;
-      border-radius: 10px;
-      padding: 8px 6px;
-      font-size: 13px;
+      border-radius: 8px;
+      padding: 7px 4px;
+      font-size: 12px;
       font-weight: 800;
-      line-height: 1.35;
-      margin-bottom: 8px;
-    }
-    .help-float-hd small {
-      display: block;
-      font-size: 11px;
-      font-weight: 600;
-      opacity: .95;
-      margin-top: 2px;
+      margin-bottom: 6px;
     }
     .help-qr {
       display: block;
-      width: 112px;
-      height: 112px;
-      margin: 0 auto 6px;
-      border-radius: 8px;
-      background: #fff;
+      width: 104px;
+      height: 104px;
+      margin: 0 auto 4px;
+      border-radius: 6px;
     }
-    .help-tip { font-size: 12px; color: #666; margin: 0; line-height: 1.35; }
+    .help-tip { font-size: 11px; color: #666; margin: 0; line-height: 1.35; }
     .help-float .wxid {
       display: block;
-      margin: 6px auto 0;
-      padding: 5px 8px;
+      margin: 5px auto 0;
+      padding: 4px 7px;
       background: #f3f4f6;
-      border-radius: 8px;
-      font-size: 13px;
+      border-radius: 7px;
+      font-size: 12px;
       font-weight: 800;
-      letter-spacing: 0.3px;
       width: fit-content;
-      max-width: 100%;
     }
     @media (max-width: 720px) {
-      .banner { padding-right: 16px; }
+      .banner { padding-right: 14px; }
       .help-float {
         position: sticky;
         top: 8px;
         float: right;
-        margin: 0 0 12px 12px;
-        width: 132px;
+        margin: 0 0 10px 10px;
+        width: 124px;
       }
-      .help-qr { width: 96px; height: 96px; }
-      .help-float-hd { font-size: 12px; padding: 7px 5px; }
+      .help-qr { width: 90px; height: 90px; }
     }
     @media print { .help-float { position: absolute; } }
     .card {
       background: #fff;
-      border-radius: 16px;
-      padding: 16px;
-      margin-bottom: 12px;
-      box-shadow: 0 1px 8px rgba(0,0,0,.05);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 6px rgba(0,0,0,.04);
+      clear: both;
     }
     .num {
       display: inline-flex; align-items: center; justify-content: center;
-      width: 34px; height: 34px; border-radius: 50%;
+      width: 28px; height: 28px; border-radius: 50%;
       background: var(--g); color: #fff; font-weight: 800; margin-right: 8px;
-      flex-shrink: 0;
+      flex-shrink: 0; font-size: 14px;
     }
-    .num.alt { background: #2563eb; }
-    h2 { margin: 0 0 12px; font-size: 20px; display: flex; align-items: center; }
-    h3 {
-      margin: 16px 0 10px;
-      font-size: 17px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: #f3f4f6;
-    }
-    h3.path-a { background: #e8f1ff; color: #1d4ed8; }
-    h3.path-b { background: #eafff2; color: #067647; }
+    .num.blue { background: var(--biz); }
+    h2 { margin: 0 0 10px; font-size: 17px; display: flex; align-items: center; }
+    .plain { margin: 0 0 8px; font-size: 14px; color: #333; }
     .shot {
       display: block;
-      width: min(360px, 100%);
-      margin: 12px auto;
-      border-radius: 16px;
+      width: min(300px, 100%);
+      margin: 10px auto;
+      border-radius: 14px;
       border: 1px solid #e5e7eb;
       background: #fff;
     }
-    .shot-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      justify-content: center;
-      margin: 12px 0;
-    }
-    .shot-row .shot {
-      width: min(160px, 46%);
-      margin: 0;
-    }
-    .plain { margin: 0 0 10px; }
     .box {
-      background: #fff8e8;
-      border: 2px solid #ffd27a;
-      border-radius: 14px;
-      padding: 14px;
-      margin: 12px 0;
-      font-size: 17px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 8px 0;
+      font-size: 13px;
+      color: #334155;
     }
-    .box.green { background: #eafff2; border-color: #8fe0b0; }
-    .box.blue { background: #e8f1ff; border-color: #93c5fd; }
-    .box.dark {
-      background: #1a1a1a;
-      border-color: #1a1a1a;
-      color: #fff;
-      text-align: center;
-    }
-    .box.dark strong { color: #7dffb0; }
-    .list { margin: 8px 0 0; padding-left: 1.2em; }
-    .list li { margin: 8px 0; }
+    .box.tip { background: #eafff2; border-color: #8fe0b0; }
+    .box.warn { background: #1a1a1a; border-color: #1a1a1a; color: #fff; text-align: center; }
+    .box.warn strong { color: #7dffb0; }
+    .list { margin: 6px 0 0; padding-left: 1.15em; font-size: 13px; }
+    .list li { margin: 5px 0; }
     .must { color: #e60012; font-weight: 800; }
-    .center { text-align: center; }
-    .standee { width: min(240px, 70%); display: block; margin: 10px auto; border-radius: 10px; }
     .badge-demo {
       display: inline-block;
-      margin: 0 2px;
-      padding: 2px 8px;
+      padding: 1px 6px;
       background: #f97316;
       color: #fff;
-      border-radius: 6px;
-      font-size: 14px;
+      border-radius: 5px;
+      font-size: 12px;
       font-weight: 800;
       vertical-align: middle;
     }
-    .fork {
-      display: grid;
-      gap: 10px;
-      margin: 12px 0;
+    .mp {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 13px;
+      white-space: nowrap;
     }
+    .mp.asst { background: #dcfce7; color: var(--asst); }
+    .mp.biz { background: #dbeafe; color: var(--biz); }
+    .mp-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 10px 0;
+    }
+    .mp-card {
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+      border: 2px solid;
+    }
+    .mp-card.asst { border-color: #86efac; background: #f0fdf4; }
+    .mp-card.biz { border-color: #93c5fd; background: #eff6ff; }
+    .mp-card .name { font-size: 13px; font-weight: 800; margin: 0 0 4px; }
+    .mp-card.asst .name { color: var(--asst); }
+    .mp-card.biz .name { color: var(--biz); }
+    .mp-card .use { font-size: 11px; color: #64748b; margin: 0 0 8px; line-height: 1.35; }
+    .mp-card img {
+      width: 108px;
+      height: 108px;
+      display: block;
+      margin: 0 auto 4px;
+      border-radius: 8px;
+      background: #fff;
+    }
+    .mp-card .scan { font-size: 11px; color: #64748b; margin: 0; }
+    .fork { display: grid; gap: 8px; margin: 10px 0; }
     .fork a {
       display: block;
       text-decoration: none;
       color: inherit;
-      border-radius: 14px;
-      padding: 14px;
+      border-radius: 12px;
+      padding: 11px 12px;
       border: 2px solid #d1d5db;
-      background: #fff;
-      font-weight: 700;
+      font-size: 13px;
     }
-    .fork a strong { display: block; font-size: 18px; margin-bottom: 4px; }
-    .fork a span { font-weight: 500; color: #555; font-size: 15px; }
-    .fork a.yes { border-color: #93c5fd; background: #e8f1ff; }
-    .fork a.no { border-color: #8fe0b0; background: #eafff2; }
-    footer { text-align: center; color: #99a; font-size: 12px; margin-top: 16px; clear: both; }
+    .fork a strong { display: block; font-size: 15px; margin-bottom: 2px; }
+    .fork a span { color: #64748b; font-size: 12px; }
+    .fork a.yes { border-color: #93c5fd; background: #eff6ff; }
+    .fork a.no { border-color: #86efac; background: #f0fdf4; }
+    .standee { width: min(200px, 55%); display: block; margin: 8px auto; border-radius: 8px; }
+    .step { margin: 10px 0 4px; font-size: 13px; font-weight: 700; }
+    footer { text-align: center; color: #99a; font-size: 11px; margin-top: 14px; clear: both; }
   </style>
 </head>
 <body>
   <aside class="help-float" aria-label="工程师微信">
     <div class="help-float-hd">技术协助 · 工程师</div>
     <img class="help-qr" src="assets/a-wechat.jpg" alt="工程师微信二维码" />
-    <p class="help-tip">扫码加好友<br />找不到收款码都找他</p>
+    <p class="help-tip">扫码加好友<br />开户/对接都找他</p>
     <div class="wxid">nihaozac</div>
   </aside>
 
   <div class="page">
     <div class="banner">
       <h1>档口开通微信收款</h1>
-      <p>先看你有没有商户号，再选下面一条路。看不懂就扫<strong>右上角</strong>找工程师。</p>
+      <p>不会弄就扫<strong>右上角</strong>找工程师指导。</p>
     </div>
 
     <div class="card">
-      <h2><span class="num">1</span>先判断：你有没有微信支付商户号？</h2>
-      <p class="plain">打开微信 → 搜小程序 <strong>微信支付商家助手</strong> → 点下面 <strong>我的</strong>。</p>
-      <p class="plain">如果上面能看到一串数字（一般以 <strong>190</strong> 开头），那就是<strong>商户号</strong>——说明你<strong>已经是</strong>微信支付商户。</p>
-      <img class="shot" src="assets/a2-mchid.jpg" alt="完整界面：我的页面里的商户号" />
+      <h2><span class="num">1</span>优惠券怎么回事</h2>
+      <div class="box tip">
+        顾客在乐多多领券，付钱可以<strong>少付一点</strong>。<br />
+        少付的那块不是档口亏的，微信会按规则补回来。<br />
+        合作后立牌有 <span class="badge-demo">优惠认证</span>，顾客扫码就能用券。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="num">2</span>先认清两个小程序（颜色不同）</h2>
+      <p class="plain">后面步骤会用到，别搞混：</p>
+      <div class="mp-pair">
+        <div class="mp-card asst">
+          <p class="name">微信支付商家助手</p>
+          <p class="use">绿色 · 看商户号 / 新开户</p>
+          <img src="assets/qr-assistant.jpg" alt="微信支付商家助手小程序码" />
+          <p class="scan">微信扫一扫打开</p>
+        </div>
+        <div class="mp-card biz">
+          <p class="name">微信收款商业版</p>
+          <p class="use">蓝色 · 下载官方收款码</p>
+          <img src="assets/qr-biz.jpg" alt="微信收款商业版小程序码" />
+          <p class="scan">微信扫一扫打开</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="num">3</span>你有没有商户号？</h2>
+      <p class="plain">打开 <span class="mp asst">微信支付商家助手</span> → 点下面「我的」。</p>
+      <p class="plain">能看到一串数字（常以 190 开头）= <strong>已有商户号</strong>。</p>
+      <img class="shot" src="assets/a2-mchid.jpg" alt="商家助手：我的页面商户号" />
       <div class="fork">
         <a class="yes" href="#path-a">
-          <strong>有商户号 → 走路线 A</strong>
-          <span>打开「微信收款商业版」，把官方收款码发给工程师，看能不能合作</span>
+          <strong>有商户号 → 路线 A</strong>
+          <span>用商业版保存官方收款码，发给工程师看能否合作</span>
         </a>
         <a class="no" href="#path-b">
-          <strong>没有商户号 → 走路线 B</strong>
-          <span>先开通商户号（大约 1～3 个工作日审核）</span>
+          <strong>没有商户号 → 路线 B</strong>
+          <span>先申请开通；通过后直接联系工程师，由他指导后面操作</span>
         </a>
       </div>
     </div>
 
     <div class="card" id="path-a">
-      <h2><span class="num alt">A</span>已有商户号：发官方收款码给工程师</h2>
-      <div class="box blue">
-        打开小程序 <strong>微信收款商业版</strong>。<br />
-        按下面图一步一步点，把<strong>官方门店收款码</strong>保存下来，<br />
-        发给右上角工程师（微信号 <strong>nihaozac</strong>），由工程师判断<strong>是否可以合作</strong>。
+      <h2><span class="num blue">A</span>已有商户号：发官方收款码</h2>
+      <p class="plain">打开 <span class="mp biz">微信收款商业版</span>，按图操作，把收款码发给右上角工程师（<strong>nihaozac</strong>）判断是否可行。</p>
+
+      <p class="step">① 首页 → 点「我的门店」</p>
+      <img class="shot" src="assets/b1-home.jpg" alt="商业版首页" />
+
+      <p class="step">② 点你的门店</p>
+      <img class="shot" src="assets/b2-store.jpg" alt="我的门店列表" />
+
+      <p class="step">③ 点「门店收款码」</p>
+      <img class="shot" src="assets/b3-qrentry.jpg" alt="门店详情-门店收款码" />
+
+      <p class="step">④ 点「保存收款码图片」→ 发给工程师</p>
+      <img class="shot" src="assets/b4-save.jpg" alt="保存收款码图片" />
+
+      <div class="box warn">
+        若打开是「新申请 / 成为商家」、没有收款码：<br />
+        <strong>别自己乱申请</strong> · 扫右上角找工程师
       </div>
-
-      <p class="plain"><strong>①</strong> 打开商业版首页 → 点 <strong>我的门店</strong></p>
-      <img class="shot" src="assets/b1-home.jpg" alt="完整界面：商业版首页点我的门店" />
-
-      <p class="plain"><strong>②</strong> 点你的门店</p>
-      <img class="shot" src="assets/b2-store.jpg" alt="完整界面：选择门店" />
-
-      <p class="plain"><strong>③</strong> 点 <strong>门店收款码</strong></p>
-      <img class="shot" src="assets/b3-qrentry.jpg" alt="完整界面：门店收款码入口" />
-
-      <p class="plain"><strong>④</strong> 点 <strong>保存收款码图片</strong>，然后发给工程师</p>
-      <img class="shot" src="assets/b4-save.jpg" alt="完整界面：保存收款码图片" />
-
-      <div class="box dark">
-        如果打开后是「新申请 / 成为商家」，看不到收款码：<br />
-        <strong>不要自己乱点申请</strong><br />
-        扫右上角二维码找工程师，或搜 <strong>nihaozac</strong>
-      </div>
-      <p class="plain">工程师看过收款码、确认可行后，再按第 4 步交资料录入后台。</p>
     </div>
 
     <div class="card" id="path-b">
-      <h2><span class="num">B</span>没有商户号：先开通</h2>
-      <p class="plain">打开微信 → 搜小程序 <strong>微信支付商家助手</strong> → 进去点<strong>绿色按钮</strong>。</p>
-      <img class="shot" src="assets/a1-become.jpg" alt="完整界面：点绿色按钮成为商家" />
-      <p class="plain center">出现两个选项时，新开户点上面这个：</p>
-      <img class="shot" src="assets/a1-choose.jpg" alt="完整界面：上传新的商家资料" />
-      <div class="box">
-        按页面提示上传：营业执照、身份证、银行卡。<br />
-        <strong>微信审核大约要 1～3 个工作日。</strong><br />
-        通过后按提示点签约，商户号就开通成功了。<br /><br />
-        开通成功后，回到第 1 步确认商户号，再走<strong>路线 A</strong>把官方收款码发给工程师。
-      </div>
-      <div class="box dark" style="margin-top:12px;">
-        <strong>新开商户还要和小程序对接</strong><br /><br />
-        对接时要用到一些「密钥、证书」之类的技术东西。<br />
-        <strong>这些不用你自己弄，也千万别乱点乱填。</strong><br /><br />
-        商户号开通、签约完成后，直接联系右上角<strong>工程师</strong><br />
-        （扫码或搜 <strong>nihaozac</strong>），由技术协助帮你对接好。
+      <h2><span class="num">B</span>新开商户：申请后找工程师</h2>
+      <p class="plain">扫上面绿色码，或微信搜 <span class="mp asst">微信支付商家助手</span>，按页面提示提交执照、身份证、银行卡。</p>
+      <div class="box tip">
+        微信审核大约 <strong>1～3 个工作日</strong>。<br />
+        审核通过并签约后，<strong>马上联系右上角工程师</strong>（扫码或搜 <strong>nihaozac</strong>）。<br />
+        和小程序对接、密钥配置等，<strong>都由工程师指导操作，你不用自己瞎点</strong>。
       </div>
     </div>
 
     <div class="card">
-      <h2><span class="num">2</span>优惠券是怎么回事（很重要）</h2>
-      <div class="box green">
-        <p class="plain" style="margin:0 0 8px;"><strong>用大白话说清楚：</strong></p>
-        <p class="plain" style="margin:0;">
-          顾客在乐多多小程序里领优惠券，付钱时可以<strong>少付一点</strong>。<br /><br />
-          少付的那一块，<strong>不是从你档口口袋里扣的</strong>。<br />
-          微信会按规则把这部分补回来。<br /><br />
-          所以：顾客更愿意来买，<strong>你档口该收的钱不会少。</strong>
-        </p>
-      </div>
-      <div class="box" style="margin-top:12px;">
-        <p class="plain" style="margin:0 0 8px;"><strong>合作通过后，你就是「优惠商户」：</strong></p>
-        <p class="plain" style="margin:0;">
-          收款立牌上会有橙色的 <span class="badge-demo">优惠认证</span> 标识。<br /><br />
-          顾客一看就知道：这家能用优惠券。<br />
-          扫你的收款码，就能用券减免，少付钱。
-        </p>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2><span class="num">3</span>工程师确认可行后，交资料录入后台</h2>
-      <p class="plain">准备这些资料，发给工程师（帮你录入后台）：</p>
+      <h2><span class="num">4</span>工程师确认后，交这些资料</h2>
       <ul class="list">
         <li><span class="must">必交</span> 商户名称（执照上的店名）</li>
         <li><span class="must">必交</span> 微信支付商户号</li>
-        <li><span class="must">必交</span> 官方门店收款码图片（路线 A 保存的那张）</li>
-        <li><span class="must">必交</span> 联系人姓名</li>
-        <li><span class="must">必交</span> 手机号</li>
-        <li>选交 档口名称（比如：海鲜区 12 号）</li>
-        <li>选交 店招 / LOGO 图片（没有也可以，我们用默认图）</li>
+        <li><span class="must">必交</span> 官方门店收款码图片（有的话）</li>
+        <li><span class="must">必交</span> 联系人、手机号</li>
+        <li>选交 档口名称、店招/LOGO</li>
       </ul>
-      <div class="box" style="margin-top:14px;">
-        <strong>新开商户还多一步：和小程序对接</strong><br />
-        需要配置密钥等技术内容。<br />
-        <strong>不用你操作</strong>——把上面资料交给工程师，由技术协助完成对接。
-      </div>
-      <p class="plain" style="margin-top:14px;">
-        扫<strong>右上角</strong>工程师二维码发资料，或搜微信号 <strong>nihaozac</strong>。
-      </p>
+      <p class="plain" style="margin-top:10px;">发到右上角工程师微信即可（录入后台 + 对接由他完成）。</p>
     </div>
 
     <div class="card">
-      <h2><span class="num">4</span>免费领收款立牌（带优惠认证）</h2>
-      <p class="plain">资料录入后台、合作确认后，可以免费给你做收款立牌，做好送到档口。</p>
-      <p class="plain">立牌上店名旁边有橙色 <span class="badge-demo">优惠认证</span>，顾客扫码就能用优惠券减免。</p>
-      <img class="standee" src="assets/a4-standee.jpg" alt="带优惠认证的收款立牌示例" />
+      <h2><span class="num">5</span>免费收款立牌</h2>
+      <p class="plain">合作确认后可免费做立牌，带 <span class="badge-demo">优惠认证</span>，送到档口。</p>
+      <img class="standee" src="assets/a4-standee.jpg" alt="优惠认证立牌示例" />
     </div>
 
-    <div class="box dark">
-      找不到收款码 / 不会弄？找右上角工程师协助<br />
-      扫二维码，或搜微信号 <strong>nihaozac</strong><br />
-      把手机递过去也行
+    <div class="box warn">
+      不会弄？扫右上角找工程师 · 微信号 <strong>nihaozac</strong>
     </div>
 
     <footer>乐多多 · 档口一看就会</footer>
