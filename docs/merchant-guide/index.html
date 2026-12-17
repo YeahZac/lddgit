@@ -93,7 +93,21 @@
       .path-qr { flex-wrap: wrap; justify-content: center; text-align: center; }
       .path-qr .meta { text-align: center; }
     }
-    @media print { .help-float { position: absolute; } }
+    @media print {
+      body { background: #fff; }
+      .page { max-width: none; padding: 0 8px 24px; }
+      .help-float {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        box-shadow: none;
+        break-inside: avoid;
+      }
+      .card, .box, .path-qr, .mp-pair, .fork a { break-inside: avoid; page-break-inside: avoid; }
+      .shot, .standee { break-inside: avoid; page-break-inside: avoid; }
+      a { color: inherit; text-decoration: none; }
+      footer { break-before: avoid; }
+    }
     .card {
       background: #fff;
       border-radius: 14px;
