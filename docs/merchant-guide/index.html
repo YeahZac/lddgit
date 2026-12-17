@@ -3,359 +3,210 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>乐多多档口 · 成为微信商户与收款指引</title>
+  <title>档口开通微信收款 · 一看就会</title>
   <style>
-    :root {
-      --green: #07c160;
-      --ink: #1a1a1a;
-      --muted: #5c6670;
-      --paper: #f6f7f8;
-      --line: #e6e9ec;
-      --warn: #ff8a00;
-      --card: #ffffff;
-    }
+    :root { --g:#07c160; --r:#e60012; --bg:#f3f5f7; }
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      color: var(--ink);
-      background: linear-gradient(180deg, #eef8f1 0%, var(--paper) 220px);
-      line-height: 1.7;
+      font-family: "PingFang SC", "Heiti SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: #111;
+      line-height: 1.45;
     }
-    .wrap { max-width: 880px; margin: 0 auto; padding: 28px 18px 80px; }
-    header.hero {
-      background: var(--green);
+    .page { max-width: 720px; margin: 0 auto; padding: 16px 14px 48px; }
+    .banner {
+      background: var(--g);
       color: #fff;
-      border-radius: 18px;
-      padding: 28px 24px;
-      margin-bottom: 22px;
-      box-shadow: 0 10px 30px rgba(7, 193, 96, 0.25);
+      border-radius: 16px;
+      padding: 20px 18px;
+      margin-bottom: 16px;
     }
-    header.hero h1 { margin: 0 0 8px; font-size: 26px; font-weight: 700; }
-    header.hero p { margin: 0; opacity: 0.95; font-size: 15px; }
-    .meta { margin-top: 14px; font-size: 13px; opacity: 0.85; }
-    nav.toc {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 16px 18px;
-      margin-bottom: 22px;
+    .banner h1 { margin: 0; font-size: 24px; }
+    .banner p { margin: 8px 0 0; font-size: 16px; opacity: .95; }
+    .step {
+      background: #fff;
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 10px rgba(0,0,0,.04);
     }
-    nav.toc h2 { margin: 0 0 10px; font-size: 15px; }
-    nav.toc ol { margin: 0; padding-left: 20px; }
-    nav.toc a { color: var(--green); text-decoration: none; }
-    nav.toc a:hover { text-decoration: underline; }
-    section {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 22px 20px;
-      margin-bottom: 18px;
-    }
-    section h2 {
-      margin: 0 0 12px;
-      font-size: 20px;
-      padding-bottom: 10px;
-      border-bottom: 2px solid #e9f8ef;
-    }
-    section h3 { margin: 18px 0 8px; font-size: 16px; }
-    p, li { font-size: 15px; color: #222; }
-    .muted { color: var(--muted); font-size: 13px; }
-    .callout {
-      border-left: 4px solid var(--green);
-      background: #f2fbf5;
-      padding: 12px 14px;
-      border-radius: 0 10px 10px 0;
-      margin: 14px 0;
-    }
-    .callout.warn {
-      border-left-color: var(--warn);
-      background: #fff8ef;
-    }
-    .callout.danger {
-      border-left-color: #e23b32;
-      background: #fff5f4;
-    }
-    .steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
-    .steps li {
-      position: relative;
-      padding: 12px 12px 12px 52px;
-      margin-bottom: 10px;
-      background: var(--paper);
-      border-radius: 12px;
-    }
-    .steps li::before {
-      counter-increment: step;
-      content: counter(step);
-      position: absolute;
-      left: 12px; top: 12px;
-      width: 28px; height: 28px;
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px; height: 36px;
       border-radius: 50%;
-      background: var(--green);
+      background: var(--g);
       color: #fff;
-      font-weight: 700;
-      font-size: 14px;
-      display: flex; align-items: center; justify-content: center;
+      font-weight: 800;
+      font-size: 18px;
+      margin-right: 8px;
     }
-    figure {
-      margin: 14px 0;
-      background: #fafafa;
-      border: 1px solid var(--line);
+    .step h2 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .big { font-size: 18px; margin: 0 0 12px; }
+    .tip {
+      background: #fff6e8;
+      border: 1px solid #ffd59a;
       border-radius: 12px;
-      overflow: hidden;
+      padding: 12px 14px;
+      font-size: 16px;
+      margin: 10px 0;
     }
-    figure img {
+    .shot {
+      position: relative;
       display: block;
+      width: min(320px, 100%);
+      margin: 12px auto;
+    }
+    .shot img {
       width: 100%;
-      height: auto;
+      display: block;
+      border-radius: 18px;
+      border: 1px solid #e5e7eb;
       background: #fff;
     }
-    figcaption {
-      padding: 10px 12px;
-      font-size: 13px;
-      color: var(--muted);
-      border-top: 1px solid var(--line);
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 14px;
-      margin: 12px 0;
-    }
-    th, td {
-      border: 1px solid var(--line);
-      padding: 10px 12px;
-      text-align: left;
-      vertical-align: top;
-    }
-    th { background: #f2fbf5; }
     .tag {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: #e9f8ef;
-      color: #067a3d;
-      font-size: 12px;
-      font-weight: 600;
+      position: absolute;
+      z-index: 2;
+      background: var(--r);
+      color: #fff;
+      font-weight: 800;
+      font-size: 16px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(230,0,18,.35);
+      white-space: nowrap;
     }
-    .tag.orange { background: #fff1e0; color: #b35a00; }
-    .tag.red { background: #ffe9e7; color: #b42318; }
-    .links a { display: block; margin: 6px 0; color: var(--green); word-break: break-all; }
-    footer.doc {
-      margin-top: 28px;
+    .tag::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: -12px;
+      border: 8px solid transparent;
+      border-top-color: var(--r);
+    }
+    .ring {
+      position: absolute;
+      border: 4px solid var(--r);
+      border-radius: 12px;
+      pointer-events: none;
+      box-shadow: 0 0 0 3px rgba(230,0,18,.15);
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .ok {
+      background: #eafff2;
+      border: 1px solid #b7efcb;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 17px;
+      font-weight: 700;
       text-align: center;
-      color: var(--muted);
-      font-size: 12px;
+      color: #067a3d;
     }
-    @media print {
-      body { background: #fff; }
-      header.hero { box-shadow: none; }
-      nav.toc { break-after: avoid; }
-      section { break-inside: avoid; }
+    .help {
+      background: #111;
+      color: #fff;
+      border-radius: 16px;
+      padding: 18px;
+      text-align: center;
+      font-size: 18px;
+      line-height: 1.6;
     }
+    .help strong { color: #7dffb0; }
+    footer { text-align: center; color: #889; font-size: 12px; margin-top: 18px; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="hero">
-      <h1>成为微信商户 · 收款码与立牌指引</h1>
-      <p>面向乐多多市场档口：如何开通微信支付商户号、查看商业版官方收款码、免费领取收款立牌，以及钱款去向说明。</p>
-      <div class="meta">整理日期：2026-12-17 · 含微信官方文档截图与乐多多操作说明</div>
-    </header>
+  <div class="page">
+    <div class="banner">
+      <h1>档口开通微信收款</h1>
+      <p>跟着图片点就行，看不懂就找市场工作人员。</p>
+    </div>
 
-    <nav class="toc">
-      <h2>目录</h2>
-      <ol>
-        <li><a href="#why">为什么一定要有「微信支付商户号」</a></li>
-        <li><a href="#become">怎么成为微信商户（开通商户号）</a></li>
-        <li><a href="#find-mchid">怎么查看自己的商户号</a></li>
-        <li><a href="#biz-qr">怎么查看「微信收款商业版」官方门店收款码</a></li>
-        <li><a href="#new-apply">商业版打不开 / 出现「新申请」界面怎么办</a></li>
-        <li><a href="#standee">免费打印乐多多微信收款立牌</a></li>
-        <li><a href="#money">钱到哪里了？（请放心）</a></li>
-        <li><a href="#refs">官方文档与参考链接</a></li>
-      </ol>
-    </nav>
+    <!-- 第1步 -->
+    <div class="step">
+      <h2><span class="step-num">1</span>开通商户号</h2>
+      <p class="big">打开微信 → 搜索小程序 <strong>「微信支付商家助手」</strong> → 进去后点绿色按钮。</p>
 
-    <section id="why">
-      <h2>1. 为什么一定要有「微信支付商户号」</h2>
-      <p><strong>微信支付商户号</strong>（mchid）是微信给正规经营主体分配的数字编号（通常 8～10 位）。有了它，顾客扫码付款才会进入商户结算体系，也能参与乐多多的<strong>优惠券核销</strong>。</p>
-      <div class="callout danger">
-        <strong>不能用这些码来核销优惠券：</strong>
-        个人收款码、经营收款码（小账本）、未开通商户号的二维码。这类码无法作为「核销商户」登记进活动。
+      <div class="shot">
+        <img src="assets/p1-become.jpg" alt="点立即成为商家" />
+        <span class="tag" style="left:18px; top:58%;">点这里</span>
+        <span class="ring" style="left:10%; top:70%; width:78%; height:9%;"></span>
       </div>
-      <p class="muted">官方说明：商户号是入驻微信支付时由平台分配的数字 ID。参见腾讯客服《微信支付商户号查询指引》。</p>
-    </section>
 
-    <section id="become">
-      <h2>2. 怎么成为微信商户（开通商户号）</h2>
-      <p>官方支持手机端「微信支付商家助手」或电脑端「微信支付商户平台」申请。审核一般 <strong>1～3 个工作日</strong>。</p>
+      <p class="big" style="text-align:center;">下一步会出现两个选项，新开户点上面这个：</p>
 
-      <h3>推荐：手机端（商家助手）</h3>
-      <ol class="steps">
-        <li>微信搜索并打开小程序 <strong>「微信支付商家助手」</strong>。</li>
-        <li>点击 <strong>「成为商家」/「立即成为商家」</strong>。</li>
-        <li>选择主体类型（个体工商户 / 企业等），填写超级管理员信息。</li>
-        <li>上传营业执照、法人证件等资料，并完成账户验证。</li>
-        <li>填写经营信息、结算银行卡/对公账户、费率等信息后提交。</li>
-        <li>审核通过后，超级管理员按短信/邮件/公众号提示<strong>在线签约</strong>，即可获得正式交易权限与商户号。</li>
-      </ol>
-
-      <figure>
-        <img src="assets/01-mobile-onboarding-sm.jpg" alt="微信支付商户接入指引（移动端）官方文档截图" />
-        <figcaption>图 1 · 腾讯客服官方文档《微信支付商户接入指引（移动端）》截图，展示「成为商家」入口。</figcaption>
-      </figure>
-
-      <h3>电脑端</h3>
-      <ol class="steps">
-        <li>打开 <a href="https://pay.weixin.qq.com/" target="_blank" rel="noopener">pay.weixin.qq.com</a> 微信支付商户平台。</li>
-        <li>点击 <strong>「接入微信支付」/「成为商家」</strong>，用微信扫码创建申请单。</li>
-        <li>按页面提交资料 → 审核 → 签约 → 绑定经营场景。</li>
-      </ol>
-
-      <figure>
-        <img src="assets/05-pay-home-sm.jpg" alt="微信支付商户平台首页" />
-        <figcaption>图 2 · 微信支付商户平台首页：右侧可扫码，下方有「成为商家」「找回商户号」入口。</figcaption>
-      </figure>
-
-      <div class="callout">
-        <strong>开通成功后你会拿到：</strong>商户号（mchid）、登录账号/密码（邮件）、结算账户绑定信息。请妥善保存，并告知市场现场或乐多多运营同事登记。
+      <div class="shot">
+        <img src="assets/p1-choose.jpg" alt="上传新的商家资料" />
+        <span class="tag" style="left:12px; top:18%;">新开户点这个</span>
+        <span class="ring" style="left:8%; top:28%; width:84%; height:18%;"></span>
       </div>
-    </section>
 
-    <section id="find-mchid">
-      <h2>3. 怎么查看自己的商户号</h2>
-      <ol class="steps">
-        <li>打开「微信支付商家助手」小程序登录页。</li>
-        <li>点击商家全称 / 切换账号，即可看到已绑定商户号。</li>
-        <li>也可查找微信支付开户成功邮件，邮件内会写明商户号。</li>
-      </ol>
-      <figure>
-        <img src="assets/02-mchid-query-sm.jpg" alt="微信支付商户号查询指引官方截图" />
-        <figcaption>图 3 · 官方《微信支付商户号查询指引》：在商家助手里可直接看到商户号。</figcaption>
-      </figure>
-      <p class="muted">把商户号（纯数字）发给市场工作人员或开发同学，用于乐多多后台「核销商户」登记。</p>
-    </section>
+      <div class="tip">按页面提示上传营业执照、身份证、银行卡，提交后等审核（大约 1～3 天）。通过后按提示签约就行。</div>
+    </div>
 
-    <section id="biz-qr">
-      <h2>4. 怎么查看「微信收款商业版」官方门店收款码</h2>
-      <p>若档口已开通 <strong>微信收款商业版</strong>（或商家助手门店），可以自己下载<strong>官方门店收款码</strong>张贴。</p>
-      <ol class="steps">
-        <li>微信打开 <strong>「微信收款商业版」</strong>小程序（管理员账号）。</li>
-        <li>进入 <strong>「我的门店」</strong> → 选择门店 → 查看 / 保存 <strong>「门店收款码」</strong>。</li>
-        <li>也可在「管理与设置」→ 顶部商户信息中核对商户号、结算账户（可能需支付密码）。</li>
-      </ol>
-      <figure>
-        <img src="assets/03-store-qr-sm.jpg" alt="门店收款码官方使用说明截图" />
-        <figcaption>图 4 · 官方说明：门店收款码资金进入开通商业版时绑定的<strong>商户结算银行账户</strong>；可在小程序内保存收款码。</figcaption>
-      </figure>
-      <div class="callout">
-        官方原文要点：通过门店收款码收到的资金，会进入商户结算银行账户（开通微信收款商业版时绑定的银行账户）。
+    <!-- 第2步 -->
+    <div class="step">
+      <h2><span class="step-num">2</span>找到商户号，发给市场</h2>
+      <p class="big">还是打开 <strong>「微信支付商家助手」</strong> → 点底部 <strong>「我的」</strong> → 把上面那串数字（商户号）拍照或抄下来，发给市场工作人员。</p>
+
+      <div class="shot">
+        <img src="assets/p2-mchid.jpg" alt="商户号位置" />
+        <span class="tag" style="left:14px; top:8%;">商户号在这里</span>
+        <span class="ring" style="left:12%; top:12%; width:58%; height:6%;"></span>
       </div>
-    </section>
+    </div>
 
-    <section id="new-apply">
-      <h2>5. 商业版打不开 / 出现「新申请」界面怎么办</h2>
-      <p>有些档口打开「微信收款商业版」后，看不到已有门店和收款码，而是出现类似 <span class="tag orange">新申请 / 成为商家 / 立即开通</span> 的界面。这说明：</p>
-      <ul>
-        <li>当前微信号<strong>还没有可用的商业版门店收款能力</strong>；或</li>
-        <li>登录的不是管理员微信号；或</li>
-        <li>商业版产品已调整，存量可继续用，但新开通路径变化。</li>
-      </ul>
-      <div class="callout warn">
-        <strong>请不要自己反复乱申请。</strong><br />
-        请先登录 / 联系市场侧 <strong>乐多多管理后台</strong>，由<strong>开发或运营同事协助</strong>：
-        <ol>
-          <li>核对该档口是否已有正式<strong>微信支付商户号</strong>；</li>
-          <li>在后台登记为核销商户（填写商户号、店名、联系人、LOGO 等）；</li>
-          <li>按档口情况选择核销方式：
-            <ul>
-              <li><span class="tag">官方门店码</span>：继续用商业版/商家助手门店码；</li>
-              <li><span class="tag">乐多多付款码</span>：由后台生成方形收款海报；</li>
-              <li><span class="tag">双码并行</span>：官方码与乐多多码都可。</li>
-            </ul>
-          </li>
-        </ol>
+    <!-- 第3步 -->
+    <div class="step">
+      <h2><span class="step-num">3</span>有官方收款码就保存；没有就找我们</h2>
+      <p class="big">如果能打开 <strong>「微信收款商业版」</strong>：</p>
+      <p class="big">点 <strong>我的门店</strong> → 进门店 → 点 <strong>门店收款码</strong> → 点 <strong>保存</strong>。</p>
+
+      <div class="row">
+        <div class="shot" style="width:min(280px,48%);">
+          <img src="assets/p3-home.jpg" alt="点我的门店" />
+          <span class="tag" style="left:8px; top:48%; font-size:14px;">点我的门店</span>
+          <span class="ring" style="left:28%; top:52%; width:28%; height:14%;"></span>
+        </div>
+        <div class="shot" style="width:min(280px,48%);">
+          <img src="assets/p3-save.jpg" alt="保存收款码" />
+          <span class="tag" style="left:8px; top:68%; font-size:14px;">点保存</span>
+          <span class="ring" style="left:10%; top:76%; width:80%; height:8%;"></span>
+        </div>
       </div>
-      <p>协助时请准备好：营业执照主体名称、商户号截图、管理员微信号、档口名称、联系电话。开发会在后台完成登记，并指导是否需要重新开通正式商户。</p>
-    </section>
 
-    <section id="standee">
-      <h2>6. 免费打印乐多多微信收款立牌</h2>
-      <p>为方便档口统一收款形象，乐多多可为已登记核销商户<strong>免费生成并打印</strong>微信收款立牌（官方立牌规格风格，148×210mm 方向）。</p>
-      <ol class="steps">
-        <li>档口提供：店名、商户号、可选 LOGO（未上传则用默认图标）。</li>
-        <li>运营/开发在后台「核销商户」→ 点击 <strong>「付款码」</strong> → 选择打开版本（体验/开发/正式）→ 生成<strong>方形收款海报</strong>。</li>
-        <li>下载整张 PNG 海报后，由市场统一安排<strong>免费打印立牌</strong>并交到档口。</li>
-      </ol>
-      <figure>
-        <img src="assets/04-leduo-standee.jpg" alt="乐多多微信收款立牌示例" style="max-width:320px;margin:0 auto;" />
-        <figcaption>图 5 · 乐多多生成的方形收款立牌示例（码心为商户 LOGO 或默认图，标签为「优惠认证」）。</figcaption>
-      </figure>
-      <div class="callout">
-        立牌说明：码为<strong>标准方形 QR</strong>（非圆形小程序码）；顾客用微信扫一扫进入付款页。正式给顾客使用前，请确认小程序已发布正式版或按开发指引测试。
+      <div class="help" style="margin-top:14px;">
+        如果打开后是 <strong>「新申请 / 成为商家」</strong>，看不到收款码：<br />
+        <strong>不要自己乱点申请</strong><br />
+        把商户号发给市场 → <strong>开发人员帮你在后台处理</strong>
       </div>
-    </section>
+    </div>
 
-    <section id="money">
-      <h2>7. 钱到哪里了？（请放心）</h2>
-      <p>为避免误解，按「你贴的是哪种码」说明资金去向：</p>
-      <table>
-        <thead>
-          <tr>
-            <th>收款方式</th>
-            <th>钱到哪里</th>
-            <th>你怎么核对</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>微信收款商业版 / 商家助手<br />官方门店码</strong></td>
-            <td>进入该商户开通时绑定的<strong>结算银行账户</strong>（对公或个体户绑定的储蓄卡）。官方文档明确：门店收款码资金进入商户结算银行账户。</td>
-            <td>商家助手 / 商业版小程序查看「到账情况」「收款记录」；银行账户查账。</td>
-          </tr>
-          <tr>
-            <td><strong>乐多多付款立牌<br />（乐多多 JSAPI 付款码）</strong></td>
-            <td>顾客支付金额先进入<strong>市场侧已配置的微信支付收款商户号</strong>（制券/市场主体商户号），用于统一收款与优惠券抵扣场景。不是进你个人微信「零钱」。</td>
-            <td>向市场财务核对到账与对账单；付款页展示的收款主体为市场侧商户。</td>
-          </tr>
-          <tr>
-            <td><strong>优惠券抵扣部分</strong></td>
-            <td>代金券补贴由微信支付按活动规则结算；核销商户侧按微信规则入账，乐多多系统只做活动登记与核销记录，不经手现金。</td>
-            <td>微信商户平台 / 商家助手账单 + 乐多多后台核销记录。</td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="callout warn">
-        <strong>信任提示：</strong>
-        <ul>
-          <li>请只使用市场登记过的商户号对应收款码，勿混用个人码。</li>
-          <li>乐多多付款码到账主体是市场商户号，便于统一发券与核销；若你只用官方门店码，钱仍进你自己绑定的银行账户。</li>
-          <li>如对某笔到账有疑问，保留付款成功截图与时间，联系市场财务或开发协查微信订单号。</li>
-        </ul>
+    <!-- 第4步 -->
+    <div class="step">
+      <h2><span class="step-num">4</span>免费领收款立牌</h2>
+      <p class="big">商户号登记好后，市场可以帮你<strong>免费打印</strong>收款立牌。把店名、商户号（和店招 LOGO，没有也可以）交给市场就行。</p>
+      <div class="shot">
+        <img src="assets/p4-standee.jpg" alt="收款立牌示例" style="border-radius:12px;" />
       </div>
-    </section>
+      <div class="ok">做好了会送到你档口</div>
+    </div>
 
-    <section id="refs">
-      <h2>8. 官方文档与参考链接</h2>
-      <div class="links">
-        <a href="https://kf.qq.com/faq/220211zQzQZR220211YBJvey.html" target="_blank" rel="noopener">微信支付商户接入指引（移动端）· 腾讯客服</a>
-        <a href="https://kf.qq.com/faq/210423UrIRB7210423by6fQn.html" target="_blank" rel="noopener">微信支付商户接入指引（电脑端）· 腾讯客服</a>
-        <a href="https://kf.qq.com/faq/180910eUfeyu180910BFZNJN.html" target="_blank" rel="noopener">微信支付商户入驻详细流程介绍 · 腾讯客服</a>
-        <a href="https://kf.qq.com/faq/200729EZ7fEj200729aumYR7.html" target="_blank" rel="noopener">微信支付商户号查询指引 · 腾讯客服</a>
-        <a href="https://kf.qq.com/faq/181128A3qEf6181128EjEZvq.html" target="_blank" rel="noopener">门店收款码和店员收款码使用方法 · 腾讯客服</a>
-        <a href="https://pay.weixin.qq.com/" target="_blank" rel="noopener">微信支付商户平台官网</a>
-        <a href="https://pay.weixin.qq.com/guide/miniapp_assistant.shtml" target="_blank" rel="noopener">微信支付商家助手介绍</a>
-        <a href="https://pay.weixin.qq.com/doc/v3/merchant/4012071573" target="_blank" rel="noopener">mchid 与 appid 申请（文档中心）</a>
-      </div>
-      <p class="muted">客服电话（官方）：95017-2（工作时间以官网公示为准）。</p>
-    </section>
+    <div class="help">
+      不会操作？直接找市场工作人员<br />
+      把手机递过去就行
+    </div>
 
-    <footer class="doc">
-      乐多多 · 档口商户指引 · 可直接打印本页或转发 HTML<br />
-      截图来源：微信支付 / 腾讯客服公开帮助文档（2026-12 抓取）
-    </footer>
+    <footer>乐多多 · 档口一看就会版</footer>
   </div>
 </body>
 </html>
