@@ -22,9 +22,76 @@
       border-radius: 16px;
       padding: 18px 16px;
       margin-bottom: 12px;
+      padding-right: 168px;
     }
     .banner h1 { margin: 0; font-size: 24px; }
     .banner p { margin: 8px 0 0; font-size: 16px; }
+    .help-float {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 50;
+      width: 148px;
+      background: #fff;
+      border-radius: 14px;
+      box-shadow: 0 6px 24px rgba(0,0,0,.14);
+      padding: 10px 10px 12px;
+      text-align: center;
+      border: 1px solid #e5e7eb;
+    }
+    .help-float-hd {
+      background: var(--g);
+      color: #fff;
+      border-radius: 10px;
+      padding: 8px 6px;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.35;
+      margin-bottom: 8px;
+    }
+    .help-float-hd small {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      opacity: .95;
+      margin-top: 2px;
+    }
+    .help-qr {
+      display: block;
+      width: 112px;
+      height: 112px;
+      margin: 0 auto 6px;
+      border-radius: 8px;
+      background: #fff;
+    }
+    .help-tip { font-size: 12px; color: #666; margin: 0; line-height: 1.35; }
+    .help-float .wxid {
+      display: block;
+      margin: 6px auto 0;
+      padding: 5px 8px;
+      background: #f3f4f6;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      width: fit-content;
+      max-width: 100%;
+    }
+    @media (max-width: 720px) {
+      .banner { padding-right: 16px; }
+      .help-float {
+        position: sticky;
+        top: 8px;
+        float: right;
+        margin: 0 0 12px 12px;
+        width: 132px;
+      }
+      .help-qr { width: 96px; height: 96px; }
+      .help-float-hd { font-size: 12px; padding: 7px 5px; }
+    }
+    @media print {
+      .help-float { position: absolute; }
+    }
     .card {
       background: #fff;
       border-radius: 16px;
@@ -69,27 +136,8 @@
     .list { margin: 8px 0 0; padding-left: 1.2em; }
     .list li { margin: 8px 0; }
     .must { color: #e60012; font-weight: 800; }
-    .qr {
-      display: block;
-      width: 220px;
-      margin: 12px auto 6px;
-      border-radius: 12px;
-      background: #fff;
-      border: 1px solid #ddd;
-      padding: 10px;
-    }
     .center { text-align: center; }
     .standee { width: min(240px, 70%); display: block; margin: 10px auto; border-radius: 10px; }
-    .wxid {
-      display: inline-block;
-      margin-top: 8px;
-      padding: 8px 14px;
-      background: #f3f4f6;
-      border-radius: 10px;
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-    }
     .badge-demo {
       display: inline-block;
       margin: 0 2px;
@@ -105,19 +153,20 @@
   </style>
 </head>
 <body>
+  <aside class="help-float" aria-label="工程师微信">
+    <div class="help-float-hd">
+      技术协助 · 工程师
+      <small>不是推销，帮你把技术弄通</small>
+    </div>
+    <img class="help-qr" src="assets/a-wechat.jpg" alt="工程师微信二维码" />
+    <p class="help-tip">扫码加好友<br />找不到收款码都找他</p>
+    <div class="wxid">nihaozac</div>
+  </aside>
+
   <div class="page">
     <div class="banner">
       <h1>档口开通微信收款</h1>
-      <p>照着一步一步做。看不懂就找工程师协助，不是推销，是帮你把技术弄通。</p>
-    </div>
-
-    <div class="card center">
-      <p class="plain" style="margin:0 0 4px;"><strong>技术协助 · 工程师微信</strong></p>
-      <p style="color:#666;font-size:15px;margin:0 0 8px;">找不到收款码、开户卡住、资料不会交，都找他</p>
-      <img class="qr" src="assets/a-wechat.jpg" alt="工程师微信二维码" />
-      <p style="color:#666;font-size:15px;margin:0;">微信扫一扫加好友</p>
-      <p class="plain" style="margin:10px 0 0;">或直接搜微信号：</p>
-      <div class="wxid">nihaozac</div>
+      <p>照着一步一步做。看不懂就扫<strong>右上角</strong>二维码找工程师。</p>
     </div>
 
     <div class="card">
@@ -152,7 +201,7 @@
         如果打开后是「新申请 / 成为商家」，<strong>找不到收款码</strong>：<br />
         <strong>不要自己乱点申请</strong><br /><br />
         联系工程师协助处理：<br />
-        扫上面二维码加微信<br />
+        扫<strong>右上角</strong>二维码加微信<br />
         或搜微信号 <strong>nihaozac</strong>
       </div>
     </div>
@@ -190,9 +239,9 @@
         <li>选交 店招 / LOGO 图片（没有也可以，我们用默认图）</li>
         <li>选交 平时怎么收款：官方门店码 / 要我们做立牌</li>
       </ul>
-      <p class="plain center" style="margin-top:16px;"><strong>扫码加工程师微信 · 把资料发过来</strong></p>
-      <img class="qr" src="assets/a-wechat.jpg" alt="工程师微信二维码" />
-      <p class="center" style="color:#666;font-size:15px;margin:0;">微信扫一扫，或搜微信号 <strong>nihaozac</strong></p>
+      <p class="plain" style="margin-top:14px;">
+        扫<strong>右上角</strong>工程师二维码把资料发过去，或搜微信号 <strong>nihaozac</strong>。
+      </p>
     </div>
 
     <div class="card">
@@ -203,7 +252,7 @@
     </div>
 
     <div class="box dark">
-      找不到收款码 / 不会弄？找工程师协助<br />
+      找不到收款码 / 不会弄？找右上角工程师协助<br />
       扫二维码，或搜微信号 <strong>nihaozac</strong><br />
       把手机递过去也行（技术协助，不是推销）
     </div>
