@@ -4,7 +4,7 @@
  * 官方规格：148 × 210 mm @ 200dpi
  *
  * 底板：真实样张（标题 / 绿底弧面 / 白卡 / 底栏「微信支付」原样保留）
- * 可替换：二维码、中心 LOGO、商户名 +「优惠商户」标
+ * 可替换：二维码、中心 LOGO、商户名 +「优惠认证」橙标
  */
 const fs = require('fs')
 const path = require('path')
@@ -38,13 +38,17 @@ const QR = {
   top: 355,
   size: 646
 }
-/** 店名行：紧贴码下方，对齐样张「杨宏锋」字号量级 */
+/** 店名行：与码底拉开间距，字号克制 */
 const NAME = {
   left: 240,
-  top: 1014,
+  top: 1050,
   width: 686,
-  height: 52
+  height: 48
 }
+
+/** 「优惠认证」橙标 */
+const BADGE_ORANGE = '#FF8A00'
+const BADGE_LABEL = '优惠认证'
 
 const FONT_CANDIDATES = [
   path.join(FONTS_DIR, 'NotoSansSC-Bold.otf'),
@@ -136,10 +140,10 @@ async function ensurePosterBase() {
   if (!fs.existsSync(REF_JPG)) {
     throw new Error('缺少收款立牌样张，无法生成底板')
   }
-  // 样张坐标擦除：码区 + 店名/标签带
+  // 样张坐标擦除：码区 + 店名/标签带（略加高，给店名下移留白）
   const cover = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${SRC_W}" height="${SRC_H}">
     <rect x="175" y="235" width="478" height="478" rx="4" ry="4" fill="#ffffff"/>
-    <rect x="165" y="710" width="500" height="55" fill="#ffffff"/>
+    <rect x="160" y="700" width="510" height="80" fill="#ffffff"/>
   </svg>`)
   const cleaned = await sharp(REF_JPG)
     .composite([{ input: cover }])
@@ -220,12 +224,12 @@ async function makeSquarePayQr(content, logoBuf = null) {
     .toBuffer()
 }
 
-/** 「优惠商户」小绿标：高度对齐样张「经营」标（略低于店名） */
+/** 「优惠认证」小橙标：略低于店名 */
 async function ensureYouhuiBadge(targetH) {
-  const h = Math.max(22, Math.round(targetH || NAME.height * 0.78))
+  const h = Math.max(18, Math.round(targetH || NAME.height * 0.72))
   try {
-    const pt = Math.max(11, Math.round(h * 0.48))
-    const label = await renderTextPng('优惠商户', {
+    const pt = Math.max(10, Math.round(h * 0.46))
+    const label = await renderTextPng(BADGE_LABEL, {
       color: '#ffffff',
       pt,
       maxW: Math.round(W * 0.22),
@@ -252,7 +256,7 @@ async function ensureYouhuiBadge(targetH) {
     const radius = Math.max(5, Math.round(bh * 0.28))
     const bg = Buffer.from(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${bw}" height="${bh}">
-        <rect x="0" y="0" width="${bw}" height="${bh}" rx="${radius}" ry="${radius}" fill="#07C160"/>
+        <rect x="0" y="0" width="${bw}" height="${bh}" rx="${radius}" ry="${radius}" fill="${BADGE_ORANGE}"/>
       </svg>`
     )
     return sharp(bg)
@@ -269,15 +273,15 @@ async function ensureYouhuiBadge(targetH) {
     if (fs.existsSync(BADGE_ASSET)) {
       return sharp(BADGE_ASSET).resize({ height: h }).png().toBuffer()
     }
-    throw new Error('无法生成「优惠商户」标签')
+    throw new Error('无法生成「优惠认证」标签')
   }
 }
 
 async function nameRowComposite(storeName) {
   const title = truncateName(storeName)
   const len = [...title].length
-  // 样张店名克制：约等于码宽的 5.5%～6%（三字名视觉高度 ~36–40px）
-  const pt = len <= 4 ? 34 : len <= 7 ? 30 : len <= 10 ? 27 : 24
+  // 店名再收一档：六字名约 22pt，避免「海川测试商户」抢视觉
+  const pt = len <= 4 ? 26 : len <= 7 ? 22 : len <= 10 ? 20 : 18
   const name = await renderTextPng(title, {
     color: '#1A1A1A',
     pt,
@@ -286,9 +290,9 @@ async function nameRowComposite(storeName) {
     weight: 'bold'
   })
 
-  let badgeBuf = await ensureYouhuiBadge(Math.max(22, Math.round(name.height * 0.78)))
+  let badgeBuf = await ensureYouhuiBadge(Math.max(18, Math.round(name.height * 0.75)))
   let badgeMeta = await sharp(badgeBuf).metadata()
-  const maxBadgeH = Math.max(24, NAME.height - 4)
+  const maxBadgeH = Math.max(20, NAME.height - 4)
   if ((badgeMeta.height || 0) > maxBadgeH) {
     badgeBuf = await sharp(badgeBuf).resize({ height: maxBadgeH }).png().toBuffer()
     badgeMeta = await sharp(badgeBuf).metadata()
