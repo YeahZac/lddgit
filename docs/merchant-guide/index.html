@@ -76,11 +76,22 @@
       .help-float {
         position: sticky;
         top: 8px;
-        float: right;
-        margin: 0 0 10px 10px;
-        width: 124px;
+        float: none;
+        width: 100%;
+        max-width: 280px;
+        margin: 0 auto 12px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px 12px;
+        padding: 10px 12px;
       }
-      .help-qr { width: 90px; height: 90px; }
+      .help-float-hd { width: 100%; margin-bottom: 0; }
+      .help-qr { width: 88px; height: 88px; margin: 0; }
+      .help-tip { text-align: left; }
+      .path-qr { flex-wrap: wrap; justify-content: center; text-align: center; }
+      .path-qr .meta { text-align: center; }
     }
     @media print { .help-float { position: absolute; } }
     .card {
@@ -93,12 +104,21 @@
     }
     .num {
       display: inline-flex; align-items: center; justify-content: center;
-      width: 28px; height: 28px; border-radius: 50%;
+      min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px;
       background: var(--g); color: #fff; font-weight: 800; margin-right: 8px;
-      flex-shrink: 0; font-size: 14px;
+      flex-shrink: 0; font-size: 13px; line-height: 1;
     }
+    .num.circle { width: 28px; padding: 0; border-radius: 50%; font-size: 14px; }
     .num.blue { background: var(--biz); }
-    h2 { margin: 0 0 10px; font-size: 17px; display: flex; align-items: center; }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 17px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 0;
+      overflow: visible;
+    }
     .plain { margin: 0 0 8px; font-size: 14px; color: #333; }
     .step { margin: 12px 0 4px; font-size: 13px; font-weight: 700; }
     .shot {
@@ -109,6 +129,29 @@
       border: 1px solid #e5e7eb;
       background: #fff;
     }
+    .path-qr {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 10px 0 12px;
+      padding: 10px;
+      border-radius: 12px;
+      border: 2px solid;
+    }
+    .path-qr.asst { border-color: #86efac; background: #f0fdf4; }
+    .path-qr.biz { border-color: #93c5fd; background: #eff6ff; }
+    .path-qr img {
+      width: 96px;
+      height: 96px;
+      border-radius: 8px;
+      background: #fff;
+      flex-shrink: 0;
+    }
+    .path-qr .meta { flex: 1; min-width: 0; }
+    .path-qr .meta strong { display: block; font-size: 14px; margin-bottom: 2px; }
+    .path-qr.asst .meta strong { color: var(--asst); }
+    .path-qr.biz .meta strong { color: var(--biz); }
+    .path-qr .meta span { font-size: 12px; color: #64748b; line-height: 1.4; }
     .box {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
@@ -210,7 +253,7 @@
     </div>
 
     <div class="card">
-      <h2><span class="num">1</span>优惠券怎么回事</h2>
+      <h2><span class="num circle">1</span>优惠券怎么回事</h2>
       <div class="box tip">
         顾客在乐多多领券，付钱可以<strong>少付一点</strong>。<br />
         少付的那块不是档口亏的，微信会按规则补回来。<br />
@@ -219,7 +262,7 @@
     </div>
 
     <div class="card">
-      <h2><span class="num">2</span>两个入口（颜色不同，别搞混）</h2>
+      <h2><span class="num circle">2</span>两个入口（颜色不同，别搞混）</h2>
       <div class="mp-pair">
         <div class="mp-card asst">
           <p class="name">微信支付商家助手</p>
@@ -248,7 +291,14 @@
 
     <div class="card" id="path-new">
       <h2><span class="num">路线一</span>新申请商户</h2>
-      <p class="plain">扫上面<strong>绿色码</strong>，或微信搜 <span class="mp asst">微信支付商家助手</span>。</p>
+      <p class="plain">先扫下面绿色码打开，或微信搜 <span class="mp asst">微信支付商家助手</span>。</p>
+      <div class="path-qr asst">
+        <img src="assets/qr-assistant.jpg" alt="微信支付商家助手小程序码" />
+        <div class="meta">
+          <strong>微信支付商家助手</strong>
+          <span>新开户专用 · 微信扫一扫打开，再按下面步骤操作</span>
+        </div>
+      </div>
 
       <p class="step">① 商家登录页 → 点底部「成为商家」</p>
       <img class="shot" src="assets/n1-become.jpg" alt="点成为商家" />
@@ -268,7 +318,14 @@
 
     <div class="card" id="path-old">
       <h2><span class="num blue">路线二</span>已经有商户号</h2>
-      <p class="plain">打开公众号 / 小程序 <span class="mp biz">微信收款商业版</span>（可扫上面蓝色码）。</p>
+      <p class="plain">先扫下面蓝色码打开，或微信搜 <span class="mp biz">微信收款商业版</span>。</p>
+      <div class="path-qr biz">
+        <img src="assets/qr-biz.jpg" alt="微信收款商业版入口码" />
+        <div class="meta">
+          <strong>微信收款商业版</strong>
+          <span>已有商户专用 · 微信扫一扫打开，再按下面步骤下载官方收款码</span>
+        </div>
+      </div>
 
       <p class="step">① 点底部「进入商业版」</p>
       <img class="shot" src="assets/e1-enter.jpg" alt="点进入商业版" />
@@ -283,7 +340,7 @@
     </div>
 
     <div class="card">
-      <h2><span class="num">3</span>发给工程师的资料</h2>
+      <h2><span class="num circle">3</span>发给工程师的资料</h2>
       <ul class="list">
         <li><span class="must">必交</span> 商户名称（执照上的店名）</li>
         <li><span class="must">必交</span> 微信支付商户号</li>
@@ -295,7 +352,7 @@
     </div>
 
     <div class="card">
-      <h2><span class="num">4</span>免费收款立牌</h2>
+      <h2><span class="num circle">4</span>免费收款立牌</h2>
       <p class="plain">合作确认后可免费做立牌，带 <span class="badge-demo">优惠认证</span>，送到档口。</p>
       <img class="standee" src="assets/a4-standee.jpg" alt="优惠认证立牌示例" />
     </div>
