@@ -153,17 +153,19 @@ async function ensurePosterBase() {
   return BASE_PNG
 }
 
-async function makeSquarePayQr(content, logoBuf = null) {
-  const qrPx = Math.max(640, QR.size * 2)
-  const raw = await QRCode.toBuffer(String(content || ''), {
-    type: 'png',
-    errorCorrectionLevel: 'H',
-    margin: 1,
-    width: qrPx,
-    color: { dark: '#000000', light: '#FFFFFF' }
-  })
+/** 在已有码图（标准 QR 或小程序码）中心叠 LOGO + 绿勾 */
+async function overlayLogoOnCode(rawBuf, logoBuf = null) {
+  const meta = await sharp(rawBuf).metadata()
+  const side = Math.max(meta.width || 640, meta.height || 640)
+  const raw = await sharp(rawBuf)
+    .resize(side, side, {
+      fit: 'contain',
+      background: { r: 255, g: 255, b: 255, alpha: 1 }
+    })
+    .png()
+    .toBuffer()
   let logo = logoBuf && Buffer.isBuffer(logoBuf) ? logoBuf : await defaultLogoBuffer()
-  const logoPx = Math.round(qrPx * 0.17)
+  const logoPx = Math.round(side * 0.17)
   const logoCircle = await sharp(logo)
     .resize(logoPx, logoPx, { fit: 'cover' })
     .composite([
@@ -207,8 +209,6 @@ async function makeSquarePayQr(content, logoBuf = null) {
     <path d="M${checkSize * 0.26} ${checkSize * 0.52} l${checkSize * 0.15} ${checkSize * 0.15} l${checkSize * 0.32} ${-checkSize * 0.35}" fill="none" stroke="#fff" stroke-width="${Math.max(3, checkSize * 0.1)}" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`)
 
-  const qrMeta = await sharp(raw).metadata()
-  const side = qrMeta.width || qrPx
   const left = Math.round((side - ringSize) / 2)
   const top = left
   return sharp(raw)
@@ -222,6 +222,24 @@ async function makeSquarePayQr(content, logoBuf = null) {
     ])
     .png()
     .toBuffer()
+}
+
+async function makeSquarePayQr(content, logoBuf = null) {
+  const qrPx = Math.max(640, QR.size * 2)
+  const raw = await QRCode.toBuffer(String(content || ''), {
+    type: 'png',
+    errorCorrectionLevel: 'H',
+    margin: 1,
+    width: qrPx,
+    color: { dark: '#000000', light: '#FFFFFF' }
+  })
+  return overlayLogoOnCode(raw, logoBuf)
+}
+
+/** 小程序码（getwxacodeunlimit）叠 LOGO，未发正式版时用它扫码直达 */
+async function makeWxaCodePayQr(wxaPng, logoBuf = null) {
+  if (!wxaPng || !Buffer.isBuffer(wxaPng)) throw new Error('缺少小程序码图片')
+  return overlayLogoOnCode(wxaPng, logoBuf)
 }
 
 /** 「优惠认证」小橙标：略低于店名 */
@@ -363,6 +381,8 @@ async function composeWxpayPoster(qrPng, storeName, _logoBuf = null) {
 module.exports = {
   composeWxpayPoster,
   makeSquarePayQr,
+  makeWxaCodePayQr,
+  overlayLogoOnCode,
   defaultLogoBuffer,
   resolveFontFile,
   ensurePosterBase,

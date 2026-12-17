@@ -192,10 +192,16 @@ async function handleConsole(req, res, url) {
               envVersion: env
             })
           } catch (linkErr) {
-            openErr =
+            const raw =
               ((schemeErr && schemeErr.message) || 'Scheme 失败') +
               '；' +
               ((linkErr && linkErr.message) || 'URL Link 失败')
+            if (/85079|no online release/i.test(raw)) {
+              openErr =
+                '小程序还没有正式版（微信错误 85079），无法用网页跳转打开。请到后台重新生成收款海报（会改用小程序码，微信扫码可直达），或先在微信公众平台发布一版小程序。'
+            } else {
+              openErr = raw
+            }
           }
         }
       } catch (e) {
@@ -207,7 +213,7 @@ async function handleConsole(req, res, url) {
 
     const envHint =
       env === 'trial'
-        ? '当前指向体验版：扫码微信号须在小程序「体验成员」名单中，否则会提示页面无法访问。'
+        ? '当前指向体验版：扫码微信号须在小程序「体验成员」名单中。'
         : env === 'develop'
           ? '当前指向开发版：仅开发者可打开。'
           : '当前指向正式版：须已发布包含付款页的线上版本。'

@@ -2950,33 +2950,19 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
   const payMchid = wxpay.status().mchId
   const scene = `m=${mchid}`.slice(0, 32)
   const page = 'pages/stall-pay/stall-pay'
-  const rawEnv = String(body.envVersion || body.env_version || process.env.WX_QR_ENV_VERSION || 'release')
+  const rawEnv = String(body.envVersion || body.env_version || process.env.WX_QR_ENV_VERSION || 'trial')
     .trim()
     .toLowerCase()
-  const envVersion = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'release'
+  const envVersion = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'trial'
   const envLabel = envVersion === 'release' ? '正式版' : envVersion === 'trial' ? '体验版' : '开发版'
   // 海报店名 / 付款页「付款给」：优先后台商户名称
   const storeName = String(merchant.name || merchant.stallName || '店铺收款').trim() || '店铺收款'
   let qrPath = ''
   let warning = ''
   let scanUrl = ''
+  let scanMode = 'wechat_scan_square_qr_urllink'
   try {
     const wxpayPoster = require('./wxpayPoster')
-    // 方形码：优先 URL Link（微信内扫码直达）；失败则回落 HTTPS 落地页（落地页再生成正式 Scheme 唤起）
-    try {
-      scanUrl = await wxcode.generateUrlLink({
-        path: page,
-        query: `m=${mchid}`,
-        envVersion
-      })
-    } catch (linkErr) {
-      const base = String(origin || process.env.PUBLIC_BASE_URL || 'https://ldd.linyio.com').replace(/\/$/, '')
-      scanUrl = `${base}/r/stall-pay?m=${encodeURIComponent(mchid)}&env=${encodeURIComponent(envVersion)}`
-      warning =
-        ((linkErr && linkErr.message) || 'URL Link 不可用') +
-        '；已用落地链接生成方形码（打开时会走微信正式跳转）。' +
-        (envVersion === 'trial' ? ' 体验版仅体验成员可打开。' : envVersion === 'release' ? ' 请确认正式版已发布付款页。' : '')
-    }
     let logoBuf = null
     if (merchant.logo) {
       try {
@@ -2986,7 +2972,48 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
         if (file && file.buffer) logoBuf = Buffer.isBuffer(file.buffer) ? file.buffer : Buffer.from(file.buffer)
       } catch (_) {}
     }
-    const codeBuf = await wxpayPoster.makeSquarePayQr(scanUrl, logoBuf)
+
+    let codeBuf = null
+    // 1) 优先 URL Link → 标准方码（需小程序已有正式版，否则微信 85079）
+    try {
+      scanUrl = await wxcode.generateUrlLink({
+        path: page,
+        query: `m=${mchid}`,
+        envVersion
+      })
+      codeBuf = await wxpayPoster.makeSquarePayQr(scanUrl, logoBuf)
+      scanMode = 'wechat_scan_square_qr_urllink'
+    } catch (linkErr) {
+      const linkMsg = String((linkErr && linkErr.message) || '')
+      const noRelease = /85079|no online release/i.test(linkMsg)
+      // 2) 未发正式版或 Link 失败：改用小程序码（体验版可扫，微信内直达付款页）
+      try {
+        const wxaEnv = noRelease && envVersion === 'release' ? 'trial' : envVersion
+        const wxaPng = await wxcode.getWxaCodeUnlimited({
+          scene,
+          page,
+          envVersion: wxaEnv
+        })
+        codeBuf = await wxpayPoster.makeWxaCodePayQr(wxaPng, logoBuf)
+        scanMode = 'wechat_scan_wxacode'
+        scanUrl = ''
+        warning = noRelease
+          ? '小程序尚未发布正式版（微信 85079），已改用小程序码生成海报；请用微信扫一扫，体验成员可打开体验版付款页。正式发布后可再生成「正式版」方码。'
+          : ((linkErr && linkErr.message) || 'URL Link 不可用') + '；已改用小程序码，微信扫码可直达付款页。'
+        if (wxaEnv === 'trial') {
+          warning += '（当前码指向体验版）'
+        }
+      } catch (wxaErr) {
+        const base = String(origin || process.env.PUBLIC_BASE_URL || 'https://ldd.linyio.com').replace(/\/$/, '')
+        scanUrl = `${base}/r/stall-pay?m=${encodeURIComponent(mchid)}&env=${encodeURIComponent(envVersion)}`
+        codeBuf = await wxpayPoster.makeSquarePayQr(scanUrl, logoBuf)
+        scanMode = 'https_landing'
+        warning =
+          [linkMsg, (wxaErr && wxaErr.message) || ''].filter(Boolean).join('；') +
+          '；已回落落地页。若仍无法打开：请先在微信公众平台发布一版小程序，或配置「扫普通链接二维码打开小程序」。'
+      }
+    }
+
     const posterBuf = await wxpayPoster.composeWxpayPoster(codeBuf, storeName, logoBuf)
     const stamp = Date.now().toString(36)
     const put = await cos.putObject({
@@ -2999,6 +3026,13 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
   } catch (err) {
     warning = [warning, (err && err.message) || '收款海报生成失败'].filter(Boolean).join('；')
   }
+
+  const tipByMode =
+    scanMode === 'wechat_scan_wxacode'
+      ? `已生成收款海报（小程序码），店名「${storeName}」。微信扫一扫直达${envLabel}付款页（未发正式版时须为体验成员）。钱进市场收款商户号 ${payMchid}。`
+      : scanMode === 'https_landing'
+        ? `已生成收款海报（落地链接），店名「${storeName}」。若打不开请先发布小程序正式版。钱进市场收款商户号 ${payMchid}。`
+        : `已生成【方码】收款海报（URL Link），店名「${storeName}」，码心为商户 LOGO。扫码打开小程序${envLabel}付款页。钱进市场收款商户号 ${payMchid}。`
 
   return {
     registeredMchid: mchid,
@@ -3015,10 +3049,8 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     path: `${page}?m=${encodeURIComponent(mchid)}`,
     qrPath: qrPath ? cos.resolveDisplayUrl(qrPath, origin) : '',
     warning,
-    scanMode: 'wechat_scan_square_qr_urllink',
-    tip:
-      `已生成【方码】收款海报（标准 QR，非圆形小程序码），店名「${storeName}」，码心为商户 LOGO。` +
-      `扫码打开小程序${envLabel}付款页。钱进市场收款商户号 ${payMchid}。`
+    scanMode,
+    tip: tipByMode
   }
 }
 
