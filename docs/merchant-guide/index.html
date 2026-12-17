@@ -36,11 +36,12 @@
       display: inline-flex; align-items: center; justify-content: center;
       width: 34px; height: 34px; border-radius: 50%;
       background: var(--g); color: #fff; font-weight: 800; margin-right: 8px;
+      flex-shrink: 0;
     }
     h2 { margin: 0 0 12px; font-size: 20px; display: flex; align-items: center; }
     .shot {
       display: block;
-      width: min(300px, 100%);
+      width: min(320px, 100%);
       margin: 12px auto;
       border-radius: 16px;
       border: 1px solid #e5e7eb;
@@ -86,7 +87,13 @@
   <div class="page">
     <div class="banner">
       <h1>档口开通微信收款</h1>
-      <p>照着做。看不懂就扫最后面的二维码加微信。</p>
+      <p>照着一步一步做。看不懂就扫下面二维码加微信，我们帮你弄。</p>
+    </div>
+
+    <div class="card center">
+      <p class="plain" style="margin:0 0 4px;"><strong>不会弄？先加微信</strong></p>
+      <img class="qr" src="assets/a-wechat.jpg" alt="添加微信二维码" />
+      <p style="color:#666;font-size:15px;margin:0;">微信扫一扫 · 加好友后把手机递给我们也行</p>
     </div>
 
     <div class="card">
@@ -98,7 +105,7 @@
       <div class="box">
         按页面提示上传：营业执照、身份证、银行卡。<br />
         <strong>微信审核大约要 1～3 个工作日。</strong><br />
-        通过后按提示点签约，就开通成功了。
+        通过后按提示点签约，商户号就开通成功了。
       </div>
     </div>
 
@@ -120,35 +127,36 @@
       <div class="box dark" style="margin-top:14px;">
         如果打开后是「新申请 / 成为商家」，看不到收款码：<br />
         <strong>不要自己乱申请</strong><br />
-        扫下面二维码加微信，我们帮你弄
+        扫上面二维码加微信，我们帮你弄
       </div>
     </div>
 
     <div class="card">
       <h2><span class="num">4</span>优惠券是怎么回事（很重要）</h2>
       <div class="box green">
-        <p class="plain" style="margin:0 0 8px;"><strong>一句话说清：</strong></p>
+        <p class="plain" style="margin:0 0 8px;"><strong>用大白话说清楚：</strong></p>
         <p class="plain" style="margin:0;">
           顾客在乐多多小程序里领优惠券，付钱时可以<strong>少付一点</strong>。<br /><br />
-          少付的那一块，不是你档口吃亏——微信会按规则把这部分补回来。<br /><br />
-          所以：<strong>顾客更愿意来买，你档口该收的钱不会少。</strong>
+          少付的那一块，<strong>不是从你档口口袋里扣的</strong>。<br />
+          微信会按规则把这部分补回来。<br /><br />
+          所以：顾客更愿意来买，<strong>你档口该收的钱不会少。</strong>
         </p>
       </div>
     </div>
 
     <div class="card">
-      <h2><span class="num">5</span>审核通过后，把资料交给我们录入</h2>
-      <p class="plain">微信审核通过、签约完成后，请准备这些资料（扫码加微信发给我们即可）：</p>
+      <h2><span class="num">5</span>审核通过后，把资料交给我们录入后台</h2>
+      <p class="plain">微信审核通过、签约完成后，准备这些资料，扫码加微信发给我们（我们帮你录入后台）：</p>
       <ul class="list">
-        <li><span class="must">必交</span> 店名（执照上的商户名称）</li>
+        <li><span class="must">必交</span> 商户名称（执照上的店名）</li>
         <li><span class="must">必交</span> 微信支付商户号（第 2 步那串数字）</li>
         <li><span class="must">必交</span> 联系人姓名</li>
         <li><span class="must">必交</span> 手机号</li>
         <li>选交 档口名称（比如：海鲜区 12 号）</li>
         <li>选交 店招 / LOGO 图片（没有也可以，我们用默认图）</li>
-        <li>选交 你平时用的收款方式：官方门店码 / 要我们做立牌</li>
+        <li>选交 平时怎么收款：官方门店码 / 要我们做立牌</li>
       </ul>
-      <p class="plain center" style="margin-top:16px;"><strong>扫码加微信 · 把资料发过来帮你录入后台</strong></p>
+      <p class="plain center" style="margin-top:16px;"><strong>扫码加微信 · 把资料发过来</strong></p>
       <img class="qr" src="assets/a-wechat.jpg" alt="添加微信二维码" />
       <p class="center" style="color:#666;font-size:15px;margin:0;">微信扫一扫上面二维码</p>
     </div>
@@ -160,7 +168,7 @@
     </div>
 
     <div class="box dark">
-      不会弄？直接扫第 5 步二维码加微信<br />
+      不会弄？直接扫二维码加微信<br />
       把手机递给我们也行
     </div>
 
