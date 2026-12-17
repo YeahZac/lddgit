@@ -5,208 +5,166 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>档口开通微信收款 · 一看就会</title>
   <style>
-    :root { --g:#07c160; --r:#e60012; --bg:#f3f5f7; }
+    :root { --g:#07c160; --r:#e60012; --bg:#f2f4f6; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "PingFang SC", "Heiti SC", "Microsoft YaHei", sans-serif;
       background: var(--bg);
       color: #111;
-      line-height: 1.45;
+      line-height: 1.55;
+      font-size: 17px;
     }
-    .page { max-width: 720px; margin: 0 auto; padding: 16px 14px 48px; }
+    .page { max-width: 680px; margin: 0 auto; padding: 14px 12px 56px; }
     .banner {
       background: var(--g);
       color: #fff;
       border-radius: 16px;
-      padding: 20px 18px;
-      margin-bottom: 16px;
+      padding: 18px 16px;
+      margin-bottom: 12px;
     }
     .banner h1 { margin: 0; font-size: 24px; }
-    .banner p { margin: 8px 0 0; font-size: 16px; opacity: .95; }
-    .step {
+    .banner p { margin: 8px 0 0; font-size: 16px; }
+    .card {
       background: #fff;
       border-radius: 16px;
       padding: 16px;
-      margin-bottom: 14px;
-      box-shadow: 0 2px 10px rgba(0,0,0,.04);
+      margin-bottom: 12px;
+      box-shadow: 0 1px 8px rgba(0,0,0,.05);
     }
-    .step-num {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 36px; height: 36px;
-      border-radius: 50%;
-      background: var(--g);
-      color: #fff;
-      font-weight: 800;
-      font-size: 18px;
-      margin-right: 8px;
+    .num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 50%;
+      background: var(--g); color: #fff; font-weight: 800; margin-right: 8px;
     }
-    .step h2 {
-      margin: 0 0 10px;
-      font-size: 20px;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .big { font-size: 18px; margin: 0 0 12px; }
-    .tip {
-      background: #fff6e8;
-      border: 1px solid #ffd59a;
-      border-radius: 12px;
-      padding: 12px 14px;
-      font-size: 16px;
-      margin: 10px 0;
-    }
+    h2 { margin: 0 0 12px; font-size: 20px; display: flex; align-items: center; }
     .shot {
-      position: relative;
       display: block;
-      width: min(320px, 100%);
+      width: min(300px, 100%);
       margin: 12px auto;
-    }
-    .shot img {
-      width: 100%;
-      display: block;
-      border-radius: 18px;
-      border: 1px solid #e5e7eb;
-      background: #fff;
-    }
-    .tag {
-      position: absolute;
-      z-index: 2;
-      background: var(--r);
-      color: #fff;
-      font-weight: 800;
-      font-size: 16px;
-      padding: 8px 12px;
-      border-radius: 12px;
-      box-shadow: 0 4px 12px rgba(230,0,18,.35);
-      white-space: nowrap;
-    }
-    .tag::after {
-      content: "";
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-      bottom: -12px;
-      border: 8px solid transparent;
-      border-top-color: var(--r);
-    }
-    .ring {
-      position: absolute;
-      border: 4px solid var(--r);
-      border-radius: 12px;
-      pointer-events: none;
-      box-shadow: 0 0 0 3px rgba(230,0,18,.15);
-    }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-    .ok {
-      background: #eafff2;
-      border: 1px solid #b7efcb;
-      border-radius: 12px;
-      padding: 14px;
-      font-size: 17px;
-      font-weight: 700;
-      text-align: center;
-      color: #067a3d;
-    }
-    .help {
-      background: #111;
-      color: #fff;
       border-radius: 16px;
-      padding: 18px;
-      text-align: center;
-      font-size: 18px;
-      line-height: 1.6;
+      border: 1px solid #e5e7eb;
     }
-    .help strong { color: #7dffb0; }
-    footer { text-align: center; color: #889; font-size: 12px; margin-top: 18px; }
+    .plain { margin: 0 0 10px; }
+    .box {
+      background: #fff8e8;
+      border: 2px solid #ffd27a;
+      border-radius: 14px;
+      padding: 14px;
+      margin: 12px 0;
+      font-size: 17px;
+    }
+    .box.green {
+      background: #eafff2;
+      border-color: #8fe0b0;
+    }
+    .box.dark {
+      background: #1a1a1a;
+      border-color: #1a1a1a;
+      color: #fff;
+      text-align: center;
+    }
+    .box.dark strong { color: #7dffb0; }
+    .list { margin: 8px 0 0; padding-left: 1.2em; }
+    .list li { margin: 8px 0; }
+    .must { color: #e60012; font-weight: 800; }
+    .qr {
+      display: block;
+      width: 220px;
+      margin: 12px auto 6px;
+      border-radius: 12px;
+      background: #fff;
+      border: 1px solid #ddd;
+      padding: 10px;
+    }
+    .center { text-align: center; }
+    .standee { width: min(240px, 70%); display: block; margin: 10px auto; border-radius: 10px; }
+    footer { text-align: center; color: #99a; font-size: 12px; margin-top: 16px; }
   </style>
 </head>
 <body>
   <div class="page">
     <div class="banner">
       <h1>档口开通微信收款</h1>
-      <p>跟着图片点就行，看不懂就找市场工作人员。</p>
+      <p>照着做。看不懂就扫最后面的二维码加微信。</p>
     </div>
 
-    <!-- 第1步 -->
-    <div class="step">
-      <h2><span class="step-num">1</span>开通商户号</h2>
-      <p class="big">打开微信 → 搜索小程序 <strong>「微信支付商家助手」</strong> → 进去后点绿色按钮。</p>
-
-      <div class="shot">
-        <img src="assets/p1-become.jpg" alt="点立即成为商家" />
-        <span class="tag" style="left:18px; top:58%;">点这里</span>
-        <span class="ring" style="left:10%; top:70%; width:78%; height:9%;"></span>
-      </div>
-
-      <p class="big" style="text-align:center;">下一步会出现两个选项，新开户点上面这个：</p>
-
-      <div class="shot">
-        <img src="assets/p1-choose.jpg" alt="上传新的商家资料" />
-        <span class="tag" style="left:12px; top:18%;">新开户点这个</span>
-        <span class="ring" style="left:8%; top:28%; width:84%; height:18%;"></span>
-      </div>
-
-      <div class="tip">按页面提示上传营业执照、身份证、银行卡，提交后等审核（大约 1～3 天）。通过后按提示签约就行。</div>
-    </div>
-
-    <!-- 第2步 -->
-    <div class="step">
-      <h2><span class="step-num">2</span>找到商户号，发给市场</h2>
-      <p class="big">还是打开 <strong>「微信支付商家助手」</strong> → 点底部 <strong>「我的」</strong> → 把上面那串数字（商户号）拍照或抄下来，发给市场工作人员。</p>
-
-      <div class="shot">
-        <img src="assets/p2-mchid.jpg" alt="商户号位置" />
-        <span class="tag" style="left:14px; top:8%;">商户号在这里</span>
-        <span class="ring" style="left:12%; top:12%; width:58%; height:6%;"></span>
+    <div class="card">
+      <h2><span class="num">1</span>先开通商户号</h2>
+      <p class="plain">打开微信 → 搜小程序 <strong>微信支付商家助手</strong> → 进去点<strong>绿色按钮</strong>。</p>
+      <img class="shot" src="assets/a1-become.jpg" alt="点绿色按钮成为商家" />
+      <p class="plain center">出现两个选项时，新开户点上面这个：</p>
+      <img class="shot" src="assets/a1-choose.jpg" alt="上传新的商家资料" />
+      <div class="box">
+        按页面提示上传：营业执照、身份证、银行卡。<br />
+        <strong>微信审核大约要 1～3 个工作日。</strong><br />
+        通过后按提示点签约，就开通成功了。
       </div>
     </div>
 
-    <!-- 第3步 -->
-    <div class="step">
-      <h2><span class="step-num">3</span>有官方收款码就保存；没有就找我们</h2>
-      <p class="big">如果能打开 <strong>「微信收款商业版」</strong>：</p>
-      <p class="big">点 <strong>我的门店</strong> → 进门店 → 点 <strong>门店收款码</strong> → 点 <strong>保存</strong>。</p>
+    <div class="card">
+      <h2><span class="num">2</span>找到商户号</h2>
+      <p class="plain">还是打开 <strong>微信支付商家助手</strong> → 点下面 <strong>我的</strong> → 上面那串数字就是<strong>商户号</strong>。拍照或抄下来。</p>
+      <img class="shot" src="assets/a2-mchid.jpg" alt="商户号位置" />
+    </div>
 
-      <div class="row">
-        <div class="shot" style="width:min(280px,48%);">
-          <img src="assets/p3-home.jpg" alt="点我的门店" />
-          <span class="tag" style="left:8px; top:48%; font-size:14px;">点我的门店</span>
-          <span class="ring" style="left:28%; top:52%; width:28%; height:14%;"></span>
-        </div>
-        <div class="shot" style="width:min(280px,48%);">
-          <img src="assets/p3-save.jpg" alt="保存收款码" />
-          <span class="tag" style="left:8px; top:68%; font-size:14px;">点保存</span>
-          <span class="ring" style="left:10%; top:76%; width:80%; height:8%;"></span>
-        </div>
-      </div>
-
-      <div class="help" style="margin-top:14px;">
-        如果打开后是 <strong>「新申请 / 成为商家」</strong>，看不到收款码：<br />
-        <strong>不要自己乱点申请</strong><br />
-        把商户号发给市场 → <strong>开发人员帮你在后台处理</strong>
+    <div class="card">
+      <h2><span class="num">3</span>有官方收款码就保存</h2>
+      <p class="plain">如果你能打开 <strong>微信收款商业版</strong>，按这个顺序点：</p>
+      <ol class="list">
+        <li>点 <strong>我的门店</strong></li>
+        <li>点你的门店</li>
+        <li>点 <strong>门店收款码</strong></li>
+        <li>点 <strong>保存收款码图片</strong></li>
+      </ol>
+      <div class="box dark" style="margin-top:14px;">
+        如果打开后是「新申请 / 成为商家」，看不到收款码：<br />
+        <strong>不要自己乱申请</strong><br />
+        扫下面二维码加微信，我们帮你弄
       </div>
     </div>
 
-    <!-- 第4步 -->
-    <div class="step">
-      <h2><span class="step-num">4</span>免费领收款立牌</h2>
-      <p class="big">商户号登记好后，市场可以帮你<strong>免费打印</strong>收款立牌。把店名、商户号（和店招 LOGO，没有也可以）交给市场就行。</p>
-      <div class="shot">
-        <img src="assets/p4-standee.jpg" alt="收款立牌示例" style="border-radius:12px;" />
+    <div class="card">
+      <h2><span class="num">4</span>优惠券是怎么回事（很重要）</h2>
+      <div class="box green">
+        <p class="plain" style="margin:0 0 8px;"><strong>一句话说清：</strong></p>
+        <p class="plain" style="margin:0;">
+          顾客在乐多多小程序里领优惠券，付钱时可以<strong>少付一点</strong>。<br /><br />
+          少付的那一块，不是你档口吃亏——微信会按规则把这部分补回来。<br /><br />
+          所以：<strong>顾客更愿意来买，你档口该收的钱不会少。</strong>
+        </p>
       </div>
-      <div class="ok">做好了会送到你档口</div>
     </div>
 
-    <div class="help">
-      不会操作？直接找市场工作人员<br />
-      把手机递过去就行
+    <div class="card">
+      <h2><span class="num">5</span>审核通过后，把资料交给我们录入</h2>
+      <p class="plain">微信审核通过、签约完成后，请准备这些资料（扫码加微信发给我们即可）：</p>
+      <ul class="list">
+        <li><span class="must">必交</span> 店名（执照上的商户名称）</li>
+        <li><span class="must">必交</span> 微信支付商户号（第 2 步那串数字）</li>
+        <li><span class="must">必交</span> 联系人姓名</li>
+        <li><span class="must">必交</span> 手机号</li>
+        <li>选交 档口名称（比如：海鲜区 12 号）</li>
+        <li>选交 店招 / LOGO 图片（没有也可以，我们用默认图）</li>
+        <li>选交 你平时用的收款方式：官方门店码 / 要我们做立牌</li>
+      </ul>
+      <p class="plain center" style="margin-top:16px;"><strong>扫码加微信 · 把资料发过来帮你录入后台</strong></p>
+      <img class="qr" src="assets/a-wechat.jpg" alt="添加微信二维码" />
+      <p class="center" style="color:#666;font-size:15px;margin:0;">微信扫一扫上面二维码</p>
     </div>
 
-    <footer>乐多多 · 档口一看就会版</footer>
+    <div class="card">
+      <h2><span class="num">6</span>免费领收款立牌</h2>
+      <p class="plain">资料录入后台后，可以免费给你做收款立牌，做好送到档口。</p>
+      <img class="standee" src="assets/a4-standee.jpg" alt="收款立牌示例" />
+    </div>
+
+    <div class="box dark">
+      不会弄？直接扫第 5 步二维码加微信<br />
+      把手机递给我们也行
+    </div>
+
+    <footer>乐多多 · 档口一看就会</footer>
   </div>
 </body>
 </html>
