@@ -230,6 +230,28 @@
     return `${BASE}/api/media?key=${encodeURIComponent(key)}`
   }
 
+  /** 强制下载整张图片文件（避免 <a download> 跨域只打开预览） */
+  async function downloadImageFile(url, filename) {
+    const src = String(url || '').trim()
+    if (!src) throw new Error('没有可下载的图片')
+    const name = String(filename || 'download.png').replace(/[\\/:*?"<>|]+/g, '_')
+    const res = await fetch(src, {
+      credentials: 'same-origin',
+      headers: token() ? { Authorization: 'Bearer ' + token() } : undefined
+    })
+    if (!res.ok) throw new Error('下载失败（' + res.status + '）')
+    const blob = await res.blob()
+    const objectUrl = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = objectUrl
+    a.download = name
+    a.rel = 'noopener'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500)
+  }
+
   /** 充值打款方式：对公 / 微信扫码 单选 Tab */
   function payMethodsHtml(payee, remittanceCode) {
     const p = payee || {}
@@ -1872,6 +1894,16 @@
       return
     }
     if (t.closest && t.closest('[data-close-drawer]')) { closeDrawer(); return }
+    const dlPoster = t.closest && t.closest('[data-download-poster]')
+    if (dlPoster) {
+      const url = dlPoster.getAttribute('data-download-poster') || ''
+      const name = dlPoster.getAttribute('data-download-name') || '收款海报.png'
+      dlPoster.disabled = true
+      downloadImageFile(url, name)
+        .catch((e) => alert(e.message || '下载失败'))
+        .finally(() => { dlPoster.disabled = false })
+      return
+    }
     if (t.id === 'modalHost' || t.id === 'drawerHost') {
       if (t.id === 'modalHost') closeModal()
       if (t.id === 'drawerHost') closeDrawer()
@@ -3442,8 +3474,9 @@
           const img = data.qrPath
             ? `<img style="display:block;width:min(320px,100%);height:auto;margin:0 auto;background:#fff;border-radius:8px" src="${field(displayImage(data.qrPath))}" alt="付款海报" />`
             : ''
+          const dlName = `档口付款码-${data.storeName || data.registeredMchid || 'poster'}-${data.envVersion || 'trial'}.png`
           const dl = data.qrPath
-            ? `<p style="margin-top:12px;text-align:center"><a class="primary" style="display:inline-block;padding:8px 14px;border-radius:8px;color:#fff;text-decoration:none" href="${field(displayImage(data.qrPath))}" download="档口付款码-${field(data.storeName || data.registeredMchid)}-${field(data.envVersion)}.png" target="_blank" rel="noopener">下载收款海报</a></p>`
+            ? `<p style="margin-top:12px;text-align:center"><button type="button" class="primary" data-download-poster="${field(displayImage(data.qrPath))}" data-download-name="${field(dlName)}">下载收款海报</button></p>`
             : ''
           openDrawer(`<div class="drawer"><header><h2>档口方码收款海报（${field(data.envLabel || data.envVersion)}）</h2><button class="ghost" type="button" data-close-drawer>关闭</button></header>
             <div class="body">
