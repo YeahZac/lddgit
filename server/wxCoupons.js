@@ -2960,9 +2960,11 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
   let qrPath = ''
   let warning = ''
   let scanUrl = ''
-  let scanMode = 'wechat_scan_square_qr_urllink'
+  let scanMode = 'wechat_scan_square_qr'
+  let usedDefaultLogo = false
   try {
     const wxpayPoster = require('./wxpayPoster')
+    // 码心图标：后台商户 LOGO → 否则默认图（体验/开发/正式版一律方形标准 QR，不用小程序码）
     let logoBuf = null
     if (merchant.logo) {
       try {
@@ -2972,48 +2974,33 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
         if (file && file.buffer) logoBuf = Buffer.isBuffer(file.buffer) ? file.buffer : Buffer.from(file.buffer)
       } catch (_) {}
     }
+    if (!logoBuf || !logoBuf.length) {
+      logoBuf = await wxpayPoster.defaultLogoBuffer()
+      usedDefaultLogo = true
+    }
 
-    let codeBuf = null
-    // 1) 优先 URL Link → 标准方码（需小程序已有正式版，否则微信 85079）
+    // 优先 URL Link；失败（含 85079 未发正式版）仍用 HTTPS 落地页生成【方形码】
     try {
       scanUrl = await wxcode.generateUrlLink({
         path: page,
         query: `m=${mchid}`,
         envVersion
       })
-      codeBuf = await wxpayPoster.makeSquarePayQr(scanUrl, logoBuf)
       scanMode = 'wechat_scan_square_qr_urllink'
     } catch (linkErr) {
-      const linkMsg = String((linkErr && linkErr.message) || '')
-      const noRelease = /85079|no online release/i.test(linkMsg)
-      // 2) 未发正式版或 Link 失败：改用小程序码（体验版可扫，微信内直达付款页）
-      try {
-        const wxaEnv = noRelease && envVersion === 'release' ? 'trial' : envVersion
-        const wxaPng = await wxcode.getWxaCodeUnlimited({
-          scene,
-          page,
-          envVersion: wxaEnv
-        })
-        codeBuf = await wxpayPoster.makeWxaCodePayQr(wxaPng, logoBuf)
-        scanMode = 'wechat_scan_wxacode'
-        scanUrl = ''
-        warning = noRelease
-          ? '小程序尚未发布正式版（微信 85079），已改用小程序码生成海报；请用微信扫一扫，体验成员可打开体验版付款页。正式发布后可再生成「正式版」方码。'
-          : ((linkErr && linkErr.message) || 'URL Link 不可用') + '；已改用小程序码，微信扫码可直达付款页。'
-        if (wxaEnv === 'trial') {
-          warning += '（当前码指向体验版）'
-        }
-      } catch (wxaErr) {
-        const base = String(origin || process.env.PUBLIC_BASE_URL || 'https://ldd.linyio.com').replace(/\/$/, '')
-        scanUrl = `${base}/r/stall-pay?m=${encodeURIComponent(mchid)}&env=${encodeURIComponent(envVersion)}`
-        codeBuf = await wxpayPoster.makeSquarePayQr(scanUrl, logoBuf)
-        scanMode = 'https_landing'
+      const base = String(origin || process.env.PUBLIC_BASE_URL || 'https://ldd.linyio.com').replace(/\/$/, '')
+      scanUrl = `${base}/r/stall-pay?m=${encodeURIComponent(mchid)}&env=${encodeURIComponent(envVersion)}`
+      scanMode = 'https_landing'
+      const linkMsg = String((linkErr && linkErr.message) || 'URL Link 不可用')
+      if (/85079|no online release/i.test(linkMsg)) {
         warning =
-          [linkMsg, (wxaErr && wxaErr.message) || ''].filter(Boolean).join('；') +
-          '；已回落落地页。若仍无法打开：请先在微信公众平台发布一版小程序，或配置「扫普通链接二维码打开小程序」。'
+          '小程序尚未发布正式版（微信 85079），已用落地页生成方形收款码。打开时请先发布正式版，或在公众平台配置「扫普通链接二维码打开小程序」；体验成员可先发体验版后再测跳转。'
+      } else {
+        warning = linkMsg + '；已用落地页生成方形收款码。'
       }
     }
 
+    const codeBuf = await wxpayPoster.makeSquarePayQr(scanUrl, logoBuf)
     const posterBuf = await wxpayPoster.composeWxpayPoster(codeBuf, storeName, logoBuf)
     const stamp = Date.now().toString(36)
     const put = await cos.putObject({
@@ -3027,12 +3014,10 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     warning = [warning, (err && err.message) || '收款海报生成失败'].filter(Boolean).join('；')
   }
 
-  const tipByMode =
-    scanMode === 'wechat_scan_wxacode'
-      ? `已生成收款海报（小程序码），店名「${storeName}」。微信扫一扫直达${envLabel}付款页（未发正式版时须为体验成员）。钱进市场收款商户号 ${payMchid}。`
-      : scanMode === 'https_landing'
-        ? `已生成收款海报（落地链接），店名「${storeName}」。若打不开请先发布小程序正式版。钱进市场收款商户号 ${payMchid}。`
-        : `已生成【方码】收款海报（URL Link），店名「${storeName}」，码心为商户 LOGO。扫码打开小程序${envLabel}付款页。钱进市场收款商户号 ${payMchid}。`
+  const tip =
+    `已生成【方形】收款海报（标准 QR），店名「${storeName}」，` +
+    (usedDefaultLogo ? '码心为默认图标（商户未上传 LOGO），' : '码心为商户 LOGO，') +
+    `扫码打开小程序${envLabel}付款页。钱进市场收款商户号 ${payMchid}。`
 
   return {
     registeredMchid: mchid,
@@ -3041,6 +3026,7 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     stallName: merchant.stallName,
     storeName,
     logo: merchant.logo ? cos.resolveDisplayUrl(merchant.logo, origin) : '',
+    usedDefaultLogo,
     scene,
     page,
     envVersion,
@@ -3050,7 +3036,7 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     qrPath: qrPath ? cos.resolveDisplayUrl(qrPath, origin) : '',
     warning,
     scanMode,
-    tip: tipByMode
+    tip
   }
 }
 

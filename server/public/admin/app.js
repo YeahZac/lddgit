@@ -3450,12 +3450,12 @@
       openModal(`<div class="modal"><header><h2>生成档口付款方码</h2><button class="ghost" type="button" data-close-modal>关闭</button></header>
         <div class="body">
           <div class="err" id="modalErr"></div>
-          <p class="hint">商户 ${field(cur.name)} / ${field(mchid)}。未发正式版时微信无法生成 URL 方码（错误 85079），系统会自动改用<strong>小程序码</strong>，微信扫一扫可直达付款页。请把测试号加入体验成员；正式发布后可选「正式版」。</p>
+          <p class="hint">商户 ${field(cur.name)} / ${field(mchid)}。三种版本都生成<strong>方形标准收款码</strong>；码心用该商户已上传的 LOGO，未上传则用默认图。体验/开发版仅对应成员可打开；正式版须已发布。</p>
           <label>打开小程序版本</label>
           <select id="mchPayEnv" class="field">
-            <option value="trial" selected>体验版（未发正式版时选这个）</option>
+            <option value="trial" selected>体验版</option>
+            <option value="develop">开发版</option>
             <option value="release">正式版（已发布后给顾客用）</option>
-            <option value="develop">开发版（仅开发者）</option>
           </select>
         </div>
         <footer><button class="ghost" type="button" data-close-modal>取消</button><button class="primary" type="button" id="submitMchPayQr" data-mchid="${field(mchid)}">生成方码海报</button></footer></div>`)
