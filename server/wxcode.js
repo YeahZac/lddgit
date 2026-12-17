@@ -138,4 +138,43 @@ async function generateUrlLink({ path, query = '', envVersion = 'release', expir
   return String(data.url_link)
 }
 
-module.exports = { getWxaCodeUnlimited, generateUrlLink, getAccessToken, APPID, requestRaw }
+/**
+ * 生成小程序 URL Scheme（openlink），供落地页一键唤起小程序。
+ * @see https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/qrcode-link/url-scheme/generateScheme.html
+ */
+async function generateScheme({ path, query = '', envVersion = 'release', expireDays = 30 } = {}) {
+  const token = await getAccessToken()
+  const rawEnv = String(envVersion || 'release').trim().toLowerCase()
+  const env = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'release'
+  const body = {
+    jump_wxa: {
+      path: String(path || 'pages/home/home').replace(/^\//, ''),
+      query: String(query || '').replace(/^\?/, ''),
+      env_version: env
+    },
+    is_expire: true,
+    expire_type: 1,
+    expire_interval: Math.min(30, Math.max(1, Number(expireDays) || 30))
+  }
+  const url = `${WX_OPEN_API_HOST}/wxa/generatescheme?access_token=${encodeURIComponent(token)}`
+  const raw = await requestRaw(url, { method: 'POST', body, timeoutMs: 12000 })
+  let data = {}
+  try {
+    data = JSON.parse(raw.buffer.toString('utf8') || '{}')
+  } catch (_) {}
+  if (!data.openlink) {
+    throw new Error(
+      `生成 URL Scheme 失败: ${data.errcode ? `[${data.errcode}] ${data.errmsg || ''}` : JSON.stringify(data)}`
+    )
+  }
+  return String(data.openlink)
+}
+
+module.exports = {
+  getWxaCodeUnlimited,
+  generateUrlLink,
+  generateScheme,
+  getAccessToken,
+  APPID,
+  requestRaw
+}

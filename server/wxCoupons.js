@@ -2950,10 +2950,10 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
   const payMchid = wxpay.status().mchId
   const scene = `m=${mchid}`.slice(0, 32)
   const page = 'pages/stall-pay/stall-pay'
-  const rawEnv = String(body.envVersion || body.env_version || process.env.WX_QR_ENV_VERSION || 'trial')
+  const rawEnv = String(body.envVersion || body.env_version || process.env.WX_QR_ENV_VERSION || 'release')
     .trim()
     .toLowerCase()
-  const envVersion = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'trial'
+  const envVersion = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'release'
   const envLabel = envVersion === 'release' ? '正式版' : envVersion === 'trial' ? '体验版' : '开发版'
   // 海报店名 / 付款页「付款给」：优先后台商户名称
   const storeName = String(merchant.name || merchant.stallName || '店铺收款').trim() || '店铺收款'
@@ -2962,7 +2962,7 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
   let scanUrl = ''
   try {
     const wxpayPoster = require('./wxpayPoster')
-    // 方形码：优先 URL Link；失败则回落 HTTPS 落地页（需在小程序后台配置「扫普通链接二维码」）
+    // 方形码：优先 URL Link（微信内扫码直达）；失败则回落 HTTPS 落地页（落地页再生成正式 Scheme 唤起）
     try {
       scanUrl = await wxcode.generateUrlLink({
         path: page,
@@ -2972,7 +2972,10 @@ async function makeMerchantPayQr(admin, body = {}, origin = '') {
     } catch (linkErr) {
       const base = String(origin || process.env.PUBLIC_BASE_URL || 'https://ldd.linyio.com').replace(/\/$/, '')
       scanUrl = `${base}/r/stall-pay?m=${encodeURIComponent(mchid)}&env=${encodeURIComponent(envVersion)}`
-      warning = ((linkErr && linkErr.message) || 'URL Link 不可用') + '；已用落地链接生成方形码'
+      warning =
+        ((linkErr && linkErr.message) || 'URL Link 不可用') +
+        '；已用落地链接生成方形码（打开时会走微信正式跳转）。' +
+        (envVersion === 'trial' ? ' 体验版仅体验成员可打开。' : envVersion === 'release' ? ' 请确认正式版已发布付款页。' : '')
     }
     let logoBuf = null
     if (merchant.logo) {

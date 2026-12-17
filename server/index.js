@@ -165,29 +165,75 @@ async function handleConsole(req, res, url) {
     send(res, 200, { code: 0, data: await wxCoupons.publicStallPayInfo(mchid, requestOrigin(req)) })
     return true
   }
-  // 方形收款码落地页：扫 HTTPS 链接 → 引导打开小程序付款页（需后台配置「扫普通链接二维码打开小程序」更佳）
+  // 方形收款码落地页：生成正式 URL Scheme / URL Link 再唤起小程序（禁止手写无效 weixin://path）
   if (req.method === 'GET' && (url === '/r/stall-pay' || url.startsWith('/r/stall-pay?'))) {
     const u = new URL(req.url, 'http://localhost')
     const mchid = String(u.searchParams.get('m') || u.searchParams.get('mchid') || '').trim()
-    const env = String(u.searchParams.get('env') || 'release').trim()
-    const pathQuery = `pages/stall-pay/stall-pay?m=${encodeURIComponent(mchid)}`
+    const rawEnv = String(u.searchParams.get('env') || 'release').trim().toLowerCase()
+    const env = ['release', 'trial', 'develop'].includes(rawEnv) ? rawEnv : 'release'
+    const pagePath = 'pages/stall-pay/stall-pay'
+    const pageQuery = mchid ? `m=${mchid}` : ''
+    let openHref = ''
+    let openErr = ''
+    if (mchid) {
+      try {
+        const wxcode = require('./wxcode')
+        try {
+          openHref = await wxcode.generateScheme({
+            path: pagePath,
+            query: pageQuery,
+            envVersion: env
+          })
+        } catch (schemeErr) {
+          try {
+            openHref = await wxcode.generateUrlLink({
+              path: pagePath,
+              query: pageQuery,
+              envVersion: env
+            })
+          } catch (linkErr) {
+            openErr =
+              ((schemeErr && schemeErr.message) || 'Scheme 失败') +
+              '；' +
+              ((linkErr && linkErr.message) || 'URL Link 失败')
+          }
+        }
+      } catch (e) {
+        openErr = (e && e.message) || '无法唤起小程序'
+      }
+    } else {
+      openErr = '收款码无效：缺少商户号'
+    }
+
+    const envHint =
+      env === 'trial'
+        ? '当前指向体验版：扫码微信号须在小程序「体验成员」名单中，否则会提示页面无法访问。'
+        : env === 'develop'
+          ? '当前指向开发版：仅开发者可打开。'
+          : '当前指向正式版：须已发布包含付款页的线上版本。'
+
+    const safeHref = String(openHref || '').replace(/"/g, '&quot;')
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>打开乐多多付款</title>
 <style>body{font-family:-apple-system,sans-serif;background:#07C160;color:#fff;margin:0;padding:48px 24px;text-align:center}
-h1{font-size:22px;font-weight:600}p{opacity:.9;line-height:1.6}.btn{display:inline-block;margin-top:24px;padding:12px 28px;background:#fff;color:#07C160;border-radius:8px;text-decoration:none;font-weight:600}</style>
+h1{font-size:22px;font-weight:600}p{opacity:.9;line-height:1.6;font-size:14px}.btn{display:inline-block;margin-top:24px;padding:12px 28px;background:#fff;color:#07C160;border-radius:8px;text-decoration:none;font-weight:600}
+.err{margin-top:16px;padding:12px;background:rgba(0,0,0,.12);border-radius:8px;font-size:13px;text-align:left;word-break:break-all}</style>
 </head><body>
 <h1>推荐使用微信支付</h1>
-<p>请使用微信扫一扫打开本链接。<br/>若已在微信内打开，请点击下方进入付款。</p>
-<a class="btn" href="weixin://dl/business/?path=${encodeURIComponent(pathQuery)}">打开付款页</a>
+<p id="tip">请使用微信扫一扫打开本链接。<br/>若已在微信内打开，请点击下方进入付款。</p>
+<p style="opacity:.75;font-size:12px">${envHint}</p>
+${
+  openHref
+    ? `<a class="btn" id="openBtn" href="${safeHref}">打开付款页</a>`
+    : `<p class="err">${String(openErr || '暂时无法打开付款页').replace(/</g, '&lt;')}</p>`
+}
 <script>
 (function(){
-  var m=${JSON.stringify(mchid)};
-  if(!m){document.querySelector('p').textContent='收款码无效';return;}
-  var q='m='+encodeURIComponent(m);
-  // 微信内：尝试 URL Scheme；外：提示用微信打开
+  var href=${JSON.stringify(openHref || '')};
+  if(!href) return;
   var ua=navigator.userAgent||'';
   if(/MicroMessenger/i.test(ua)){
-    // 依赖公众平台「扫普通链接二维码打开小程序」时，此页可被直接替换为小程序；否则提示用户
+    setTimeout(function(){ location.href = href; }, 80);
   }
 })();
 </script>
