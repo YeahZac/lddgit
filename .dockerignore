@@ -1,7 +1,10 @@
 .git
 **/.DS_Store
-node_modules
-pages
-utils
-assets
-custom-tab-bar
+**/node_modules
+# 仅忽略小程序端资源，勿忽略 server/public/admin/assets（收款海报底板）
+/assets
+/pages
+/utils
+/custom-tab-bar
+*.md
+.hallmark
